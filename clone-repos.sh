@@ -15,7 +15,6 @@ echo ""
 declare -A REPOS=(
     ["rag-widget"]="git@github.com:randallgann/rag-widget.git"
     ["chat-copilot"]="https://github.com/randallgann/rag-widget-chat-copilot.git"
-    ["test-landing-page"]="git@github.com:randallgann/rag-widget-landing-page.git"
     ["youtube-video-transcriptor"]="git@github.com:randallgann/video-processing-service.git"
     ["electric-landing-page-template"]="git@github.com:randallgann/electric-landing-page-template.git"
 )
