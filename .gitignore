@@ -1,0 +1,19 @@
+# Child repositories (cloned separately via clone-repos.sh)
+/rag-widget/
+/chat-copilot/
+/test-landing-page/
+/youtube-video-transcriptor/
+/electric-landing-page-template/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+*.log
