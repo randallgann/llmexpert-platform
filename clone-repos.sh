@@ -11,21 +11,22 @@ cd "$SCRIPT_DIR"
 echo "Cloning LLMExpert platform repositories..."
 echo ""
 
-# Define repositories
-declare -A REPOS=(
-    ["rag-widget"]="git@github.com:randallgann/rag-widget.git"
-    ["chat-copilot"]="https://github.com/randallgann/rag-widget-chat-copilot.git"
-    ["youtube-video-transcriptor"]="git@github.com:randallgann/video-processing-service.git"
-    ["electric-landing-page-template"]="git@github.com:randallgann/electric-landing-page-template.git"
-)
+# Define repositories (name:url pairs)
+REPOS="
+rag-widget|git@github.com:randallgann/rag-widget.git
+chat-copilot|git@github.com:randallgann/rag-widget-chat-copilot.git
+youtube-video-transcriptor|git@github.com:randallgann/video-processing-service.git
+electric-landing-page-template|git@github.com:randallgann/electric-landing-page-template.git
+"
 
 # Clone each repo if it doesn't exist
-for repo in "${!REPOS[@]}"; do
+echo "$REPOS" | while IFS='|' read -r repo url; do
+    [ -z "$repo" ] && continue
     if [ -d "$repo" ]; then
         echo "✓ $repo already exists, skipping..."
     else
         echo "→ Cloning $repo..."
-        git clone "${REPOS[$repo]}" "$repo"
+        git clone "$url" "$repo"
         echo "✓ $repo cloned successfully"
     fi
     echo ""
