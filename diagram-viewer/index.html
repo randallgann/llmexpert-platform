@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LLMExpert.io — Architecture Diagrams</title>
+  <script src="./vendor/mermaid.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a222d;
+      --panel-2: #141b24;
+      --border: #2a3644;
+      --text: #e6edf3;
+      --muted: #8b98a5;
+      --accent: #4a9eff;
+      --accent-dim: #1d3a5c;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      min-height: 100vh;
+    }
+    /* Sidebar */
+    aside {
+      width: 280px;
+      flex: 0 0 280px;
+      background: var(--panel-2);
+      border-right: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      padding: 24px 0;
+    }
+    aside .brand {
+      padding: 0 24px 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    aside .brand h1 { font-size: 16px; margin: 0 0 4px; }
+    aside .brand p { font-size: 12px; color: var(--muted); margin: 0; }
+    nav a {
+      display: block;
+      padding: 9px 24px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 13px;
+      border-left: 3px solid transparent;
+      transition: all .12s ease;
+    }
+    nav a:hover { color: var(--text); background: var(--panel); }
+    nav a.active { color: var(--accent); border-left-color: var(--accent); background: var(--accent-dim); }
+    nav a.xref { color: var(--accent); font-weight: 600; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+    nav a.xref:hover { background: var(--accent-dim); }
+    /* Document switcher */
+    .docs { padding: 4px 12px 12px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+    .docs .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 0 12px 6px; }
+    .docs a {
+      display: block; padding: 7px 12px; margin: 2px 0; border-radius: 6px;
+      color: var(--muted); text-decoration: none; font-size: 13px; border-left: 3px solid transparent;
+    }
+    .docs a:hover { color: var(--text); background: var(--panel); }
+    .docs a.current { color: var(--accent); background: var(--accent-dim); font-weight: 600; }
+    /* Main */
+    main {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 40px 48px 120px;
+      max-width: 1400px;
+    }
+    main > header { margin-bottom: 32px; }
+    main > header h1 { font-size: 28px; margin: 0 0 6px; }
+    main > header p { color: var(--muted); margin: 0; font-size: 14px; }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 24px;
+      margin-bottom: 28px;
+      scroll-margin-top: 20px;
+    }
+    section h2 {
+      font-size: 18px;
+      margin: 0 0 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .desc { font-size: 14px; line-height: 1.6; margin-bottom: 20px; color: #c4cfda; }
+    .desc p { margin: 0 0 12px; }
+    .desc ul { margin: 0 0 12px; padding-left: 20px; }
+    .desc li { margin: 4px 0; }
+    .desc strong { color: var(--text); }
+    .desc code {
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 4px; padding: 1px 5px; font-size: 12px;
+    }
+    .diagram-wrap {
+      overflow-x: auto;
+      background: #fff;
+      border-radius: 8px;
+      padding: 20px;
+      text-align: center;
+    }
+    .diagram-wrap .mermaid { display: inline-block; }
+    .toolbar button {
+      font-size: 12px;
+      background: var(--panel-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      cursor: pointer;
+      margin-left: 6px;
+    }
+    .toolbar button:hover { color: var(--text); border-color: var(--accent); }
+    .err { color: #ff6b6b; font-family: monospace; font-size: 12px; white-space: pre-wrap; }
+    #status { padding: 60px; text-align: center; color: var(--muted); }
+    details.src { margin-top: 14px; }
+    details.src summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+    details.src pre {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px;
+      overflow-x: auto;
+      font-size: 12px;
+      margin-top: 8px;
+    }
+    @media (max-width: 720px) {
+      aside { display: none; }
+      main { padding: 24px 16px 80px; }
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand">
+      <h1>Architecture</h1>
+      <p>LLMExpert.io</p>
+    </div>
+    <nav>
+      <a href="../openapi/" class="xref">API Reference — /v1 ↗</a>
+    </nav>
+    <div class="docs" id="docs">
+      <div class="lbl">Documents</div>
+    </div>
+    <nav id="nav"></nav>
+  </aside>
+  <main>
+    <header>
+      <h1 id="doc-title">Architecture Diagrams</h1>
+      <p>Rendered from <code id="doc-src">ARCHITECTURE_DIAGRAMS.md</code> · Mermaid <span id="mver"></span></p>
+    </header>
+    <div id="status">Loading diagrams…</div>
+    <div id="content"></div>
+  </main>
+
+  <script>
+    // Registry of viewable Mermaid documents. Add a new markdown file here and it
+    // becomes selectable in the sidebar switcher (?src=... deep-links to it).
+    const DOCS = [
+      { src: "../ARCHITECTURE_DIAGRAMS.md", title: "Architecture Diagrams",
+        blurb: "Platform-wide system, auth, deployment & data-model diagrams" },
+      { src: "../SK_QDRANT_DATA_FLOW.md", title: "Semantic Kernel → Qdrant Data Flow",
+        blurb: "How transcripts, documents & web content move in and out of Qdrant" },
+    ];
+    const params = new URLSearchParams(location.search);
+    const activeDoc = DOCS.find((d) => d.src === params.get("src")) || DOCS[0];
+    const SOURCE = activeDoc.src;
+
+    // Build the document switcher.
+    (function renderDocs() {
+      const box = document.getElementById("docs");
+      for (const d of DOCS) {
+        const a = document.createElement("a");
+        a.href = "?src=" + encodeURIComponent(d.src);
+        a.textContent = d.title;
+        a.title = d.blurb;
+        if (d.src === activeDoc.src) a.className = "current";
+        box.appendChild(a);
+      }
+      document.getElementById("doc-title").textContent = activeDoc.title;
+      document.getElementById("doc-src").textContent = activeDoc.src.replace(/^\.\.\//, "");
+    })();
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: "default",
+      securityLevel: "loose",
+      flowchart: { htmlLabels: true, curve: "basis" },
+    });
+    document.getElementById("mver").textContent = "v" + (mermaid.version ? mermaid.version() : "11");
+
+    function slugify(s) {
+      return s.toLowerCase().replace(/[^\w]+/g, "-").replace(/^-+|-+$/g, "");
+    }
+
+    // Parse markdown: pair each `## Heading` with the next ```mermaid block,
+    // capturing any prose written between the heading and the diagram.
+    function parse(md) {
+      const lines = md.split("\n");
+      const sections = [];
+      let heading = null, inFence = false, buf = [], intro = [];
+      for (const line of lines) {
+        const h = line.match(/^##\s+(.*)$/);
+        if (h && !inFence) { heading = h[1].trim(); intro = []; continue; }
+        if (line.trim().startsWith("```mermaid")) { inFence = true; buf = []; continue; }
+        if (inFence && line.trim().startsWith("```")) {
+          inFence = false;
+          if (heading) sections.push({ title: heading, code: buf.join("\n"), intro: intro.join("\n").trim() });
+          heading = null; intro = [];
+          continue;
+        }
+        if (inFence) { buf.push(line); continue; }
+        if (heading) intro.push(line); // prose between heading and its diagram
+      }
+      return sections;
+    }
+
+    // Minimal, safe markdown → HTML for the section intros: escapes first,
+    // then supports paragraphs, `- ` bullets, **bold**, and `code`.
+    function miniMd(src) {
+      const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const inline = (s) => esc(s)
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/`([^`]+)`/g, "<code>$1</code>");
+      let html = "", list = null;
+      for (const raw of src.split("\n")) {
+        const line = raw.trim();
+        if (!line) { if (list) { html += "</ul>"; list = null; } continue; }
+        if (line.startsWith("- ")) {
+          if (!list) { html += "<ul>"; list = true; }
+          html += "<li>" + inline(line.slice(2)) + "</li>";
+        } else {
+          if (list) { html += "</ul>"; list = null; }
+          html += "<p>" + inline(line) + "</p>";
+        }
+      }
+      if (list) html += "</ul>";
+      return html;
+    }
+
+    async function render() {
+      let md;
+      try {
+        const res = await fetch(SOURCE);
+        if (!res.ok) throw new Error(res.status + " " + res.statusText);
+        md = await res.text();
+      } catch (e) {
+        document.getElementById("status").innerHTML =
+          '<span class="err">Could not load ' + SOURCE + ' — ' + e.message +
+          '\nAre you running through the web server? Open http://localhost:8000/</span>';
+        return;
+      }
+
+      const sections = parse(md);
+      const nav = document.getElementById("nav");
+      const content = document.getElementById("content");
+      document.getElementById("status").remove();
+
+      for (let i = 0; i < sections.length; i++) {
+        const s = sections[i];
+        const id = slugify(s.title);
+
+        const a = document.createElement("a");
+        a.href = "#" + id; a.textContent = s.title; a.dataset.id = id;
+        nav.appendChild(a);
+
+        const sec = document.createElement("section");
+        sec.id = id;
+        sec.innerHTML =
+          '<h2>' + s.title +
+          '<span class="toolbar"><button data-zoom="' + i + '">Open ↗</button></span></h2>' +
+          (s.intro ? '<div class="desc">' + miniMd(s.intro) + '</div>' : '') +
+          '<div class="diagram-wrap"><div class="mermaid" id="m' + i + '"></div></div>' +
+          '<details class="src"><summary>Mermaid source</summary><pre></pre></details>';
+        sec.querySelector("pre").textContent = s.code;
+        content.appendChild(sec);
+
+        try {
+          const { svg } = await mermaid.render("svg" + i, s.code);
+          sec.querySelector("#m" + i).innerHTML = svg;
+        } catch (err) {
+          sec.querySelector(".diagram-wrap").innerHTML =
+            '<div class="err">Render error: ' + (err.message || err) + '</div>';
+        }
+      }
+
+      // "Open" opens the rendered SVG in a new tab for zoom/print/save.
+      content.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-zoom]");
+        if (!btn) return;
+        const svg = content.querySelectorAll(".mermaid")[+btn.dataset.zoom].innerHTML;
+        const w = window.open("", "_blank");
+        w.document.write('<!DOCTYPE html><body style="margin:0;background:#fff;display:flex;justify-content:center">' + svg + '</body>');
+        w.document.close();
+      });
+
+      // Scrollspy for the sidebar.
+      const links = [...nav.querySelectorAll("a")];
+      const obs = new IntersectionObserver((entries) => {
+        entries.forEach((en) => {
+          if (en.isIntersecting) {
+            links.forEach((l) => l.classList.toggle("active", l.dataset.id === en.target.id));
+          }
+        });
+      }, { rootMargin: "-10% 0px -80% 0px" });
+      content.querySelectorAll("section").forEach((s) => obs.observe(s));
+    }
+
+    render();
+  </script>
+</body>
+</html>
