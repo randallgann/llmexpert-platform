@@ -8,7 +8,7 @@
 
 ## Open Decisions & Gaps (Programmatic Layer)
 
-**Status:** the programmatic-access architecture below is directionally sound — the two-edge split (network vs. programmatic), non-interactive auth, and layered deployment are the right calls. **All 6 blockers resolved (B1–B6) — the gate is open.** The significant gaps (G1–G9) remain but can be worked *inside* the spec phase, not before it. Next step: **finalize the OpenAPI `/v1` contract → run the spec / AI-integration phase.** Redis (G1) is now load-bearing for two resolved decisions (B5 pre-gate, rate-limit counters) — carry it into infra planning.
+**Status:** the programmatic-access architecture below is directionally sound — the two-edge split (network vs. programmatic), non-interactive auth, and layered deployment are the right calls. **All 6 blockers resolved (B1–B6) — the gate is open.** The significant gaps (G1–G9) remain but can be worked *inside* the spec phase, not before it. Next step: **finalize the OpenAPI `/v1` contract → run the spec / AI-integration phase.** Redis (G1) is now load-bearing for two resolved decisions (B5 pre-gate, rate-limit counters) — carry it into infra planning. Implementation is sequenced as single-session milestone prompts in [`docs/milestones/`](./docs/milestones/README.md).
 
 **Blockers — must decide or produce before the next phase:**
 
