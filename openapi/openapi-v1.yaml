@@ -1,0 +1,809 @@
+openapi: 3.1.0
+
+info:
+  title: LLMExpert.io API
+  version: 1.0.0-draft
+  summary: Programmatic access to LLMExpert.io channels — query, ingestion, and usage.
+  description: |
+    **Status: DRAFT.** This is the canonical `/v1` contract for the proposed
+    Programmatic Access Layer. It is the artifact that unblocks the spec phase
+    (see *Open Decisions & Gaps* in `ARCHITECTURE_DIAGRAMS.md`, blocker **B1**).
+
+    Everything downstream — the SDKs, the API gateway's request normalization,
+    versioning, and the contract test suite — derives from this document.
+
+    ### Domain model (resolved)
+    A **Channel** is a container of **Sources**. A `Source` is any unit of
+    ingestible knowledge, discriminated by `type`:
+
+    - `video` — a YouTube video (transcribed). **Implemented.**
+    - `document` — an uploaded file / PDF. *Reserved — returns `501` until released.*
+    - `website` — a crawled URL. *Reserved — returns `501` until released.*
+
+    The design is deliberately **generic in the middle, polymorphic at the edges**:
+    ingestion input (`CreateSourceRequest`) and citation provenance (`Citation`)
+    are discriminated unions on `type`; everything else — list, get, status, and
+    **query** — is source-agnostic. Adding a new source type later is *additive*
+    (a new enum value + `oneOf` variant), never a breaking change.
+
+    ### Authentication
+    Programmatic clients are non-interactive, so the browser PKCE flow does not
+    apply. Two schemes (blocker **B3** — API keys are the recommended primary path):
+
+    - `ApiKeyAuth` — a hashed, self-issued key in `X-API-Key`, scoped to a tenant
+      and its channels.
+    - `OAuth2M2M` — Auth0 client-credentials bearer token, for named partners.
+
+    Auth, scope enforcement, rate-limiting, and metering happen at the **API
+    gateway**, distinct from the API service's existing user-JWT path.
+
+    ### Authorization (B4)
+    A key is owned by a **User** (the tenant — there is no Org concept yet) and
+    carries two scoping dimensions: **action scopes** (`query`/`read`/`write`) and
+    a **channel allowlist** (least-privilege by default; opt-in "all owner
+    channels"). Enforcement is split: the **gateway** checks the action scope +
+    limits (coarse); the **API service** enforces channel ownership (fine) — a key
+    can only reach channels its owner owns *and* that are in its allowlist.
+    Requests outside scope return `403`.
+
+    ### MCP (B6)
+    A thin, stateless **MCP shim** (served at `/mcp`) exposes a small set of tools
+    (`query_channel`, `list_channels`, `list_sources`, `get_source`, `add_source`,
+    `get_usage`) that map 1:1 onto the operations below. It forwards the same API
+    key, so identical auth/scopes/limits apply. Tools only — no resources/prompts/
+    sampling yet.
+
+    ### Conventions
+    - **Errors** use RFC 9457 `application/problem+json` (`Problem`).
+    - **Writes** accept an `Idempotency-Key` header for safe agent retries.
+    - **Lists** are cursor-paginated (`limit` + `cursor`).
+    - **Rate limits** surface via `X-RateLimit-*` and `429` + `Retry-After`.
+    - **Cost governance** (blocker **B5**): every key has a spend cap; exceeding it
+      returns `402`. Live usage is on `GET /usage`.
+  contact:
+    name: LLMExpert.io Platform
+    url: https://llmexpert.io
+  license:
+    name: Proprietary
+
+servers:
+  - url: https://api.llmexpert.io/v1
+    description: Production (proposed)
+  - url: https://api.staging.llmexpert.io/v1
+    description: Staging (proposed)
+
+security:
+  - ApiKeyAuth: []
+  - OAuth2M2M: [query]
+
+tags:
+  - name: Query
+    description: Ask questions against a channel's indexed knowledge base.
+  - name: Channels
+    description: Register and inspect channels (containers of sources).
+  - name: Sources
+    description: Add and inspect sources (video, document, website) within a channel.
+  - name: Usage
+    description: Metering, quota, and spend for the calling key.
+
+paths:
+  /query:
+    post:
+      tags: [Query]
+      operationId: queryChannel
+      summary: Query a channel
+      description: |
+        Runs a retrieval-augmented query against a channel's vector index and
+        returns a generated answer with citations. Retrieval is source-agnostic;
+        each citation carries a type-specific locator (timestamp, page, or URL).
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [query]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueryRequest'
+            examples:
+              basic:
+                summary: Minimal query
+                value:
+                  channel_id: chan_9f2a1c
+                  query: What did the host say about lithium battery safety?
+      responses:
+        '200':
+          description: Generated answer with citations and usage.
+          headers:
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '402': { $ref: '#/components/responses/SpendCapExceeded' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /channels:
+    get:
+      tags: [Channels]
+      operationId: listChannels
+      summary: List accessible channels
+      description: Returns the channels the calling key is scoped to.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of channels.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelList'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Channels]
+      operationId: createChannel
+      summary: Create a channel
+      description: Creates an empty channel that sources can be added to.
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [write]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateChannelRequest'
+      responses:
+        '201':
+          description: Channel created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Channel'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /channels/{channelId}:
+    parameters:
+      - $ref: '#/components/parameters/ChannelId'
+    get:
+      tags: [Channels]
+      operationId: getChannel
+      summary: Get a channel
+      responses:
+        '200':
+          description: The channel.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Channel'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /channels/{channelId}/sources:
+    parameters:
+      - $ref: '#/components/parameters/ChannelId'
+    get:
+      tags: [Sources]
+      operationId: listSources
+      summary: List sources in a channel
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: type
+          in: query
+          description: Filter by source type.
+          required: false
+          schema:
+            $ref: '#/components/schemas/SourceType'
+        - name: status
+          in: query
+          description: Filter by processing status.
+          required: false
+          schema:
+            $ref: '#/components/schemas/SourceStatus'
+      responses:
+        '200':
+          description: A page of sources (mixed types).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceList'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Sources]
+      operationId: addSource
+      summary: Add a source to a channel
+      description: |
+        Adds a source and begins background ingestion. The request body is a
+        discriminated union on `type`. Only `type: video` is processed today;
+        `document` and `website` are reserved and return `501` until released.
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [write]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSourceRequest'
+            examples:
+              video:
+                summary: Add a YouTube video (implemented)
+                value:
+                  type: video
+                  youtube_video_id: dQw4w9WgXcQ
+              document:
+                summary: Add a document (reserved)
+                value:
+                  type: document
+                  file_id: file_2c9a11
+                  mime_type: application/pdf
+              website:
+                summary: Add a website (reserved)
+                value:
+                  type: website
+                  url: https://example.com/docs
+                  crawl_depth: 1
+      responses:
+        '202':
+          description: Source accepted for processing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Source'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+
+  /sources/{sourceId}:
+    parameters:
+      - $ref: '#/components/parameters/SourceId'
+    get:
+      tags: [Sources]
+      operationId: getSource
+      summary: Get a source and its processing status
+      responses:
+        '200':
+          description: The source (type-specific provenance included).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Source'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /usage:
+    get:
+      tags: [Usage]
+      operationId: getUsage
+      summary: Get usage, quota, and spend for the calling key
+      description: |
+        Live metering for the authenticated key: queries, tokens, cost, and how
+        much of the configured spend cap remains (blocker **B5**).
+      parameters:
+        - name: period
+          in: query
+          description: Billing period to report. Defaults to the current period.
+          required: false
+          schema:
+            type: string
+            enum: [current, previous]
+            default: current
+      responses:
+        '200':
+          description: Usage and quota snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: >
+        Self-issued key (`llm_live_<key_id>_<secret>`), owned by a User (tenant).
+        Carries action scopes (`query`/`read`/`write`) and a channel allowlist
+        enforced server-side (B4). Looked up deterministically by indexed `key_id`,
+        then verified by secret hash.
+    OAuth2M2M:
+      type: oauth2
+      description: Auth0 client-credentials grant for named partner integrations.
+      flows:
+        clientCredentials:
+          tokenUrl: https://auth.llmexpert.io/oauth/token
+          scopes:
+            query: Run queries against accessible channels.
+            read: Read channels and sources.
+            write: Create channels and add sources.
+
+  parameters:
+    ChannelId:
+      name: channelId
+      in: path
+      required: true
+      description: Channel identifier.
+      schema:
+        type: string
+        example: chan_9f2a1c
+    SourceId:
+      name: sourceId
+      in: path
+      required: true
+      description: Source identifier.
+      schema:
+        type: string
+        example: src_71b0e4
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Maximum items to return.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque pagination cursor from a previous response.
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Client-generated unique key. Replaying a request with the same key
+        returns the original result instead of performing the action twice.
+      schema:
+        type: string
+        maxLength: 255
+
+  headers:
+    RateLimitRemaining:
+      description: Requests remaining in the current rate-limit window.
+      schema:
+        type: integer
+
+  responses:
+    BadRequest:
+      description: The request was malformed or failed validation.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: Missing or invalid credentials.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: The key is not scoped to this resource.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: The resource does not exist.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: The resource already exists or conflicts with current state.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotImplemented:
+      description: This source type is reserved and not yet processed.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    SpendCapExceeded:
+      description: The key's configured spend cap has been reached (blocker B5).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RateLimited:
+      description: Too many requests.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    SourceType:
+      type: string
+      description: The kind of a source. Extensible without breaking changes.
+      enum: [video, document, website]
+
+    SourceStatus:
+      type: string
+      description: Generic ingestion lifecycle, uniform across source types.
+      enum: [queued, ingesting, indexing, ready, error]
+
+    QueryRequest:
+      type: object
+      required: [channel_id, query]
+      properties:
+        channel_id:
+          type: string
+          description: Channel to query. The key must be scoped to it.
+          example: chan_9f2a1c
+        query:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: The natural-language question.
+        session_id:
+          type: string
+          description: Optional session for multi-turn context continuity.
+        top_k:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 5
+          description: Number of source chunks to retrieve for context.
+        source_types:
+          type: array
+          description: Optional filter — restrict retrieval to these source types.
+          items: { $ref: '#/components/schemas/SourceType' }
+
+    QueryResponse:
+      type: object
+      required: [answer, citations, usage]
+      properties:
+        answer:
+          type: string
+          description: The generated answer.
+        citations:
+          type: array
+          items: { $ref: '#/components/schemas/Citation' }
+        session_id:
+          type: string
+        usage:
+          $ref: '#/components/schemas/QueryUsage'
+
+    Citation:
+      type: object
+      description: >
+        A cited source passage. Polymorphic on `type`: the `locator` carries the
+        type-specific pointer (video timestamp, document page, or website anchor).
+      oneOf:
+        - $ref: '#/components/schemas/VideoCitation'
+        - $ref: '#/components/schemas/DocumentCitation'
+        - $ref: '#/components/schemas/WebsiteCitation'
+      discriminator:
+        propertyName: type
+        mapping:
+          video: '#/components/schemas/VideoCitation'
+          document: '#/components/schemas/DocumentCitation'
+          website: '#/components/schemas/WebsiteCitation'
+
+    CitationBase:
+      type: object
+      required: [type, source_id]
+      properties:
+        type: { $ref: '#/components/schemas/SourceType' }
+        source_id: { type: string, example: src_71b0e4 }
+        title: { type: string }
+        snippet: { type: string }
+        score:
+          type: number
+          description: Retrieval relevance score (0–1).
+
+    VideoCitation:
+      allOf:
+        - $ref: '#/components/schemas/CitationBase'
+        - type: object
+          properties:
+            locator:
+              type: object
+              properties:
+                start_seconds:
+                  type: number
+                  description: Start offset of the cited passage.
+                url:
+                  type: string
+                  format: uri
+                  description: Deep link to the cited timestamp.
+
+    DocumentCitation:
+      allOf:
+        - $ref: '#/components/schemas/CitationBase'
+        - type: object
+          properties:
+            locator:
+              type: object
+              properties:
+                page: { type: integer }
+                url: { type: string, format: uri }
+
+    WebsiteCitation:
+      allOf:
+        - $ref: '#/components/schemas/CitationBase'
+        - type: object
+          properties:
+            locator:
+              type: object
+              properties:
+                url: { type: string, format: uri }
+                anchor: { type: string }
+
+    QueryUsage:
+      type: object
+      description: Per-request cost attribution.
+      properties:
+        input_tokens: { type: integer }
+        output_tokens: { type: integer }
+        cost_usd: { type: number }
+
+    CreateChannelRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          description: Display name for the channel.
+          example: Off-grid Living
+
+    Channel:
+      type: object
+      properties:
+        id: { type: string, example: chan_9f2a1c }
+        title: { type: string }
+        status:
+          type: string
+          enum: [pending, indexing, ready, error]
+        source_count:
+          type: integer
+          description: Total sources across all types.
+        source_counts:
+          type: object
+          description: Breakdown by source type.
+          properties:
+            video: { type: integer }
+            document: { type: integer }
+            website: { type: integer }
+        created_at: { type: string, format: date-time }
+        last_sync: { type: string, format: date-time }
+
+    ChannelList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Channel' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+
+    CreateSourceRequest:
+      description: >
+        Discriminated on `type`. Only `video` is processed today; `document` and
+        `website` are reserved and return `501` until released.
+      oneOf:
+        - $ref: '#/components/schemas/CreateVideoSource'
+        - $ref: '#/components/schemas/CreateDocumentSource'
+        - $ref: '#/components/schemas/CreateWebsiteSource'
+      discriminator:
+        propertyName: type
+        mapping:
+          video: '#/components/schemas/CreateVideoSource'
+          document: '#/components/schemas/CreateDocumentSource'
+          website: '#/components/schemas/CreateWebsiteSource'
+
+    CreateVideoSource:
+      type: object
+      required: [type, youtube_video_id]
+      properties:
+        type:
+          type: string
+          enum: [video]
+        youtube_video_id:
+          type: string
+          example: dQw4w9WgXcQ
+
+    CreateDocumentSource:
+      type: object
+      required: [type]
+      description: >
+        Reserved. A document is supplied either by `file_id` (from a prior upload)
+        or a public `url`. File upload uses a separate multipart/upload-URL flow.
+      properties:
+        type:
+          type: string
+          enum: [document]
+        file_id:
+          type: string
+          example: file_2c9a11
+        url:
+          type: string
+          format: uri
+        mime_type:
+          type: string
+          example: application/pdf
+
+    CreateWebsiteSource:
+      type: object
+      required: [type, url]
+      description: Reserved. Crawls a URL up to the given depth.
+      properties:
+        type:
+          type: string
+          enum: [website]
+        url:
+          type: string
+          format: uri
+          example: https://example.com/docs
+        crawl_depth:
+          type: integer
+          minimum: 0
+          maximum: 5
+          default: 1
+
+    Source:
+      description: >
+        A unit of ingestible knowledge inside a channel. Polymorphic on `type`;
+        the shared lifecycle fields are uniform, and type-specific provenance
+        lives on each variant.
+      oneOf:
+        - $ref: '#/components/schemas/VideoSource'
+        - $ref: '#/components/schemas/DocumentSource'
+        - $ref: '#/components/schemas/WebsiteSource'
+      discriminator:
+        propertyName: type
+        mapping:
+          video: '#/components/schemas/VideoSource'
+          document: '#/components/schemas/DocumentSource'
+          website: '#/components/schemas/WebsiteSource'
+
+    SourceBase:
+      type: object
+      required: [id, channel_id, type, status]
+      properties:
+        id: { type: string, example: src_71b0e4 }
+        channel_id: { type: string, example: chan_9f2a1c }
+        type: { $ref: '#/components/schemas/SourceType' }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/SourceStatus' }
+        progress_percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        created_at: { type: string, format: date-time }
+        processed_at:
+          type: [string, 'null']
+          format: date-time
+        error:
+          type: [string, 'null']
+          description: Present when status is error.
+
+    VideoSource:
+      allOf:
+        - $ref: '#/components/schemas/SourceBase'
+        - type: object
+          properties:
+            youtube_video_id: { type: string }
+            url: { type: string, format: uri }
+            duration_seconds: { type: integer }
+
+    DocumentSource:
+      allOf:
+        - $ref: '#/components/schemas/SourceBase'
+        - type: object
+          properties:
+            filename: { type: string }
+            mime_type: { type: string }
+            page_count: { type: integer }
+
+    WebsiteSource:
+      allOf:
+        - $ref: '#/components/schemas/SourceBase'
+        - type: object
+          properties:
+            url: { type: string, format: uri }
+            crawl_depth: { type: integer }
+            pages_crawled: { type: integer }
+
+    SourceList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Source' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+
+    Usage:
+      type: object
+      properties:
+        period_start: { type: string, format: date-time }
+        period_end: { type: string, format: date-time }
+        queries: { type: integer }
+        input_tokens: { type: integer }
+        output_tokens: { type: integer }
+        tokens_consumed:
+          type: integer
+          description: >
+            Billable tokens spent this period, in the platform's native unit
+            (raw tokens × ModelPricing multiplier). Source of truth (B5).
+        cost_usd:
+          type: number
+          description: Derived USD view of tokens_consumed (not the billing unit).
+        quota:
+          type: object
+          description: Configured limits and remaining headroom (blocker B5).
+          properties:
+            token_budget_period: { type: [integer, 'null'], description: Per-key spend cap in native tokens. }
+            tokens_remaining: { type: [integer, 'null'], description: Budget left before 402. }
+            wallet_tokens_remaining: { type: [integer, 'null'], description: Tenant wallet balance (hard ceiling). }
+            remaining_usd: { type: [number, 'null'], description: Derived USD view of tokens_remaining. }
+            status:
+              type: string
+              enum: [active, payment_required]
+              description: payment_required = budget/wallet exhausted; calls return 402.
+
+    Pagination:
+      type: object
+      properties:
+        next_cursor:
+          type: [string, 'null']
+          description: Cursor for the next page, or null if none.
+        has_more: { type: boolean }
+
+    Problem:
+      type: object
+      description: RFC 9457 problem detail.
+      properties:
+        type:
+          type: string
+          format: uri
+          default: about:blank
+          example: https://api.llmexpert.io/errors/validation
+        title:
+          type: string
+          example: Validation failed
+        status:
+          type: integer
+          example: 400
+        detail:
+          type: string
+          example: channel_id is required.
+        instance:
+          type: string
+          description: Request identifier for correlation with logs/traces.
+          example: req_a1b2c3
+        errors:
+          type: array
+          description: Field-level validation problems, when applicable.
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }
