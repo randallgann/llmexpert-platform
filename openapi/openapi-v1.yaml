@@ -2,12 +2,16 @@ openapi: 3.1.0
 
 info:
   title: LLMExpert.io API
-  version: 1.0.0-draft
+  version: 1.0.0
   summary: Programmatic access to LLMExpert.io channels — query, ingestion, and usage.
   description: |
-    **Status: DRAFT.** This is the canonical `/v1` contract for the proposed
-    Programmatic Access Layer. It is the artifact that unblocks the spec phase
-    (see *Open Decisions & Gaps* in `ARCHITECTURE_DIAGRAMS.md`, blocker **B1**).
+    **Status: IMPLEMENTED (M1–M4).** This is the canonical `/v1` contract for the
+    Programmatic Access Layer. It is implemented by the `rag-widget` API service,
+    fronted by the APISIX gateway, and live-validated at `https://llmexpert.io/v1`
+    (see *Programmatic Layer — Decisions & Implementation Status* in
+    `ARCHITECTURE_DIAGRAMS.md`, blocker **B1**). Not-yet-released surface is called
+    out inline: `document`/`website` sources return `501`, and the OAuth2 M2M
+    scheme is a deferred Phase 2 (the API-key scheme is what's live today).
 
     Everything downstream — the SDKs, the API gateway's request normalization,
     versioning, and the contract test suite — derives from this document.
@@ -67,10 +71,12 @@ info:
     name: Proprietary
 
 servers:
+  - url: https://llmexpert.io/v1
+    description: Production (live)
   - url: https://api.llmexpert.io/v1
-    description: Production (proposed)
+    description: Dedicated API subdomain (planned)
   - url: https://api.staging.llmexpert.io/v1
-    description: Staging (proposed)
+    description: Staging (planned)
 
 security:
   - ApiKeyAuth: []

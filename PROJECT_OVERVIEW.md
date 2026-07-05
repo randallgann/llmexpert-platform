@@ -210,6 +210,9 @@ Services:
 - Real-time status updates
 - Dashboard UI
 - Kubernetes deployment scripts
+- Programmatic `/v1` REST API — API-key auth, channel-scoped authz, query, read + write, cost governance (M1–M4)
+- Self-hosted APISIX + etcd gateway with edge enforcement (forward-auth, rate-limit, spend pre-gate)
+- MCP server — thin stateless shim exposing `/v1` as tools to AI agents (`/mcp`)
 
 ### In Progress 🔨
 - Payment processing integration
@@ -222,7 +225,8 @@ Services:
 - Video timestamp linking in responses
 - Export conversation history
 - Team collaboration features
-- API for third-party integrations
+- Official API SDKs / CLI + developer portal (the `/v1` API + MCP server are already live)
+- Auth0 M2M for partner API access; `document` / `website` source ingestion
 
 ## 🤝 Open Source Commitment
 
