@@ -178,6 +178,10 @@
         blurb: "How transcripts, documents & web content move in and out of Qdrant" },
       { src: "../CHATCOPILOT_TELEMETRY.md", title: "Chat-Copilot Telemetry & RTT",
         blurb: "Where chat round-trip time is (and isn't) measured; server-pipeline blind spots & improvement targets" },
+      { src: "../TRANSCRIPT_IMPORT_DI_BUG.md", title: "Transcript Import — IKernelMemory DI Bug",
+        blurb: "Why transcript import 500s at 95%: IKernelMemory resolved from the wrong DI container, plus the two candidate fixes" },
+      { src: "../KERNEL_MEMORY_ISOLATION.md", title: "Kernel vs IKernelMemory — Isolation Model",
+        blurb: "How per-user kernels, one shared memory engine, and per-channel Qdrant collections combine to isolate tenants" },
     ];
 
     const absPath = (src) => new URL(src, location.href).pathname;
