@@ -21,7 +21,7 @@ pending v1.4 phase, then runs the v1.5 Knowledge Context Refactor (KC-1..KC-4) f
 
 | # | GSD unit (rag-widget) | Nature | Risk | Status |
 |---|---|---|---|---|
-| 0 | v1.4 **Phase 21** — Retrieval Depth & Citations (RETR-01..03) | code (finish pending milestone) | med | queued (operator: finish first) |
+| 0 | v1.4 **Phase 21** — Retrieval Depth & Citations (RETR-01..03) | code — **chat-copilot, NOT rag-widget** | med | **PARKED · gate fired** — needs operator ruling (see gate log 2026-07-11) |
 | — | close v1.4 milestone | housekeeping | low | queued |
 | 1 | v1.5 **KC-1 / Phase 22** — Centralized resolver (+ F-01/F-02/F-05) | pure refactor + bug fixes | low | queued |
 | 2 | v1.5 **KC-2 / Phase 23** — Materialized identity (migration 013 + backfill) | schema + backfill | med | queued |
@@ -33,14 +33,26 @@ operator's gate (see deploy_boundary). KC-4 depends only on KC-1; KC-3 strictly 
 
 ## Current position
 
-Milestone: — (harness built; loop not yet started)
-Phase: — (first action: finish v1.4 Phase 21 in rag-widget)
-Status: harness ready
+Milestone: v1.4 (83%) — Phase 21 pending and now PARKED
+Phase: **BLOCKED on queue item 0.** Phase 21 is chat-copilot work (0 of 4 success criteria are
+achievable in rag-widget) → hard stop. Nothing planned, nothing executed, no branch cut.
+Status: **awaiting operator ruling.** rag-widget still clean on `main` @ b3352f6.
+
+**Unblock options put to the operator:**
+- **(A) Skip Phase 21 → start KC-1** (`feat/v15-kc1-resolver`). KC-1 is pure rag-widget, fully
+  in-scope, and the loop can run it unattended right now. v1.4 stays open at 83%.
+- **(B) Lift the chat-copilot freeze for Phase 21 only** (defensible: the roadmap's freeze is scoped
+  to the *v1.5* milestone; Phase 21 is *v1.4*). Loop then plans/executes Phase 21 in `chat-copilot/`.
+  Requires amending `gate-policy.md`, and the deploy gate grows a chat-copilot build+rollout.
+- **(C) Defer Phase 21 out of v1.4** (move RETR-01..03 to a later milestone), close v1.4, go to KC-1.
 
 ## Gate log (append-only)
 
 - 2026-07-11 · setup · created llmexpert-platform branch `loop/knowledge-context`; rag-widget clean on main · AUTO · ok
 - 2026-07-11 · setup · operator decisions: finish v1.4 Phase 21 first; loop stops before deploy (operator runs rollout/migration/verify) · AUTO · noted
+- 2026-07-11 · run 1 · reconciled ledger vs git + `.planning/STATE.md`: **no drift**. Found Phase 21 is *unplanned* (no `21-*` dir; ROADMAP says `Plans: TBD`) · AUTO · ok
+- 2026-07-11 · run 1 · **baseline recorded** on main @ b3352f6: `npm test` = 3 failed / 543 passed (2 suites: webhookController TS-error suite failure + 3 named transcriptMemoryService tests); `npm run lint` = 40 errors / 977 warnings. Matches roadmap §8 · AUTO · ok
+- 2026-07-11 · run 1 · **HARD STOP — Phase 21 requires editing `chat-copilot/`.** Read-only audit: 0 of 4 RETR criteria doable in rag-widget (token budget `AgentMemoryPlugin.cs:230`, agent loop `ChatCopilotAgent.cs:159`, citation assembly `AgentMemoryPlugin.cs:224-316`, and DIAG is absent from the agent path entirely). Parked per gate-policy hard-stop row; not self-overridden · **HALT · awaiting operator**
 
 ## Carry-over context (survives across phases)
 
