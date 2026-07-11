@@ -182,6 +182,8 @@
         blurb: "Why transcript import 500s at 95%: IKernelMemory resolved from the wrong DI container, plus the two candidate fixes" },
       { src: "../KERNEL_MEMORY_ISOLATION.md", title: "Kernel vs IKernelMemory — Isolation Model",
         blurb: "How per-user kernels, one shared memory engine, and per-channel Qdrant collections combine to isolate tenants" },
+      { src: "../WIDGETS_VS_CHANNELS.md", title: "YouTube Channels vs Widgets — Two First-Class Citizens",
+        blurb: "Why /widgets looks empty; how channels & widgets both map to cc-{userId}-{contextId} collections, where they converge, and the incomplete abstraction between them" },
     ];
 
     const absPath = (src) => new URL(src, location.href).pathname;
