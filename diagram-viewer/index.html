@@ -184,6 +184,8 @@
         blurb: "How per-user kernels, one shared memory engine, and per-channel Qdrant collections combine to isolate tenants" },
       { src: "../WIDGETS_VS_CHANNELS.md", title: "YouTube Channels vs Widgets — Two First-Class Citizens",
         blurb: "Why /widgets looks empty; how channels & widgets both map to cc-{userId}-{contextId} collections, where they converge, and the incomplete abstraction between them" },
+      { src: "../KNOWLEDGE_CONTEXT_ROADMAP.md", title: "Knowledge Context Refactor — Roadmap & Spec",
+        blurb: "Milestone plan (v1.5) fixing the leaking contextId abstraction: full code inventory, locked design decisions, phases KC-1..KC-4 with requirements KC-01..KC-24, migrations & GSD loop instructions" },
     ];
 
     const absPath = (src) => new URL(src, location.href).pathname;
