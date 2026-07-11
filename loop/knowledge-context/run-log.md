@@ -295,6 +295,18 @@ expected names legitimately change under the new rule) + S-2/S-3/S-4.
 **Execution is NOT started.** Per the ruling, the audit is a phase entry gate: the loop stops here and
 waits for the operator's results.
 
+**A refinement the replan got right, worth pinning — stored-column precedence is NOT blanket.** The
+ruling says "stored beats computed." Applied naively that would have **preserved F-05**. The plans split
+it by widget kind, which is correct:
+
+| Widget kind | Which name wins | Why |
+|---|---|---|
+| **Standalone** | **stored** `widget.qdrantCollectionName` | This is the adopted-demo shield. The stored `cc-{DEMO_ACCOUNT_ID}-…` name is *right*; the computed one points at an empty collection. |
+| **Channel-bound** | **computed** (the channel's collection); stored disagreement logs `context-drift` | A widget-slug stored name on a channel-bound widget **IS the F-05 bug** (`createKernelForWidget` persists one onto *any* widget) — **no data ever lived there**. Honoring it would keep F-02/F-05 alive through the fix. |
+
+So: stored-first protects real data (demos); computed-first fixes the bug (channel-bound). Getting this
+backwards in either direction breaks something — worth remembering when KC-2 generalizes the rule.
+
 ### Next
 - **Operator:** run `22-AUDIT.sh`, report Q1/Q2/Q3.
 - **All three pass →** loop executes Phase 22 (Option B stands).
