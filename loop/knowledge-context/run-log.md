@@ -102,3 +102,124 @@ api-service deploy the boundary assumes), and Phase 20 still has **4 open intera
 
 **Loop is blocked on queue item 0 and awaiting an operator ruling.** Note that KC-1 (queue item 1) is
 pure rag-widget and fully in-scope — the loop can run it immediately if Phase 21 is skipped/deferred.
+
+### Operator ruling: (A) skip Phase 21, run KC-1
+
+Phase 21 stays parked, v1.4 stays open at 83%, chat-copilot freeze stands unchanged. This is the path
+roadmap §10 explicitly sanctions ("Phase 21 … still pending — finish **or explicitly park it first**").
+
+### v1.5 scaffolded — with one deliberate deviation from the stock GSD workflow
+
+Cut branch `feat/v15-kc1-resolver` off main. Seeded `REQUIREMENTS.md` (KC-01..KC-24) and `ROADMAP.md`
+(phases 22–25) from spec §6/§7; updated `PROJECT.md`; switched `STATE.md` to v1.5 via
+`gsd-sdk state.milestone-switch`.
+
+**Deviation (deliberate, and the loop should keep doing this):** the stock `/gsd-new-milestone`
+workflow calls `gsd-sdk query phases.clear --confirm` at step 6. Here that would have **deleted the
+Phase 19/20 artifacts unarchived** — because we are intentionally NOT completing v1.4 first, and
+`init.new-milestone` reported `phase_archive_path: .planning/milestones/v1.3-phases`, i.e. the archive
+target still points at **v1.3**. So the cleanup would have either destroyed or mis-filed v1.4's work,
+including `20-VERIFICATION.md` and its **4 open interactive UAT items**. Skipped that step; phases 19
+and 20 verified still present afterwards. Everything else in the workflow ran normally.
+
+Second, smaller fix: GSD's roadmap parser didn't recognise `**Phase 22 (KC-1): …**` — `phase_found`
+came back false. Renamed the headings to the house format `**Phase 22: …**` (KC-n noted in the body
+instead) and it resolved. Worth remembering: **GSD's phase-title regex is strict.**
+
+Note `.planning/` is **gitignored** in rag-widget and GSD's `commit_docs` is `false` — planning docs
+are deliberately untracked here, so there is nothing to commit for the scaffold. This ledger is the
+durable record.
+
+### Phase 22 (KC-1) planned — 4 plans
+
+Research is disabled in GSD config and the spec pre-answers the design, so: planner → plan-checker.
+Plans follow the spec's suggested split: 01 resolver module + KC-06 rule tests + KC-05 guardrail ·
+02 widgetService/kernelService/intentClassifier/companyDataAgent (incl. the async ripple + dead-code
+deletion) · 03 transcriptMemoryService/channelService/folderController/demoWidgetService/videoController ·
+04 the F-01 session-contextId fixes + integration test.
+
+**Ground truths I verified myself before trusting the plans** (the spec warns its line numbers drift —
+they had):
+
+- **14** `cc-${` literals across **7** files (spec said "18 construction sites"; the file set is what
+  matters). Line numbers already moved: dead code is at `widgetService.ts:94`/`:782`, not the spec's
+  `:105`/`:788`.
+- **Dead-code claim confirmed:** `widgetService.getCollectionName:94` and `getWidgetCollectionName:782`
+  genuinely have **zero callers** — the calls at `kernelService:585`, `:900` and `companyDataAgent:49`
+  all bind to *kernelService's* twin, not widgetService's. Safe to delete (KC-02).
+- **The async ripple is real:** `src/services/usp/agents/companyDataAgent.ts:49` calls
+  `kernelService.getWidgetCollectionName(widget)` synchronously; it must gain `await`. (Spec wrote the
+  path as `usp/agents/…`; it's actually `src/services/usp/agents/…`.)
+
+**Planner found something genuinely load-bearing (good catch, not a D-xx conflict).** It read
+chat-copilot's `QdrantCollectionName.cs` read-only and noticed chat-copilot runs `NormalizeId` on each
+id — **every non-alphanumeric char becomes `-`** — whereas rag-widget today does no normalization. It
+mirrors `normalizeId` into the resolver. I checked whether that can change any *existing* name and it
+cannot: every real input is already `[a-z0-9-]` — `users.id` is a **UUID**, `channel.id` is a UUID,
+folder/widget slugs come from slugify (`[a-z0-9-]`), the literals are `'default'`/`'memory'`, and
+`DEMO_ACCOUNT_ID` defaults to the UUID `00000000-0000-0000-0000-000000000001`. So normalization is the
+**identity function** on all live data: byte-parity holds (INV-KC ✓), nothing renames (D-07 ✓), and the
+latent divergence is closed for any future non-alphanumeric id. This *implements* D-01/D-02 rather than
+contradicting them, so no HALT.
+
+**Planner also surfaced a §6 conflict instead of improvising** (which is what the spec's preamble asks
+for): the call-site table says convert `src/services/chat/chatService.ts`, but that file **ships in the
+browser bundle** (`webpack.config.js` entry `src/views/index.tsx` → `WidgetChatInterface.tsx:7` imports
+it), so importing the resolver would drag Sequelize/`pg` into `public/js/bundle.js`. I verified this
+independently. It holds **zero** `cc-${` literals, so D-03 is untouched — this is a §6-table conflict,
+not a locked-decision conflict. The F-01 fix is relocated to its server-side caller
+(`persistentChatService`, which passes no `contextSlug` and therefore falls back to the raw channelId —
+the same bug), so KC-03 is still satisfied; `npm run build` is the gate. **§6 should be amended.**
+
+### 🛑 HALT — plan-checker found an INV-KC byte-parity break. Loop stopped.
+
+Ran the plan-checker gate (`plan_checker_enabled: true`). It confirmed all four of my ground truths and
+found the plans "unusually well-grounded" — **but returned 2 BLOCKING issues**, and one is the exact
+thing INV-KC exists to catch.
+
+**B-2 (the blocker):** the spec's `resolveForWidget` returns **`widget.userId`**. The code it replaces —
+`transcriptMemoryService.processWidgetContent` — uses the **Pub/Sub message's `user_id`** on the
+standalone path (`let effectiveUserId: string = user_id;`, reassigned to `channel.userId` **only** in the
+channel-bound branch). I verified this in the source. Consequences of following the spec literally:
+
+1. **Silent rename → orphaned vectors (D-07 violation).** Any standalone widget where
+   `widget.userId != message.user_id` gets a different collection name; its existing vectors become
+   unreachable. D-07 forbids exactly this.
+2. **Throws on a nullable column.** `widgets.user_id` **is nullable** (`Widget.ts:78`
+   `public userId!: string | null`; added by a later `ALTER TABLE` + backfill). Today such a widget
+   ingests fine off the message's `user_id`; under the spec's resolver it throws and strands the import.
+
+The spec is **internally inconsistent** here, which is why it can't be settled by the loop: **D-04** says
+resolution rules are "preserved exactly" and KC-1 is behavior-preserving *except* F-01/F-02/F-05 (and this
+path is **not** one of them) — but **§6's literal API** mandates `widget.userId`. Both cannot hold; a
+locked decision (D-04/D-07) is on one side and a non-locked API sketch on the other.
+
+Gate policy names this precisely: *"a resolver change that would alter a produced collection name for any
+existing input (breaks INV-KC byte-parity) → **ESCALATE · confirm before it lands**."* I escalated with a
+recommendation (option A: preserve today's behavior, message `user_id` authoritative on that path,
+resolver takes an explicit override, log drift). **The operator chose to treat it as a D-xx conflict →
+HALT for human review**, which is the more conservative call and squarely within §10.4.
+
+**B-1 (also blocking, but routine — folds into the replan):** success criterion 4 has **zero automated
+coverage**. `contentSourceService.delete` is the *sole* implementation of SC-4/F-02 and no test exists.
+Worse, its widget `include` projects only `['id','qdrantCollectionName','userId']` — **without adding
+`channelId` and `slug`, the resolver sees a null `channelId` and treats a channel-bound widget as
+standalone, re-introducing F-02 through the fix itself.** The spec's SC-4 explicitly demands a unit test;
+the plans delivered only the log-inspection half. Plus S-1..S-4 (a missed live test suite
+`transcriptMemoryService.enrichment.test.ts`; two `grep -c … | grep -qv` verify commands that pass when
+only *one* file is clean; an unaddressed inner null-guard; a transient guardrail red inside 22-02).
+
+### State at stop
+
+- **No KC-1 code was written or committed.** Branch `feat/v15-kc1-resolver` @ `cb11fd0` holds the v1.5
+  planning scaffold **only**; working tree clean. The 4 plans exist on disk (`.planning/` is gitignored).
+- v1.4 Phase 21: parked. v1.5: scaffolded. Phase 22: planned, plan-checked, **not executed**.
+- Full write-up for the human: **`HALT-kc1-userid.md`** (the fork, the evidence, 3 options, and the two
+  §6 amendments needed).
+
+### Next (for whoever resumes)
+
+1. Decide the `userId` question (A preserve / B follow-spec / C audit-then-B) and **amend §6**.
+2. Also amend §6's call-site table for the `chatService.ts` browser-bundle conflict.
+3. Replan Phase 22 folding in B-1 + S-1..S-4, then re-invoke the loop (re-read README + gate-policy +
+   STATE first — the outer frame evaporates on /clear).
