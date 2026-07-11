@@ -34,22 +34,33 @@ operator's gate (see deploy_boundary). KC-4 depends only on KC-1; KC-3 strictly 
 ## Current position
 
 Milestone: v1.5 Knowledge Context Abstraction (scaffolded; phases 22–25). v1.4 left open at 83%.
-Phase: **22 (KC-1) — PLANNED but HALTED before execution.**
-Status: 🛑 **LOOP STOPPED — awaiting human review.** See **`HALT-kc1-userid.md`**.
-Branch: `feat/v15-kc1-resolver` @ `cb11fd0` — **zero code commits**, planning scaffold only, tree clean.
+Phase: **22 (KC-1) — REPLANNED, unblocked, PARKED AT THE AUDIT ENTRY GATE.**
+Status: 🛑 **Awaiting the operator's audit results.** Code work does NOT start until they pass.
+Branch: `feat/v15-kc1-resolver` @ `cb11fd0` — still **zero code commits**, tree clean.
 
-**Why halted:** the four Phase 22 plans are written and plan-checked, but the checker found that the
-spec's `resolveForWidget` (returns `widget.userId`) contradicts the code it replaces (standalone-widget
-ingest uses the **Pub/Sub message's `user_id`**). Adopting the spec would **rename the Qdrant collection
-for existing standalone widgets** where those disagree — a **D-07 violation** — and would **throw** on the
-nullable `widgets.user_id`. D-04 ("rules preserved exactly", KC-1 is behavior-preserving except F-01/F-02/F-05)
-and §6's literal API point in opposite directions; both cannot hold. The loop escalated per gate policy
-("a resolver change that would alter a produced collection name … ESCALATE · confirm before it lands") and
-the **operator elected to treat it as a D-xx conflict → HALT for human review.** Not self-overridden.
+**The KC-1 HALT is RESOLVED** (operator ruling, Option C — see `HALT-kc1-userid.md` header and
+`../../KC1_USERID_DECISION.md`). Spec §6 amended ×4. Phase 22 replanned with the ruling + the
+plan-checker's B-1 and S-1..S-4 folded in.
 
-**To resume:** decide the userId question in `HALT-kc1-userid.md` (option A preserve / B follow-spec /
-C audit-then-B), amend `KNOWLEDGE_CONTEXT_ROADMAP.md` §6, then replan Phase 22 (the plan-checker's B-1 and
-S-1..S-4 fixes fold into the same replan) and re-invoke the loop.
+**What the loop is waiting for — the operator runs this (needs prod `kubectl`; hard stop for the loop):**
+
+```
+rag-widget/.planning/phases/22-centralized-knowledge-context-resolver/22-AUDIT.sh
+```
+
+Read-only. It proves D-07 byte-safety for data that already exists, before any code lands.
+**Pass conditions (all three):**
+1. **Q1** — divergent standalone widgets are **adopted demos only** (`is_adopted_demo = t` on every row).
+   Any `f` row = unshielded divergence.
+2. **Q2** — `null_userid_standalone = 0` (the new resolver throws on those).
+3. **Q3** — every standalone widget with no stored name has **no** Qdrant collection, or one under
+   `cc-{its own user_id}-…` (cross-check against Q4's live collection list).
+
+**ALL THREE PASS →** the loop executes Phase 22 (Option B stands).
+**ANY FAIL →** HALT again; documented fallback is **Option A** (message-`user_id` override at the ingest
+call site) with the evidence in hand.
+
+**To resume:** report the audit results, then re-invoke the loop.
 
 ## Gate log (append-only)
 
@@ -62,6 +73,10 @@ S-1..S-4 fixes fold into the same replan) and re-invoke the loop.
 - 2026-07-11 · run 1 · scaffolded v1.5 (REQUIREMENTS KC-01..24, ROADMAP phases 22–25, PROJECT/STATE). **Deliberately skipped `/gsd-new-milestone`'s `phases.clear --confirm`** — it would have deleted the Phase 19/20 artifacts unarchived (archive path still pointed at v1.3), destroying `20-VERIFICATION.md` + its 4 open UAT items. Phases 19/20 verified intact after · AUTO · ok
 - 2026-07-11 · run 1 · planned Phase 22 (4 plans, spec's suggested split). Planner surfaced a §6 conflict rather than improvising: **`chatService.ts` cannot be converted** (it ships in the browser bundle — importing the resolver drags Sequelize/`pg` into `bundle.js`); it holds zero `cc-${` literals so D-03 is untouched; F-01 fix relocated to its server-side caller, KC-03 still satisfied · AUTO · ok (log back to §6)
 - 2026-07-11 · run 1 · plan-checker: **2 BLOCKING.** B-1 = success criterion 4 (`contentSourceService.delete`, the sole F-02 fix) has **no automated test**, and its widget `include` omits `channelId`/`slug` — which would make the resolver read a channel-bound widget as standalone and **re-introduce F-02 through the fix itself**. B-2 = **INV-KC byte-parity break** (below) · ESCALATED
+- 2026-07-11 · run 2 · **OPERATOR RULING — HALT RESOLVED: Option C** (audit, then follow §6 literally). Detail in **`../../KC1_USERID_DECISION.md`**. (1) `widget.userId` wins for standalone widgets; **no** message-userId override; throws on null. (2) **Stored-column precedence is part of the resolver contract** + `context-drift` logging — this is what shields **adopted demo widgets**, which `adoptDemoContent` deliberately leaves with `widget.userId ≠ the userId in their stored collection name` (I verified: it re-keys `Widget.userId` *and* `ContentSource.userId`, never the stored name). Neither of the original two options protected them; this does. (3) Null backfill stays in KC-2. (4) **The audit is a KC-1 entry gate, operator-run.** · **RESOLVED**
+- 2026-07-11 · run 2 · amended `KNOWLEDGE_CONTEXT_ROADMAP.md` §6 with the 4 decision-doc amendments (stored-column precedence + drift logging; `chatService.ts` DO-NOT-CONVERT/browser-bundle; new `contentSourceService.delete` row incl. the `channelId`+`slug` projection fix + SC-4 unit test; audit-as-entry-gate) · AUTO · ok
+- 2026-07-11 · run 2 · authored the entry-gate audit `22-AUDIT.sh` (read-only; Q1 divergent-standalone / Q2 null-userId / Q3 no-stored-name + Q4 live Qdrant collection list, with explicit pass conditions). **Operator-only** — it needs prod Postgres/Qdrant via `kubectl`, a hard stop for the loop. Verified its predicates against the schema: `widgets.channel_id` **is** nullable (`init.sql:706` drops NOT NULL), so `channel_id IS NULL` really does select standalone widgets — otherwise Q1/Q2/Q3 would have returned empty and given a **false PASS** · AUTO · ok
+- 2026-07-11 · run 2 · 🛑 **PARKED AT THE AUDIT GATE.** Phase 22 replanned (ruling + B-1 + S-1..S-4 folded in) but **NOT executed**, per the ruling: execution waits on the operator's audit results · **GATE · awaiting operator**
 - 2026-07-11 · run 1 · 🛑 **HALT — spec-vs-code conflict on the standalone-widget ingest `userId`.** Spec §6 `resolveForWidget` → `widget.userId`; today's code → the Pub/Sub **message's `user_id`**. Divergence ⇒ **renames the collection for existing data (D-07 violation)**; `widgets.user_id` is **nullable** ⇒ resolver **throws**, stranding imports. D-04 ("behavior-preserving except F-01/F-02/F-05") and §6's literal API contradict each other. Loop escalated per gate policy; **operator chose HALT · human review.** Write-up: `HALT-kc1-userid.md`. **No KC-1 code written or committed** · **HALT · LOOP STOPPED**
 
 ## Carry-over context (survives across phases)

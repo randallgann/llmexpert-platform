@@ -1,6 +1,27 @@
 # HALT — KC-1 spec-vs-code conflict: which `userId` names a standalone widget's collection?
 
-**Raised:** 2026-07-11 · **Status:** OPEN — blocks Phase 22 (KC-1) execution
+> ## ✅ RESOLVED 2026-07-11 — Option C (audit, then follow §6 literally)
+>
+> **Ruling doc: [`../../KC1_USERID_DECISION.md`](../../KC1_USERID_DECISION.md)** — its §6 recommendation and
+> §8 amendments are the binding detail. Summary of what was decided:
+>
+> 1. **`widget.userId` wins** for a standalone widget (§6 as written). `resolveForWidget` takes **no**
+>    message-userId override and **throws** on null `widget.userId`, matching today's read paths.
+> 2. **Stored-column precedence is now part of the resolver contract** — a persisted
+>    `widget.qdrantCollectionName` beats any computed name at every consuming site, and disagreement logs
+>    `context-drift {widgetId, stored, computed}`. **This is what shields adopted demo widgets**, which
+>    `adoptDemoContent` deliberately leaves with `widget.userId != the userId in their collection name`.
+>    (Verified in code: it re-keys `Widget.userId` *and* `ContentSource.userId` but never the stored name.)
+>    This was the real answer the original two-way framing below missed.
+> 3. **Null-userId backfill stays in KC-2**, contingent on the audit finding zero reachable nulls.
+> 4. **The audit is a KC-1 entry gate**, run by the operator (needs prod access — a hard stop for the loop):
+>    `rag-widget/.planning/phases/22-centralized-knowledge-context-resolver/22-AUDIT.sh`.
+>    **If it fails, HALT again** — documented fallback is Option A with evidence in hand.
+>
+> `KNOWLEDGE_CONTEXT_ROADMAP.md` §6 has been amended (4 amendments; search "AMENDMENT").
+> Phase 22 is **replanned and unblocked, but gated on the operator's audit results.**
+
+**Raised:** 2026-07-11 · **Status:** ✅ RESOLVED (Option C) — was: OPEN, blocking Phase 22 (KC-1) execution
 **Called by:** operator, on the loop's escalation (gate-policy row: *"a resolver change that would alter a
 produced collection name for any existing input (breaks INV-KC byte-parity) → ESCALATE · confirm before it lands"*).
 Operator elected to treat it as a **D-xx-class conflict → HALT for human review** rather than let the loop pick.

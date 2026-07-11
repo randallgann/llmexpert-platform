@@ -172,7 +172,28 @@ export async function resolveForChannel(channel: Channel): Promise<KnowledgeCont
 // widget.channelId set → load channel, return resolveForChannel(channel) with source 'channel-of-widget'
 //   (throws if the channel row is missing — matches transcriptMemoryService.ts:390 today)
 // else → { userId: widget.userId, contextId: widget.slug || widget.id }
+//   NOTE (AMENDMENT 1, 2026-07-11): widget.userId is authoritative — there is NO message-userId
+//   override. THROWS if widget.userId is null (matches the read paths today: intentClassifier.ts:296,
+//   kernelService.ts:497). This resolves the KC-1 HALT; see KC1_USERID_DECISION.md.
 export async function resolveForWidget(widget: Widget): Promise<KnowledgeContextRef>;
+
+// AMENDMENT 1 (2026-07-11) — STORED-COLUMN PRECEDENCE IS PART OF THE RESOLVER CONTRACT.
+// For widgets, a persisted `widget.qdrantCollectionName` ALWAYS wins over the computed name at every
+// consuming site. Use this, not `collectionName(await resolveForWidget(w), 'default')`, wherever a
+// widget's collection is being READ or DELETED.
+//
+// WHY THIS IS LOAD-BEARING (do not "simplify" it away): `adoptDemoContent` re-keys `widget.userId`
+// (and `content_sources.user_id`) to the adopting user but deliberately does NOT touch the stored
+// collection name — see demoWidgetService.ts, "so adoption needs no rename". So for every ADOPTED DEMO
+// WIDGET, `widget.userId` permanently disagrees with the userId embedded in its collection name
+// (`DEMO_ACCOUNT_ID`). Those widgets keep working today ONLY because reads consult the stored column
+// first. A call site that recomputes instead would query an EMPTY collection and silently lose the
+// user's demo content — a D-07 violation.
+//
+// On disagreement, log a structured drift warning: logger.warn('context-drift', { widgetId, stored, computed }).
+// (This is the KC-09 stored-first rule the spec already prescribes for channels in KC-2, applied one
+// phase early to widgets, where an adopted-demo divergence class already exists.)
+export async function collectionNameForWidget(widget: Widget, type: CollectionType): Promise<string>;
 
 // for folder-scoped operations (folderController deletion path)
 export function refForFolder(userId: string, folderSlug: string): KnowledgeContextRef;
@@ -185,7 +206,15 @@ export function collectionName(ref: KnowledgeContextRef, type: CollectionType): 
 export function collectionNamePrefix(ref: KnowledgeContextRef): string;                 // `cc-${ref.userId}-${ref.contextId}`
 ```
 
-Notes: keep it dependency-light (models + logger only). Demo widgets need no special entry point — `createDemoWidget` builds its widget with no slug, so `resolveForWidget` already yields `widget.id`; add a unit test pinning that. Do not change `DEMO_ACCOUNT_ID` handling.
+> **AMENDMENT 4 (2026-07-11) — the §7 audit in `KC1_USERID_DECISION.md` is a KC-1 ENTRY GATE.**
+> Phase 22 must not execute until the audit has been run against prod (read-only) and passes:
+> (1) divergent standalone widgets are adopted demos only (all shielded by a stored name),
+> (2) zero null-`userId` standalone widgets, (3) every stored-name-null standalone widget either has no
+> Qdrant collection or one under `cc-{user_id}-…`. Record the results in the phase directory. If the
+> audit fails, fall back to Option A (message-`user_id` override at the ingest call site) with the
+> evidence in hand. Audit runner: `.planning/phases/22-centralized-knowledge-context-resolver/22-AUDIT.sh`.
+
+Notes: keep it dependency-light (models + logger only). Demo widgets need no special entry point — `createDemoWidget` builds its widget with no slug, so `resolveForWidget` already yields `widget.id`; add a unit test pinning that. Do not change `DEMO_ACCOUNT_ID` handling. **But note (Amendment 1): an *adopted* demo widget is exactly the case where `resolveForWidget` no longer reproduces the stored name — that is by design, and stored-column precedence is what protects it.**
 
 **Call-site conversion table** (each site: replace inline logic with resolver calls; keep public function names/signatures where marked KEEP so callers outside the file are untouched)
 
@@ -194,7 +223,7 @@ Notes: keep it dependency-light (models + logger only). Demo widgets need no spe
 | `widgetService.ts` | `getContextId:111` → body becomes `(await resolveForChannel(channel)).contextId`; `resolveChannelContextId:130` KEEP (wrapper); delete `:94` and `:782`; `getWidgetContextId:794` → resolver; `createWidgetCentric:803-804` → `collectionName(...)` (slug generation unchanged, D-08); `createChatCopilotSession:157` → resolver |
 | `kernelService.ts` | inline blocks `:147-156`, `:245-254`, `:316-324` → `resolveForChannel`; `getCollectionNamePrefix:377` KEEP signature, body → `collectionNamePrefix(await resolveForChannel(channel))`; `getWidgetContextId:484` KEEP, → resolver; `getWidgetCollectionNamePrefix:494` / `getWidgetCollectionName:509` KEEP, → resolver — **now channel-aware via `resolveForWidget` (this is the F-05 fix; they become async, update callers `:585`, `:900`, `companyDataAgent.ts:49`)** |
 | `intentClassifier.ts` | `getCollectionName:294` → `collectionName(await resolveForWidget(widget), 'default')`; caller `:129` keeps stored-column-first behavior |
-| `transcriptMemoryService.ts` | replace inline blocks `:380-417` → `resolveForWidget`; `:614-637` → `resolveForChannel` (load channel as today); `:850-876` → `refForFolder` / `refForDocumentDefault`; keep the `ChatCopilotImportRequest.channelId = ref.contextId` wire mapping and `userId = ref.userId` |
+| `transcriptMemoryService.ts` | replace inline blocks `:380-417` → `resolveForWidget`; `:614-637` → `resolveForChannel` (load channel as today); `:850-876` → `refForFolder` / `refForDocumentDefault`; keep the `ChatCopilotImportRequest.channelId = ref.contextId` wire mapping and `userId = ref.userId`. **AMENDMENT 1:** the standalone branch's `effectiveUserId` changes from the Pub/Sub message's `user_id` to `widget.userId` — that is the intended, ruled-on behavior (gated on the §7 audit), **not** an accidental substitution. `validateWidgetAccess` already forces the two to be equal for every API-reachable ingest. |
 | `channelService.ts` | `cleanupQdrantCollection:754-811` → `const ref = await resolveForChannel(channel)`, delete `collectionName(ref,'default')` and `collectionName(ref,'memory')` — note the resolver's channel rule already covers all three branches incl. legacy `:778` |
 | `folderController.ts` | `cleanupQdrantCollectionForFolder:300` → `refForFolder(userId, folderSlug)` + both types |
 | `demoWidgetService.ts` | `:55` → `collectionName(await resolveForWidget(widget), 'default')` (demo widget has no slug → `widget.id`, identical string); `:95` → `ref.contextId` |
@@ -202,7 +231,8 @@ Notes: keep it dependency-light (models + logger only). Demo widgets need no spe
 | `chatSessionController.ts:46,279` | **F-01 fix**: `contextId: (await resolveForChannel(channel)).contextId` (channel row already loaded at `:31`) |
 | `chatPersistenceService.ts:36` | same F-01 fix (resolve, don't pass raw channelId) |
 | `widgetChatController.ts:65,235` | inline `widget.slug` else `widgetId` → `resolveForWidget` |
-| `chatService.ts` | locate the in-file `effectiveContextId` derivation feeding `:55`/`:287` and replace with `resolveForChannel` |
+| ~~`chatService.ts`~~ **(AMENDMENT 2 — DO NOT CONVERT)** | **This row was wrong.** `src/services/chat/chatService.ts` **ships in the browser bundle** (webpack entry `src/views/index.tsx` → `src/views/widgets/components/WidgetChatInterface.tsx:7` imports it), so importing a Sequelize-backed resolver would drag `pg` into `public/js/bundle.js` and break the frontend build. It holds **zero** `cc-${` literals, so D-03 is unaffected. Its `effectiveContextId = contextSlug \|\| channelId` is a transport-level default, not a resolution rule. **The F-01 fix relocates to its server-side caller `persistentChatService`** (which today passes no `contextSlug` and so falls back to the raw channelId — the same bug). **`npm run build` is the verification gate.** |
+| `contentSourceService.delete` **(AMENDMENT 3 — NEW ROW)** | Route the vector-delete through the resolver so a **channel-bound** widget targets the **channel's** collection (this is the sole implementation of SC-4 / F-02). **CRITICAL:** its widget `include` currently projects only `['id','qdrantCollectionName','userId']` — it **must** add **`channelId`** and **`slug`**, or the resolver sees a null `channelId`, misreads a channel-bound widget as standalone, and **re-introduces F-02 through the fix itself**. Apply stored-column precedence (Amendment 1). **Requires a unit test** (`tests/unit/services/content/contentSourceService.test.ts`) — SC-4 already demands one. |
 
 **Guardrail (KC-05)** — add `tests/unit/services/context/nameGuardrail.test.ts`: recursively read `src/**/*.ts`, assert no file except `knowledgeContextResolver.ts` matches `/cc-\$\{/`. Runs with the normal jest suite; no new CI plumbing needed.
 

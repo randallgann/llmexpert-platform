@@ -223,3 +223,79 @@ only *one* file is clean; an unaddressed inner null-guard; a transient guardrail
 2. Also amend §6's call-site table for the `chatService.ts` browser-bundle conflict.
 3. Replan Phase 22 folding in B-1 + S-1..S-4, then re-invoke the loop (re-read README + gate-policy +
    STATE first — the outer frame evaporates on /clear).
+
+---
+
+## 2026-07-11 — Run 2 (HALT resolved; parked at the audit gate)
+
+Reconciled first: rag-widget `feat/v15-kc1-resolver` @ `cb11fd0` (planning scaffold only, **zero code
+commits**), harness @ `4982643`. Ledger matched git exactly. No drift.
+
+### Operator ruling — Option C (audit, then follow §6 literally)
+
+Detail in **`KC1_USERID_DECISION.md`** (§6 recommendation + §8 amendments, now binding).
+
+**The decision doc found the thing both of my original options missed, and it's the important part of
+this whole phase.** I had framed the fork as two-way — message `user_id` vs `widget.userId`. The real
+answer is a **third source of truth: the stored `widget.qdrant_collection_name` column**, and it is what
+actually protects existing data.
+
+I verified the finding in code and it holds: `adoptDemoContent` (`demoWidgetService.ts`) re-keys
+`Widget.userId` **and** `ContentSource.userId` to the adopting user, but **deliberately never touches
+`qdrantCollectionName`** ("so adoption needs no rename"). So every **adopted demo widget** permanently has
+`widget.userId ≠ the userId embedded in its collection name` (which stays `DEMO_ACCOUNT_ID`). Those
+widgets keep working today **only** because reads consult the stored column first.
+
+Consequences worth writing down:
+
+- **Neither Option A nor Option B protects adopted demos — stored-column precedence does.** A converted
+  call site that recomputes instead of reading the stored name would query an **empty collection** and
+  silently lose the user's demo content. That is the D-07 trap in this phase, and it is now success
+  criterion 5 with its own regression test.
+- **The audit cannot use `content_sources.user_id` as ingest-time provenance** — adoption re-keys that
+  too, so it would miss the entire divergent class. It must compare against the **stored collection-name
+  prefix**. The decision doc caught this; a naive audit would have produced a confident false PASS.
+- Also per the doc's Finding 1: `validateWidgetAccess` already forces message `user_id == widget.userId`
+  for every **API-reachable** ingest, so A and B are byte-identical for all future traffic anyway. The
+  residual risk is purely historical rows — exactly what the audit measures.
+
+Ruling as implemented: `widget.userId` wins; **no** message-userId override; throws on null (matching the
+read paths); stored column beats computed everywhere, with `context-drift {widgetId, stored, computed}`
+logging; null backfill stays in KC-2; **the audit is a KC-1 entry gate**.
+
+### Spec amended (§6 ×4)
+
+(a) stored-column precedence + drift logging as part of the resolver contract, with the adopted-demo
+rationale written in so nobody "simplifies" it away; (b) `chatService.ts` row marked **DO NOT CONVERT**
+(browser bundle) with the F-01 fix relocated to `persistentChatService` and `npm run build` as the gate;
+(c) **new row** for `contentSourceService.delete` incl. the `channelId`+`slug` projection fix and the
+mandatory SC-4 unit test; (d) the audit recorded as the entry gate.
+
+### Audit artifact authored (operator-only)
+
+`22-AUDIT.sh` — read-only: Q1 divergent standalone widgets, Q2 null-userId standalone, Q3 standalone with
+no stored name, Q4 live Qdrant `cc-*` collection list, plus explicit pass conditions and an explicit
+"ANY FAIL → HALT, fall back to Option A" instruction. **It needs prod Postgres/Qdrant via `kubectl` —
+a hard stop for the loop — so the operator runs it.**
+
+**One real trap I caught while writing it:** `database/init.sql:97` declares `channel_id UUID NOT NULL` in
+the original `CREATE TABLE widgets`. Had that still held, every `channel_id IS NULL` predicate in the audit
+would have matched **zero rows** and reported a confident **false PASS** on all three conditions. It's
+fine — `init.sql:706` later does `ALTER TABLE widgets ALTER COLUMN channel_id DROP NOT NULL` — but the
+audit's validity rests on that, so it's now recorded here rather than assumed.
+
+### Phase 22 replanned, then parked
+
+Replanned with the ruling + B-1 (the `contentSourceService.delete` projection fix + SC-4 test — without
+`channelId`/`slug` in the `include`, the resolver misreads a channel-bound widget as standalone and
+**re-introduces F-02 through the fix itself**) + S-1 (the missed live suite
+`transcriptMemoryService.enrichment.test.ts`, whose fixtures deliberately diverge the two userIds, so its
+expected names legitimately change under the new rule) + S-2/S-3/S-4.
+
+**Execution is NOT started.** Per the ruling, the audit is a phase entry gate: the loop stops here and
+waits for the operator's results.
+
+### Next
+- **Operator:** run `22-AUDIT.sh`, report Q1/Q2/Q3.
+- **All three pass →** loop executes Phase 22 (Option B stands).
+- **Any fail →** HALT; fall back to Option A with the evidence.
