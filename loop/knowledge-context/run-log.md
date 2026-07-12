@@ -693,3 +693,73 @@ assertion actually fails. That is the right instinct and worth institutionalisin
 **Residual (surfaced, not fixed):** `deleteVectorsByWidgetId` still exists with its dead `widget_id`
 filter. Nothing calls it now, but a future caller would silently delete nothing. Recommend deleting the
 method or fixing its filter in a follow-up.
+
+
+---
+
+## 2026-07-12 — Run 5 (KC-3 / Phase 24 — First-Class KnowledgeContext Entity)
+
+Branch `feat/v15-kc3-entity`, **stacked on KC-2 → KC-1** (both still unmerged).
+
+### Spec correction, verified
+
+KC-13 says the ADR is "the next free number in the repo's ADR sequence, **likely ADR-0024 — verify**."
+**Verified: there is NO ADR sequence in this repo** — no `docs/adr/`, no ADR-format docs, no numbered docs.
+`docs/` is ad-hoc named markdown. So this is the **FIRST** ADR: the plan establishes `docs/adr/` and writes
+`ADR-0001`. (The spec's guess would have invented a number 23 slots into a sequence that doesn't exist.)
+
+### Prod dry-run (read-only) — the UNIQUE constraint is the sharp edge
+
+The backfill inserts one `knowledge_contexts` row per distinct `(user_id, context_id)`; a collision aborts
+the migration. Dry-run: **exactly 4 pairs, zero collisions** → 4 rows in prod.
+
+**Both users independently own a `claude` folder.** That is exactly why the constraint is on the **pair**
+and not on `context_id` alone — a `UNIQUE(context_id)` would have **failed on real data**. Worth stating
+because it is a natural-looking mistake.
+
+### The planner caught a false-PASS I had missed in my own instructions
+
+I told it "Docker-validate both orders." Wrong for this phase: the branch is **stacked**, and `origin/main`
+has **no `013` columns** — so `014` (which reads `channels.context_id`) would *error* against that baseline.
+It needs **three** orders, the third being **`origin/main` + `013` + `014`** — which is the **actual
+production path**, since neither migration has shipped. Had it followed my instruction literally, the
+"upgrade" test would have validated a path that will never happen while never testing the one that will.
+
+### 🔴 Plan-checker: 3 BLOCKERS. Did not pass → did NOT execute.
+
+24-01's migration is the strongest artifact in the milestone (the checker tried to break it and couldn't).
+All three blockers are in the **resolver rewire**, and all three are the *same failure mode this loop keeps
+finding*: **a check that looks right, passes its tests, and is silently wrong.**
+
+**B-1 — the adopted-demo shield hole. `origin` ≠ widget-kind.** The plan partitioned stored-name authority
+on the context row's `origin` (`origin==='channel'` ⇒ the channel's computed name wins). But **`origin` is a
+property of the shared row; channel-boundness is a property of the widget.** I verified the current code:
+branch (a) fires *only* on `source === 'channel-of-widget'` — the widget actually having a `channelId`.
+**24-01's own seed builds the counterexample:** W4, a *standalone* widget whose slug collides with a
+channel's `context_id`, is required to attach to that channel's row → `origin='channel'` → under the rewrite
+it would take the channel branch, **discard its stored name, and orphan its vectors.** The stored column is
+the only record of where a standalone widget's vectors live. Fix: partition on the **widget**
+(`widget.channelId != null`), not the row's origin. KC-18 demotes `channel_id` from *context resolution*,
+**not** from *stored-name authority* — a distinction the spec never draws and which matters enormously.
+
+**B-2 — KC-2's clobber bug re-entering through the NEW column.** The persist-forward was gated
+**per-instance** (`hasLoadedAttribute(instance,'knowledgeContextId')`) but *wrote* `contextId` +
+`qdrantCollectionName` too. So a channel projected **with** the FK but **without** `contextId` → recompute
+from folders → gate passes (the FK key is present) → **writes `contextId`, overwriting stored truth it never
+read.** And the projection audit makes it *more* likely, since it tells the executor to add
+`knowledgeContextId` to `attributes:` lists — every site that gains the FK but not `contextId` becomes a live
+clobber. Fix: gate **every key in the payload**, not the instance. *This is the third appearance of
+"undefined means absent" in this milestone.*
+
+**B-3 — the deepest one: adopted-demo FK goes stale, and three rules disagree.** `adoptDemoContent` re-keys
+`widget.userId` but leaves the FK alone (the plan explicitly forbade re-pointing it). So a demo widget
+*created after this phase* and then adopted keeps `FK → (DEMO_ACCOUNT_ID, id)`, and the FK-first resolver
+returns **`ref.userId = DEMO_ACCOUNT_ID`** where pre-phase it returned the **adopting user**. That pair is
+the **D-01 cross-service wire unit** — it keys the chat-copilot persona and the ingest request — and
+adoption **triggers transcription immediately**, so it fires on the very next ingest. Meanwhile a
+*backfilled* adopted widget gets `(U1, id)`: **two identical widgets resolve differently depending on which
+era created them.** It evades every gate the plans had — the *name* still comes from the stored column, so
+the name fixture passes, and the invariant checker had no `kc.user_id != widget.user_id` class.
+
+Routed back to the planner with fixes. **Will not execute until the plan-checker passes** (operator's
+instruction, and plainly the right call given three data-integrity blockers).
