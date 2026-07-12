@@ -773,3 +773,44 @@ All three blockers verified closed **against the code**, not against the plans' 
 - **B-3 closed:** `adoptDemoContent` now re-points the FK, so **backfill, creation and adoption all land on `(adopting user, widget.id)`** and creation era stops mattering. The reasoning is sound: the alternative (backfill keyed to `DEMO_ACCOUNT_ID`) is essentially unimplementable, because an adopted widget has `is_demo = false` and is indistinguishable from an ordinary standalone widget by column state. `qdrantCollectionName` is still **never** written on adoption — that is the shield.
 
 **Four warnings folded into execution rather than another planning round-trip.** The sharpest is **W-3**: the plan's own D-07 grep gate required a **table alias**, but its own mutation M5 (`UPDATE widgets SET qdrant_collection_name = …`) is *unaliased* — so the gate would have sailed straight past the exact mutation it exists to catch. A fifth instance of the milestone's recurring theme: **the check that passes because it checked nothing.** (The harness's row assertions caught M5 anyway, so it was not a false PASS overall — but the gate was advertising protection it did not provide.)
+
+### KC-3 wave 1 — and the worst false-PASS yet, found *inside the validation harness*
+
+Migration `014` + ADR-0001 landed. I re-ran the validation myself: **all checks pass across three orders**
+(fresh; KC-2-baseline + `014`; and **pre-013 → `013` → `014`**, the real prod path), and `--self-test`
+**proves the harness can fail** — all 6 mutations rejected. That is the standard.
+
+But the finding that matters is what the executor caught while building it:
+
+> **Ten assertions were passing against an EMPTY DATABASE.** `init.sql` already seeds the demo account, so
+> the harness's `users` INSERT hit `users_pkey`, `ON_ERROR_STOP` killed the whole seed heredoc — and the
+> suite printed a **wall of PASS**. They passed *vacuously*: `count(violations) = 0` is trivially true on
+> empty tables. (`set -e` is disabled inside a function whose return value is tested, which is why the
+> failure slid through in silence.)
+
+**This is the sixth instance in this milestone of "the check that returns clean because it checked
+nothing" — and the first one located in the checking apparatus itself.** A migration validator that
+validates an empty database is worse than no validator: it manufactures confidence. Fixed with a **SEED
+SANITY gate** that refuses to run unless the seed is exactly `5/8/3/2/3`.
+
+Second harness bug, same family: `--self-test` reported mutation **M6 NOT CAUGHT** — the mutation's regex
+anchored on `…IS NULL$`, but three of the four guards end with a semicolon, so it stripped only one guard,
+whose removal `ON CONFLICT` absorbs. **The mutation looked applied while testing nothing.** Fixed, plus a
+post-mutation assertion so the anchor cannot silently drift again.
+
+And **W-3** (which I folded in from the plan-checker): the plan's own D-07 grep gate required a table
+alias, so its own mutation M5 — `UPDATE widgets SET qdrant_collection_name …`, unaliased — sailed straight
+past the gate meant to catch it. Now alias-optional, and the self-test *proves the fix matters* by greping
+the M5 mutant with both regexes (old = 0 hits, new = 1).
+
+**Running tally of the pattern this milestone keeps producing:**
+1. audit's Qdrant `wget` failure → empty collection list read as a clean PASS
+2. `git show HEAD:` → the migration "upgrade" test silently degenerating into the fresh-install test
+3. a null-check that cannot distinguish *absent* from *not fetched* (twice: KC-1's projection, KC-2's persist-back)
+4. a Qdrant filter matching zero points while its test asserted only that a request was sent
+5. a grep gate requiring an alias the mutation didn't have
+6. **a validation suite passing every assertion against an empty database**
+
+Every one of them is green-by-vacuity. None would have been caught by "do the tests pass?" — only by asking
+*"can this check actually fail?"* That question is now the loop's default move, and it has paid for itself
+six times.
