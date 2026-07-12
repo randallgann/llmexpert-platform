@@ -173,6 +173,20 @@ call site) with the evidence in hand.
 
 **To resume:** report the audit results, then re-invoke the loop.
 
+## CHECKPOINT — 2026-07-12 (safe to /clear)
+
+KC-1, KC-2, KC-3 are all **loop-complete and verified**; nothing pushed; all three trees clean.
+Next queued: **KC-4 / Phase 25** (unified ownership surface). **KC-4 depends only on KC-1**, so it does
+NOT need KC-2/KC-3 merged first — but it is a UI phase, so re-read CLAUDE.md's "Adding New Pages
+Checklist" (the routing **triple**: App.tsx route + app.ts SPA fallback + kubernetes/ingress.yml path).
+
+**Branches (stacked, in merge order):** `feat/v15-kc1-resolver` (18 commits) → `feat/v15-kc2-identity`
+(14) → `feat/v15-kc3-entity` (15). KC-4 should branch off **`feat/v15-kc1-resolver`** (its only dependency).
+
+**Outstanding for the operator:** the deploy gate for KC-1/KC-2/KC-3 (build/push → rollout →
+init-container applies `013` then `014` → run `scripts/check-knowledge-contexts.ts` and **read the COUNTS
+block, not just the exit code**).
+
 ## Gate log (append-only)
 
 - 2026-07-11 · setup · created llmexpert-platform branch `loop/knowledge-context`; rag-widget clean on main · AUTO · ok
