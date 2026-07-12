@@ -50,6 +50,17 @@ Next queued: **KC-2 / Phase 23** — materialized identity (migration `013`).
 | INV-KC | ✅ byte-identical names, no renames, no re-ingest, `chat-copilot/` untouched, no migration, no slug change |
 | `npm run build` | ✅ passes; resolver **absent from `bundle.js`** (Amendment 2 hazard proven not to materialize) |
 
+**Housekeeping fixed (2026-07-11):** the `gsd-sdk` STATE.md footgun is **closed**. It had already fired
+— STATE.md read `status: completed / total_phases: 7 / percent: 100`, i.e. **the whole v1.5 milestone
+marked done when only Phase 22 of 22–25 is**. Root cause: with one *shared* `## Phase Details` section,
+`extractCurrentMilestone`'s slice ran past it to EOF (that heading is deliberately exempt from being a
+boundary) and swallowed v1.4's `### Phase 19/20/21` headings. Fixed by nesting each milestone's phase
+details under its own milestone heading and demoting phase headings to `#### ` (still matched as phases,
+no longer eligible as boundaries). Verified: `phaseCount` 7 → **4**, dirs 19/20 excluded, phases
+21/22/23/25 still resolve. Also added `Plan: N of M` + a body `**Progress:**` line so `state.advance-plan`
+and `state.update-progress` stop erroring. Note `progress.percent` is **plan-scoped** (100% = all
+*planned* plans done; only Phase 22 is planned) — `completed_phases: 1/4` is the honest signal.
+
 **Deploy gate — OPERATOR (loop must not do these):** build + push image → `kubectl rollout restart deployment/api-service` → then the 4 runtime `human_items` in `22-VERIFICATION.md`: (1) a new foldered-channel session persists the **folder slug**; (2) the **2 pre-existing broken rows are UNCHANGED** (D-07 — Phase 22 fixes the write path only; repairing them is KC-12/Phase 23); (3) the channel-bound delete target (**note: prod has 0 widgets / 0 content_sources, so this path has no live data to exercise yet**); (4) the chat UI still works post-rebuild.
 
 ### ✅ Audit gate PASSED (2026-07-11, operator-authorized read-only run)

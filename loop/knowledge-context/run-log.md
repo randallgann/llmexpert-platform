@@ -435,6 +435,53 @@ chat-copilot's own Phase-02 code-review fixes (MD-01/LO-01/NIT-01, five C# commi
 none of which any loop agent did. **`chat-copilot/webapi/` is untouched.** Left exactly as found rather
 than "tidied" — it's the operator's work, not the loop's.
 
+### 🔧 Fixed the gsd-sdk state footgun (before starting KC-2)
+
+The footgun had already fired. By the end of Phase 22, `.planning/STATE.md` read:
+
+```yaml
+status: completed          # ← the MILESTONE, not the phase
+total_phases: 7            # v1.5 has 4
+completed_phases: 3
+total_plans: 10
+percent: 100               # ← "v1.5 is done"
+```
+
+**It was claiming the entire v1.5 milestone was finished when 1 of 4 phases is done.** A fresh session
+would have read that and skipped KC-2, KC-3 and KC-4 outright. This is the exact class of silent
+corruption the loop exists to catch, so it was worth stopping to fix.
+
+**Root cause (in `gsd-sdk`'s `extractCurrentMilestone`, verified by calling it directly rather than
+reading the code and guessing):** the current-milestone slice starts at the `### v1.5 …` heading and
+runs until the next heading that *names a different version* or *carries a status emoji*. Crucially,
+`## Phase Details` is **deliberately exempt** from being a boundary (a guard added so that a phase
+titled e.g. `### Phase 12: v1.0 Tech-Debt Closure` isn't mistaken for a milestone). With one **shared**
+`## Phase Details` section for all milestones, the v1.5 slice therefore ran to **EOF** and swallowed
+v1.4's `### Phase 19/20/21` headings. `getMilestonePhaseFilter` returned `phaseCount: 7` and counted
+phases 19+20's PLAN/SUMMARY files into v1.5's progress — which is precisely where `7 / 10 / 100%` came
+from.
+
+**It only ever worked by luck.** v1.4 used to be the *last* milestone, so the shared details section
+happened to contain only its phases. **Leaving v1.4 open — which we did deliberately, to protect
+Phase 21 and its 4 open UAT items — is what exposed it.** In other words the loop's own (correct)
+decision to not archive v1.4 is what tripped a latent bug.
+
+**Fix (ours, not the SDK's — no upstream patch needed):**
+- `ROADMAP.md`: nest each milestone's phase details **under its own milestone heading**, ordered
+  oldest→newest, and demote phase headings to `#### Phase N:`. They're still matched by the SDK's
+  `#{2,4}\s*Phase` regex, but `####` is **no longer eligible to be a milestone boundary** (`^#{1,3}`).
+  Verified by calling the SDK: `phaseCount` 7 → **4**, dirs 19/20 now excluded, dir 22 included, and
+  phases **21/22/23/25 all still resolve** (so the parked v1.4 phase wasn't orphaned).
+- `STATE.md`: `state.advance-plan` errored because it parses `Plan:` as `N of M` and our free-text
+  `Plan: 22-04 complete…` gave `NaN`; `state.update-progress` errored because it looks for a **body**
+  `**Progress:**` line and we only had a YAML `progress:` block. Both now present; both handlers run
+  clean (`advance-plan` correctly reports `last_plan → ready_for_verification`).
+
+**One residue, documented rather than fought:** `progress.percent` is **plan-scoped**, so it recomputes
+to `100` — meaning "100% of the *planned* plans are done", and Phase 22 is currently the only planned
+phase. `completed_phases: 1 / total_phases: 4` is the honest milestone signal. A warning block in
+STATE.md's Current Position now says so, since the SDK owns that field and will stomp any hand-edit.
+
 ### Next
 - **Operator deploy gate for Phase 22** (loop must not do these): build + push image →
   `kubectl rollout restart deployment/api-service` → run the 4 runtime `human_items` in
