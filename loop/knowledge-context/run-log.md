@@ -763,3 +763,13 @@ the name fixture passes, and the invariant checker had no `kc.user_id != widget.
 
 Routed back to the planner with fixes. **Will not execute until the plan-checker passes** (operator's
 instruction, and plainly the right call given three data-integrity blockers).
+
+### Plan-checker re-run: ✅ **PASS** — cleared to execute (4 warnings, 0 blockers)
+
+All three blockers verified closed **against the code**, not against the plans' description of it.
+
+- **B-1 closed:** the partition is now keyed on the **widget** (`ref.source==='channel-of-widget' || (source==='fk' && widget.channelId != null)`), and no live branch reads `ref.origin`. `origin` is now documented as **provenance only, never a routing input**. The checker also verified the new "`channelId` not projected → treat as standalone" caveat is *not* a fresh hole: `resolveForWidget` already does a **truthiness** check on `channelId`, so an unloaded `channelId` is *already* treated as standalone today — the post-phase answer is byte-for-byte the pre-phase one.
+- **B-2 closed:** two gates. Gate A filters the payload to loaded keys; **Gate B** takes a `derivedFrom[]` list — the columns the decision actually *consulted* — and if any is unloaded, writes **nothing at all, not even the FK** (an FK written behind the stored column's back would encode a decision made from data never read). Widgets declare `derivedFrom: ['channelId','slug']`, closing the "widget projected without `slug` computes `contextId = widget.id` and FKs the wrong row" case.
+- **B-3 closed:** `adoptDemoContent` now re-points the FK, so **backfill, creation and adoption all land on `(adopting user, widget.id)`** and creation era stops mattering. The reasoning is sound: the alternative (backfill keyed to `DEMO_ACCOUNT_ID`) is essentially unimplementable, because an adopted widget has `is_demo = false` and is indistinguishable from an ordinary standalone widget by column state. `qdrantCollectionName` is still **never** written on adoption — that is the shield.
+
+**Four warnings folded into execution rather than another planning round-trip.** The sharpest is **W-3**: the plan's own D-07 grep gate required a **table alias**, but its own mutation M5 (`UPDATE widgets SET qdrant_collection_name = …`) is *unaliased* — so the gate would have sailed straight past the exact mutation it exists to catch. A fifth instance of the milestone's recurring theme: **the check that passes because it checked nothing.** (The harness's row assertions caught M5 anyway, so it was not a false PASS overall — but the gate was advertising protection it did not provide.)
