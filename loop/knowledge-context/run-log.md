@@ -609,3 +609,26 @@ is a false-PASS trap: if the migration task commits first, HEAD *already contain
 the audit's silent-Qdrant bug — the third instance this loop.
 
 Plans sent back for revision.
+
+### KC-2 wave 1 — migration `013` written and INDEPENDENTLY re-validated
+
+I re-ran the Docker validation myself rather than trusting the executor's report. **All 31 checks pass**,
+in a disposable `postgres:15` (never touched the cluster). The checks that matter:
+
+- **The empty-slug trap holds:** a folder with an `''` slug resolves to `channel.id`, **not** `''`.
+  (`NULLIF(f.slug,'')` — without it SQL and TS disagree and it ships undetected, since no prod row
+  exercises it.)
+- **SQL/TS `normalizeId` parity proven:** seeded slug `my_bot_v2` → `context_id` keeps the **raw**
+  `my_bot_v2` (the wire contract carries raw) while the collection name normalizes to
+  `cc-…-my-bot-v2-default`. SQL `regexp_replace` == TS `normalizeId`, byte-for-byte.
+- **Correct rows proven physically untouched via `xmin` stability** — not merely "same value" but "never
+  rewritten." That covers the already-correct widget, the already-correct chat_session, and (crucially)
+  the **standalone demo widget**, which the repair must never touch (the adopted-demo shield).
+- **Blast radius matches the prod dry-run:** exactly 1 of 3 seeded chat_sessions repaired (prod analogue:
+  exactly 2), and the F-01-looking row whose channel is *folderless* is correctly **left alone** — that
+  raw-channelId value is genuinely correct for a folderless channel.
+- Idempotent second apply (no rows physically rewritten), plus rollback and clean re-apply.
+- **Anti-false-PASS guard:** the "prior-release" snapshot is taken *before* the migration edits
+  `init.sql`, and the script hard-fails if that snapshot already contains the `context_id` ALTER —
+  closing the `git show HEAD:` trap where the upgrade test silently degenerates into the fresh-install
+  test.
