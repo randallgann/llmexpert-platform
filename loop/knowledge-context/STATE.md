@@ -33,10 +33,40 @@ operator's gate (see deploy_boundary). KC-4 depends only on KC-1; KC-3 strictly 
 
 ## Current position
 
-Milestone: v1.5 Knowledge Context Abstraction (scaffolded; phases 22–25). v1.4 left open at 83%.
-Phase: **22 (KC-1) — REPLANNED, unblocked, PARKED AT THE AUDIT ENTRY GATE.**
-Status: 🛑 **Awaiting the operator's audit results.** Code work does NOT start until they pass.
-Branch: `feat/v15-kc1-resolver` @ `cb11fd0` — still **zero code commits**, tree clean.
+Milestone: v1.5 Knowledge Context Abstraction (phases 22–25). v1.4 left open at 83%.
+Phase: **22 (KC-1) — audit gate ✅ PASSED; EXECUTING.**
+Status: Executing plans 22-01..22-04 on `feat/v15-kc1-resolver`.
+
+### ✅ Audit gate PASSED (2026-07-11, operator-authorized read-only run)
+
+Operator authorized the loop to run the read-only audit itself. Results:
+`.planning/phases/22-centralized-knowledge-context-resolver/22-AUDIT-RESULTS.md`.
+**Q1 = 0 rows · Q2 = 0 · Q3 = 0 rows → PASS. Phase 22 executes under Option B.**
+
+**Headline: the `widgets` table is EMPTY in prod (0 widgets, 0 content_sources)** — against a plainly
+live DB (4 users, 4 channels, 4 folders, **2,429 videos**, 9 chat_sessions). So the entire widget
+divergence class, adopted demos included, **does not exist**; the D-07 risk that triggered the HALT is
+**empirically zero**. The stored-column shield is still correct to build (the demo/adoption flow is live
+*code*, one signup away from creating the class) — but nothing currently depends on it.
+
+**Live data is channels, and KC-1 reproduces all of it byte-identically:** all 4 channels are foldered
+(0 folderless), so the resolver yields `cc-{userId}-{folder.slug}-default` — matching all 4 live Qdrant
+collections (+2 `-memory`) exactly. **INV-KC holds for 100% of live data.**
+
+**Two audit-script bugs that would each have produced a confident FALSE PASS** (both fixed in the script):
+1. Wrong DB name — it's **`youtube_rag`**, not `ragwidget` (failed loudly; caught).
+2. **Silent Qdrant failure** — `wget` doesn't exist in the qdrant image and stderr was piped to
+   `/dev/null`, so Q4 returned an **empty list that read as a clean PASS**. Must fetch via `curl` from
+   the api-service pod. Also: default kubectl context is the **dormant GKE SIT** cluster — must use
+   `KUBECONFIG=~/.kube/vke-prod-config` or you audit a dead cluster.
+
+**🔴 Bonus: F-01 is live in prod.** 2 of 9 `chat_sessions` store a raw `channelId` as `context_id`
+instead of the folder slug `claude` — and those collections **do not exist in Qdrant**, so those two
+sessions retrieve **nothing** today. KC-03's fix is confirmed load-bearing, and **KC-12** (legacy
+session repair, Phase 23) has a bounded workload: **exactly 2 rows**.
+
+Pre-existing orphan collections documented (a deleted channel, a deleted user, and test fixtures) —
+not KC-1 regressions, cleanup out of scope.
 
 **The KC-1 HALT is RESOLVED** (operator ruling, Option C — see `HALT-kc1-userid.md` header and
 `../../KC1_USERID_DECISION.md`). Spec §6 amended ×4. Phase 22 replanned with the ruling + the
