@@ -34,10 +34,37 @@ operator's gate (see deploy_boundary). KC-4 depends only on KC-1; KC-3 strictly 
 ## Current position
 
 Milestone: v1.5 Knowledge Context Abstraction (phases 22–25). v1.4 left open at 83%.
-Phase: **23 (KC-2) — ✅ LOOP-COMPLETE.** Verifier 10/10 PASS. (Phase 22 / KC-1 also complete, 11/11.)
+Phase: **24 (KC-3) — ✅ LOOP-COMPLETE.** Verifier 5/5 + 3 hazards + 11 invariants.
+(KC-1 11/11 · KC-2 10/10 · KC-3 5/5 — all three loop-complete, all awaiting the operator's deploy gate.)
 Status: KC-1 = 18 commits on `feat/v15-kc1-resolver`; KC-2 = 14 commits on `feat/v15-kc2-identity`
 (**stacked on KC-1**, since KC-1 is unmerged and main has no resolver). Trees clean, **nothing pushed**.
-Next queued: **KC-3 / Phase 24** — `knowledge_contexts` entity (migration `014` + ADR).
+Next queued: **KC-4 / Phase 25** — unified ownership surface (overview API + `/knowledge` page; fixes F-04).
+**KC-4 depends only on KC-1**, so it does not need KC-2/KC-3 merged first.
+
+### Phase 24 (KC-3) result — verifier 5/5 PASS
+
+| Check | Result |
+|---|---|
+| Migration `014` | ✅ validated across **THREE** orders — incl. `origin/main → 013 → 014`, the **real prod path** (neither migration has shipped). `--self-test` proves the harness can fail (6/6 mutations rejected). |
+| D-07 / SC-4 (the critical one) | ✅ regression fixture is an **independent oracle** — hand-written frozen literals, never computed from `collectionName()`. Both fk-absent and fk-present states asserted. |
+| **Hazard A** — adopted-demo shield | ✅ authority keyed on the **widget**, never on `ref.origin` (a shared-row property). Executor **mutation-tested it**: flipping to `origin` makes the standalone-on-channel-row fixture fail. |
+| **Hazard B** — per-column persist gate | ✅ Gate A (payload keys) + Gate B (`derivedFrom[]`): a Channel with the FK loaded but `contextId` unloaded writes **nothing — not even the FK**. |
+| **Hazard C** — adopted-demo FK staleness | ✅ adoption re-points the FK transactionally; backfill/creation/adoption all agree; `qdrantCollectionName` still never written there (the shield). |
+| KC-19 checker | ✅ report-only (0 mutations). The **verifier actually ran it** against a throwaway prod-path DB: `4 contexts / 4 channels linked / 0 widgets / zero violations`, and proved it can fail. |
+| ADR-0001 | ✅ established `docs/adr/` — there was **no** prior ADR sequence (the spec's "likely ADR-0024" was wrong). |
+| Baseline | ✅ **3 failures = the same 3**; 656 → **754** passing; lint 40 |
+| Migration applied to cluster? | ✅ **NO.** Only cluster contact all phase: read-only SQL + a read-only Qdrant scroll. |
+
+**Deploy gate for KC-3 — OPERATOR:** merge KC-1 → KC-2 → KC-3 (stacked) → build/push → rollout → the
+init-container applies `013` then `014`. Then: run `scripts/check-knowledge-contexts.ts` and **read the
+COUNTS block, not just the exit code** (see W-1) — expect **4 contexts / 4 channels linked / 0 widgets /
+zero violations**; confirm the live Qdrant collection list is **unchanged**.
+
+**Non-blocking warnings:** (W-1) the KC-19 checker exits 0 on an *empty* DB — it prints counts, but as a
+pure exit-code gate it cannot distinguish "clean" from "wrong database", so read the counts. (W-2)
+`FK_USER_MISMATCH` would false-positive on a channel-bound widget whose `userId` differs from its channel
+owner's — zero impact today (0 widgets). (W-3) `contentSourceService.findById`'s widget projection is
+incomplete but **does not reach the resolver** — latent trap only.
 
 ### Phase 23 (KC-2) result — verifier 10/10 PASS
 
