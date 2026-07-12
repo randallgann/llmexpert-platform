@@ -33,6 +33,59 @@ flowchart LR
 
 `src/views/widgets/index.tsx:835` maps over `widgets`; the channels it also fetches (`:170`) feed only the create-widget dropdown (`:502`). Your channels live on `/channels` (`src/views/channels/index.tsx:223` — heading *"YouTube Channels"*).
 
+> **This is largely resolved as of v1.5** — the knowledge-context abstraction shipped, and there is now a single page that shows the whole estate. See **[Current state](#current-state-v15--knowledge-context-abstraction)** immediately below; the analysis that follows it is the historical record of *why* the system looked this way.
+
+---
+
+## Current state (v1.5 — Knowledge Context Abstraction)
+
+Everything below this section describes the system **before** the knowledge-context milestone. This section records what actually **shipped**. Where the two disagree, this section wins.
+
+### One resolver (KC-1)
+
+`rag-widget/src/services/context/knowledgeContextResolver.ts` is now the **only** file in `src/` allowed to contain the `cc-${` collection-name template — a guardrail test enforces that, so a new copy of the rules cannot quietly appear. Every construction site and every duplicated copy of the resolution logic delegates to it.
+
+That collapse fixed three real bugs:
+
+- **F-01** — chat sessions stored a raw `channelId` where a `contextId` belonged.
+- **F-02** and **F-05** — vector-delete and kernel-create, for a channel-bound widget, targeted the **wrong collection**.
+
+### Identity is materialized, not recomputed (KC-2)
+
+Migration `013` added `channels.context_id` and `channels.qdrant_collection_name`, backfilled by the D-04 rule. The **stored** value is authoritative. If a recomputation ever disagrees with what is stored, the system logs a `context-drift` warning and **the stored value wins** — it does not silently "correct" itself to a freshly-derived string. Deriving an identity on the fly is how a broken row starts looking healthy.
+
+### It is an entity now (KC-3)
+
+Migration `014` created `knowledge_contexts (user_id, context_id, display_name, origin)` with `UNIQUE (user_id, context_id)`, plus nullable `knowledge_context_id` FKs on `channels` and `widgets`.
+
+A **channel-bound widget points at its channel's `knowledge_contexts` row.** That is the change that ended `widget.channel_id`'s career as the thing resolution hangs off. `channel_id` is not gone and is not vestigial — it survives as **UI linkage**, as **collection-name authority**, and for the **`/v1` persona borrow** — but it is no longer *resolution-load-bearing*.
+
+- ADR: `rag-widget/docs/adr/ADR-0001-knowledge-context-entity.md`
+- Invariant checker: `rag-widget/scripts/check-knowledge-contexts.ts`
+
+### There is now a surface (KC-4)
+
+- **`GET /api/overview`** returns the whole ownership tree: contexts (each = a channel + the widgets bound to it), standalone widgets, and counts.
+- **`/knowledge`** — a new page — renders it. This is the answer to the question that opens this document: *"where is my stuff?"* It is one page, and it shows everything you own.
+- **`/widgets`** gained a channel-aware empty state and a `?channel=` filter; **`/channels`** gained a **Widgets** column, so the two surfaces finally point at each other.
+- **F-04** — the dashboard widget count, *and `GET /api/widgets` itself*, **stopped dropping standalone widgets**. This was **three** sites, not the two the roadmap named: the list endpoint behind the `/widgets` page was also affected, so a user who owned only standalone widgets saw a genuinely **empty list**, not merely a wrong count.
+
+### What did NOT change (D-07)
+
+This bears stating plainly, because the whole milestone was designed around not doing it:
+
+- **No Qdrant collection was renamed.** No collection-name string changed.
+- **Nothing was re-ingested.** No content was re-embedded.
+- **`chat-copilot` was not touched.** It still rebuilds `cc-{userId}-{contextId}-{type}` from the `(userId, contextId)` pair it is handed (D-01).
+
+The milestone changed how the system *names and reasons about* identity. It did not move a single vector.
+
+### Still open
+
+- **F-06** — slug generation is still not unified.
+- Multi-channel → one shared context.
+- Demo-widget slug adoption.
+
 ---
 
 ## The two entities
