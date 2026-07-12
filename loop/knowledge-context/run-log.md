@@ -632,3 +632,64 @@ in a disposable `postgres:15` (never touched the cluster). The checks that matte
   `init.sql`, and the script hard-fails if that snapshot already contains the `context_id` ALTER —
   closing the `git show HEAD:` trap where the upgrade test silently degenerates into the fresh-install
   test.
+
+### KC-2 waves 2–3 — and a PRE-EXISTING silent-no-op bug found in prod
+
+**Wave 2 (stored-first resolver + B-1 fix).** The persist-back is now gated on **attribute presence**
+(`Object.prototype.hasOwnProperty.call(channel.dataValues ?? {}, 'contextId')`), not truthiness — so a
+projected read can never overwrite stored truth. Both `channelController` projections now select the
+identity columns. Three tests pin it, including the nastiest case: **projected AND drifted** → returns
+the computed value for that one request but **writes nothing**, so stored truth survives. A full re-grep
+of all 40 `Channel.find*` sites confirmed `channelController.ts:425` was the *only* projected read
+reaching the resolver.
+
+The executor also **pushed back on one of my own instructions, correctly.** I had said "record the
+resolver's answer, not the caller's argument" for `updateWidgetQdrantStatus`. Wrong: the callers pass
+`importResponse.collectionName` — the name chat-copilot **actually wrote to**. Since `resolveForWidget`
+is not stored-first while `collectionNameForWidget` is, the two differ *by construction* for an adopted
+demo widget, so my version would have made the column record a collection the import never wrote to —
+the same lie-class bug as B-1. Correct behavior (now implemented): **record the real import target, log
+`context-drift` on disagreement, never override.** The ingest-vs-read divergence is an explicit
+KC-3/Phase 24 carry-forward, not a silent "fix."
+
+**Wave 3 (KC-10) — and the find of the phase.** Before un-skipping the destructive paths I ran a
+read-only Qdrant scroll of a live collection. The payload is:
+
+```
+payload keys : ['id', 'payload', 'tags']
+tags         : ARRAY of "key:value" STRINGS —
+               ["user_id:…", "channel_id:claude", "content_id:225eeabb-…", "__document_id:…", …]
+```
+
+**There is no `widget_id` anywhere — not a top-level key, not a tag.** So
+`kernelService.deleteVectorsByWidgetId`'s filter `{key:'widget_id', match:{value:widgetId}}` matches
+**ZERO points**. **Deleting a widget has never deleted its vectors.** The request 200s, logs success, and
+removes nothing. This is a **pre-existing bug** — KC-2 did not introduce it.
+
+Why this mattered *right now*: KC-10's instruction is "stop silently skipping — fall back so the delete
+still fires." Had we un-skipped that path while keeping the broken filter, we would have shipped a delete
+that **runs, logs success, passes its unit test, and deletes nothing.** The bug would have been *harder*
+to see afterwards, because the skip — the one honest signal that nothing was happening — would be gone.
+
+Fixed: the widget delete now enumerates the widget's `ContentSource` rows and deletes via the **proven**
+`{key:'tags', match:{value:'content_id:<id>'}}` filter (the same shape `deleteVectorsByContentSourceId`
+already uses successfully). And because *"a points-delete was issued"* is **exactly how a zero-matching
+filter passes a test**, the suite now asserts the **filter shape on the wire**, not merely that `fetch`
+was called.
+
+**The whole-collection-DELETE guard** is in: `cleanupExpiredWidget` refuses on `widget.channelId` **first**,
+before any resolution — skipping Qdrant entirely while still deleting the DB rows — with a test asserting
+`fetch` is never called with `DELETE`. Without it, KC-10 read literally would have let a channel-bound
+widget **drop an entire channel knowledge base**.
+
+**Recurring theme, now four instances:** *the check that returns clean because it checked nothing.*
+(1) the audit's silent Qdrant `wget` failure → empty list read as PASS; (2) `git show HEAD:` making the
+migration upgrade-test degenerate into the fresh-install test; (3) a null-check that can't tell "absent"
+from "not fetched" (B-1, twice); (4) a Qdrant filter matching zero points while its test asserts only
+that a request was sent. Wave 1's executor independently arrived at the same conclusion and
+**mutation-tested its own validation harness** — deliberately breaking the migration to prove each
+assertion actually fails. That is the right instinct and worth institutionalising.
+
+**Residual (surfaced, not fixed):** `deleteVectorsByWidgetId` still exists with its dead `widget_id`
+filter. Nothing calls it now, but a future caller would silently delete nothing. Recommend deleting the
+method or fixing its filter in a follow-up.
