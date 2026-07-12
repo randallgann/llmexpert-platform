@@ -21,10 +21,10 @@ pending v1.4 phase, then runs the v1.5 Knowledge Context Refactor (KC-1..KC-4) f
 
 | # | GSD unit (rag-widget) | Nature | Risk | Status |
 |---|---|---|---|---|
-| 0 | v1.4 **Phase 21** — Retrieval Depth & Citations (RETR-01..03) | code — **chat-copilot, NOT rag-widget** | med | **PARKED · gate fired** — needs operator ruling (see gate log 2026-07-11) |
+| 0 | v1.4 **Phase 21** — Retrieval Depth & Citations (RETR-01..03) | code — **chat-copilot, NOT rag-widget** | med | **PARKED** (operator ruling: skip). Not a rag-widget phase — re-scope for chat-copilot. |
 | — | close v1.4 milestone | housekeeping | low | queued |
-| 1 | v1.5 **KC-1 / Phase 22** — Centralized resolver (+ F-01/F-02/F-05) | pure refactor + bug fixes | low | **HALTED · planned, not executed** — see `HALT-kc1-userid.md` |
-| 2 | v1.5 **KC-2 / Phase 23** — Materialized identity (migration 013 + backfill) | schema + backfill | med | queued |
+| 1 | v1.5 **KC-1 / Phase 22** — Centralized resolver (+ F-01/F-02/F-05) | pure refactor + bug fixes | low | ✅ **LOOP-COMPLETE** — verifier 11/11 PASS; awaiting operator deploy gate |
+| 2 | v1.5 **KC-2 / Phase 23** — Materialized identity (migration 013 + backfill) | schema + backfill | med | **NEXT** — KC-12 has a known workload: exactly **2** legacy `chat_sessions` rows (per audit) |
 | 3 | v1.5 **KC-3 / Phase 24** — knowledge_contexts entity (migration 014 + ADR) | new table + FK backfill | med-high | queued |
 | 4 | v1.5 **KC-4 / Phase 25** — Unified ownership surface (overview API + UI) | additive API + UI | low | queued |
 
