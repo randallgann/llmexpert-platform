@@ -387,4 +387,59 @@ test fixtures) — not KC-1 regressions; cleanup is out of scope (D-07).
 `gsd-sdk`'s state handlers could not parse this repo's hand-authored `STATE.md` and wrote **nonsense
 progress** (`total_phases: 7, completed_plans: 7, percent: 70` — numbers corresponding to nothing in
 v1.5). The executor hand-corrected it. Worth fixing the STATE.md format or the handler before it
-silently corrupts progress again.
+silently corrupts progress again. It recurred in 22-03/22-04 (`state.advance-plan` and
+`state.update-progress` both errored, and one run left the **milestone** `status: completed` — which
+would have told the next session all of v1.5 was done when only Phase 22 is). Each executor caught and
+corrected it, but this is a live footgun.
+
+### ✅ Phase 22 (KC-1) LOOP-COMPLETE — verifier 11/11 PASS
+
+All 4 waves executed. **18 commits on `feat/v15-kc1-resolver`, tree clean, not pushed.**
+
+**INV-KC held exactly:** the 3 test failures are **the same 3 by name** (not merely the same count),
+passing went 543 → **605** (+62 new tests), lint is **40 = baseline**, `chat-copilot/webapi/` untouched,
+no migration, no slug change. `npm run build` passes and the resolver is **absent from `bundle.js`** —
+so Amendment 2's `pg`-in-the-browser hazard was real but did not materialize.
+
+**The verifier was adversarial and it paid off.** It refused to trust the summaries and enumerated the
+`ChatSession.create` sites itself — finding **3 in `widgetService.ts` (493/547/997) that no plan
+mentioned**. All three already routed through the resolver, so F-01 is genuinely closed rather than
+closed-where-we-happened-to-look. It also confirmed the byte-parity oracle is an **independent local
+port** of the C# (`test:87-94`), not an import of the resolver — otherwise the parity test would have
+been testing nothing.
+
+**Things the executors caught that the plans had wrong (all fixed correctly, none papered over):**
+
+1. **22-01:** the plan's own house-style `as unknown as jest.Mock` makes `mockResolvedValue`'s arg infer
+   as `never` — **the exact compile failure that keeps `webhookController.test.ts` red in the baseline.**
+   Following the plan literally would have added a *new* broken suite. Fixed with typed generics.
+2. **22-03:** a 4th failure appeared because a fixture had **no `userId`** and the resolver correctly
+   throws for a standalone widget with a null userId — precisely the consequence the ruling predicted.
+   It fixed the **fixture**, not the service, instead of quietly restoring a `user_id` fallback.
+3. **22-04 (the best catch):** the plan named only the two *write* args in `persistentChatService`. But
+   `getOrCreateChatSession` also **reads** via `getChatSessionsByChannel`, which took no `contextSlug`.
+   Fixing only the writes would have **created the session under the folder slug and then looked it up
+   under the raw channelId — never finding it, and minting a duplicate session on every call.** Worse
+   than not fixing it. Both sides now agree.
+
+**Non-blocking caveat to carry into Phase 25:** the goal's literal phrase "exactly one implementation of
+context resolution" isn't true of the whole repo — `src/views/channels/chat.tsx:308,474`,
+`detail.tsx:1165,1177` and `WidgetChatInterface.tsx:334` still restate `folder?.slug || channelId`.
+They're outside the spec's §3.2 inventory (which scopes KC-02), excluded by the same webpack constraint
+that exempts `chatService.ts`, hold zero `cc-${`, and are behaviorally identical — so not a regression,
+but they are the last copies of the rule. Track them in the Phase 25 frontend work.
+
+**Non-breach, recorded for honesty:** `chat-copilot` has an uncommitted modification to
+`.planning/todos/completed/002-phase-02-review-followups.md`. It is **not ours** — it documents
+chat-copilot's own Phase-02 code-review fixes (MD-01/LO-01/NIT-01, five C# commits, a `dotnet build`),
+none of which any loop agent did. **`chat-copilot/webapi/` is untouched.** Left exactly as found rather
+than "tidied" — it's the operator's work, not the loop's.
+
+### Next
+- **Operator deploy gate for Phase 22** (loop must not do these): build + push image →
+  `kubectl rollout restart deployment/api-service` → run the 4 runtime `human_items` in
+  `22-VERIFICATION.md`. **Note item (2): the 2 pre-existing broken `chat_sessions` rows must be
+  UNCHANGED** — Phase 22 fixes the write path only; repairing them is KC-12 (Phase 23). And item (3)
+  has no live data to exercise yet (prod has 0 widgets).
+- Then: **KC-2 / Phase 23** — materialized identity, migration `013`. It now has a *known* workload:
+  the audit found exactly **2** legacy `chat_sessions` rows for KC-12 to repair.

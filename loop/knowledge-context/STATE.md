@@ -34,8 +34,23 @@ operator's gate (see deploy_boundary). KC-4 depends only on KC-1; KC-3 strictly 
 ## Current position
 
 Milestone: v1.5 Knowledge Context Abstraction (phases 22–25). v1.4 left open at 83%.
-Phase: **22 (KC-1) — audit gate ✅ PASSED; EXECUTING.**
-Status: Executing plans 22-01..22-04 on `feat/v15-kc1-resolver`.
+Phase: **22 (KC-1) — ✅ LOOP-COMPLETE.** Verifier 11/11 PASS. Awaiting the operator's deploy gate.
+Status: 18 commits on `feat/v15-kc1-resolver`, tree clean, **not pushed** (push = hard stop).
+Next queued: **KC-2 / Phase 23** — materialized identity (migration `013`).
+
+### Phase 22 result
+
+| Check | Result |
+|---|---|
+| SC-1 — sole `cc-${` site | ✅ resolver only; KC-05 allowlist genuinely `[]` (ratchet closed) |
+| SC-2 — byte-parity + no new failures | ✅ 3 failures = **the exact baseline 3** (verified by name); passing 543 → **605** (+62); lint 40 = baseline |
+| SC-3 — F-01 session contextId | ✅ all write sites resolve; verifier found **3 extra `ChatSession.create` sites in `widgetService.ts` (493/547/997)** no plan listed — all already routed |
+| SC-4 — F-02/F-05 channel-bound delete | ✅ `contentSourceService.ts:289` projects `channelId` + `slug` (the re-introduce-F-02-through-the-fix trap, closed) |
+| SC-5 — adopted-demo D-07 shield | ✅ standalone → stored wins; channel-bound → computed channel wins. Neither backwards. |
+| INV-KC | ✅ byte-identical names, no renames, no re-ingest, `chat-copilot/` untouched, no migration, no slug change |
+| `npm run build` | ✅ passes; resolver **absent from `bundle.js`** (Amendment 2 hazard proven not to materialize) |
+
+**Deploy gate — OPERATOR (loop must not do these):** build + push image → `kubectl rollout restart deployment/api-service` → then the 4 runtime `human_items` in `22-VERIFICATION.md`: (1) a new foldered-channel session persists the **folder slug**; (2) the **2 pre-existing broken rows are UNCHANGED** (D-07 — Phase 22 fixes the write path only; repairing them is KC-12/Phase 23); (3) the channel-bound delete target (**note: prod has 0 widgets / 0 content_sources, so this path has no live data to exercise yet**); (4) the chat UI still works post-rebuild.
 
 ### ✅ Audit gate PASSED (2026-07-11, operator-authorized read-only run)
 
