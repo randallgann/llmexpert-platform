@@ -34,9 +34,37 @@ operator's gate (see deploy_boundary). KC-4 depends only on KC-1; KC-3 strictly 
 ## Current position
 
 Milestone: v1.5 Knowledge Context Abstraction (phases 22–25). v1.4 left open at 83%.
-Phase: **22 (KC-1) — ✅ LOOP-COMPLETE.** Verifier 11/11 PASS. Awaiting the operator's deploy gate.
-Status: 18 commits on `feat/v15-kc1-resolver`, tree clean, **not pushed** (push = hard stop).
-Next queued: **KC-2 / Phase 23** — materialized identity (migration `013`).
+Phase: **23 (KC-2) — ✅ LOOP-COMPLETE.** Verifier 10/10 PASS. (Phase 22 / KC-1 also complete, 11/11.)
+Status: KC-1 = 18 commits on `feat/v15-kc1-resolver`; KC-2 = 14 commits on `feat/v15-kc2-identity`
+(**stacked on KC-1**, since KC-1 is unmerged and main has no resolver). Trees clean, **nothing pushed**.
+Next queued: **KC-3 / Phase 24** — `knowledge_contexts` entity (migration `014` + ADR).
+
+### Phase 23 (KC-2) result — verifier 10/10 PASS
+
+| Check | Result |
+|---|---|
+| Migration `013` | ✅ 31/31 Docker checks, **both orders**; I re-ran it independently, and the verifier **mutation-tested the anti-contamination guard** (contaminated the prior-release snapshot → it correctly refused to run) |
+| D-07 byte-identity | ✅ pre-proved by a read-only prod dry-run: the backfill reproduces the 4 **live** Qdrant names byte-for-byte. Records truth, moves nothing. |
+| Empty-slug trap | ✅ `NULLIF(f.slug,'')` + seeded row (SQL `COALESCE('',x)`→`''` vs TS `''`-is-falsy) |
+| SQL↔TS `normalizeId` parity | ✅ `regexp_replace` on **name segments only**; `context_id` keeps the RAW slug (wire contract) |
+| **Hazard A** — persist-back clobber | ✅ gate is **attribute-presence** (`hasOwnProperty` on `dataValues`), not truthiness; `isNewRecord` skipped; both projections fixed; 3 tests incl. projected+drifted → **no write** |
+| **Hazard B** — whole-collection DROP | ✅ `channelId` refusal runs **first** in `cleanupExpiredWidget`; test asserts `fetch` never called with DELETE |
+| **Hazard C** — zero-matching filter | ✅ widget delete re-keyed to `{key:'tags', value:'content_id:<id>'}`; test pins the **wire filter shape**, not "a delete was issued" |
+| Baseline | ✅ **3 failures = the same 3** (verifier re-derived them in a throwaway worktree — Plan 02 edits that very file, so it needed proof); 605 → **656** passing; lint 40 |
+| Migration applied to cluster? | ✅ **NO.** Only cluster contact was a read-only Qdrant scroll + read-only SQL. |
+
+**🔴 Real pre-existing prod bug found (NOT introduced by KC-2):** `kernelService.deleteVectorsByWidgetId`'s
+filter `{key:'widget_id'}` matches **ZERO points** — the live payload has no `widget_id` anywhere (fields
+live in a `tags` array of `"key:value"` strings). **Deleting a widget has never deleted its vectors** — the
+request 200s, logs success, removes nothing. KC-2's widget-delete path is re-keyed and correct, but the
+**method still exists with its dead filter and no callers**; a future caller would silently delete nothing.
+**Recommend deleting the method (or fixing its filter) in a follow-up.**
+
+**Deploy gate for KC-2 — OPERATOR:** merge KC-1 first (KC-2 is stacked on it) → build/push → rollout →
+the init-container applies `013`. Then assert: `channels WHERE context_id IS NULL` = **0** and
+`qdrant_collection_name IS NULL` = **0**; the 4 backfilled names **byte-match** the live Qdrant
+collections; **exactly 2** `chat_sessions` repaired (the other 7 untouched); **0** widget repairs (prod
+has no widgets).
 
 ### Phase 22 result
 
