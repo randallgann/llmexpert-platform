@@ -490,3 +490,68 @@ STATE.md's Current Position now says so, since the SDK owns that field and will 
   has no live data to exercise yet (prod has 0 widgets).
 - Then: **KC-2 / Phase 23** — materialized identity, migration `013`. It now has a *known* workload:
   the audit found exactly **2** legacy `chat_sessions` rows for KC-12 to repair.
+
+
+---
+
+## 2026-07-11 — Run 4 (KC-2 / Phase 23 — Materialized Context Identity)
+
+### Branching deviation (flagged, not silent)
+
+House rule §8 is "one phase per branch/PR **off main**." That is **impossible** for KC-2: it extends
+KC-1's resolver, and KC-1 is **unmerged** (main has no resolver). So `feat/v15-kc2-identity` is
+**stacked on `feat/v15-kc1-resolver`**, not cut from main. Standard stacked-PR practice; the operator
+should merge KC-1 first. Recording it rather than quietly breaking the house rule.
+
+### D-07 pre-verified against live prod BEFORE writing the migration
+
+Ran a read-only dry-run of `013`'s backfill (`SELECT` only) — `23-PROD-DRYRUN.md`. It produces exactly:
+
+```
+cc-42e73aa9…-claude-default
+cc-88707cd5…-claude-default
+cc-88707cd5…-ai-news-strategy-daily-nate-b-jones-default
+cc-42e73aa9…-ai-news-strategy-daily-nate-b-jones-default
+```
+
+**All four match the live Qdrant collection list byte-for-byte.** So the migration genuinely *records*
+truth and moves nothing — D-07 evidenced *in advance* rather than hoped for. Schema assumptions also
+confirmed: the `folders.id = channels.folder_id` join is `uuid`↔`uuid`, and `chat_sessions.context_id`
+is `varchar` while `channel_id` is `uuid`, so the `c.id::text` cast **is** required.
+
+Expected blast radius when the operator applies `013` (assert post-deploy): **4** channel rows
+backfilled · **0** widget repairs (prod has no widgets) · **exactly 2** `chat_sessions` repaired (the
+other 7 already correct and must be untouched) · `channels WHERE context_id IS NULL` → **0**.
+
+### 🔴 The planner caught something that would have DESTROYED DATA
+
+KC-10 (spec §6) says destructive paths that "silently skip on a null `widget.qdrantCollectionName`"
+should **"fall back to the resolver instead of skipping."** Applied literally to
+`demoWidgetService.cleanupExpiredWidget`, that is catastrophic — I verified the code
+(`demoWidgetService.ts:253-257`): that path issues a **whole-collection
+`DELETE /collections/{name}`**, not a filtered points-delete. A widget carrying a `channelId` would
+resolve to the **channel's** collection and **drop an entire knowledge base** — a D-07 violation
+committed *by the fix itself*. (The `isDemo` gate makes it unlikely, but nothing enforces that a demo
+widget has no `channelId`.) The plan now requires an explicit `channelId` **refusal guard** plus a test
+asserting no DELETE fires. The other three KC-10 sites are filtered points-deletes or read-only, so a
+plain resolver fallback is safe there.
+
+**This is the second time the spec's own instruction, followed literally, would have caused harm** (the
+first: §6's `chatService.ts` row, which would have dragged `pg` into the browser bundle). The spec is
+excellent but it is not executable-as-written; the "stop and surface rather than improvise" rule in its
+preamble is earning its keep.
+
+### Other planning notes
+
+- **The spec's migration sketch is malformed SQL** — `UPDATE channels c … FROM channels c2 LEFT JOIN …`
+  is a broken self-join. The plan says so and supplies the correct shape instead of letting an executor
+  copy-paste it.
+- **The empty-string-slug trap** (spec flags it): TS `folder.slug || channel.id` treats `''` as falsy;
+  SQL `COALESCE('',x)` returns `''`. Migration must use **`NULLIF(f.slug,'')`**. It is now an asserted
+  artifact requirement *and* a mandatory seeded row in the Docker validation — no prod row exercises it
+  today, which is exactly how it would otherwise ship undetected.
+- **KC-09 tension resolved:** success criterion 3 wants *no* `Folder.findByPk` on a stored hit, but
+  criterion 5 wants drift *detected* — and detecting drift normally means recomputing. Resolution: the
+  fast path compares the two **stored** columns (`context_id` vs `qdrant_collection_name`) — zero extra
+  queries — with a separately-callable full-comparison function for deep checks. Both return the
+  **stored** value on disagreement (D-05) and log `context-drift`.
