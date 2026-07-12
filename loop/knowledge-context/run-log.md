@@ -311,3 +311,80 @@ backwards in either direction breaks something — worth remembering when KC-2 g
 - **Operator:** run `22-AUDIT.sh`, report Q1/Q2/Q3.
 - **All three pass →** loop executes Phase 22 (Option B stands).
 - **Any fail →** HALT; fall back to Option A with the evidence.
+
+---
+
+## 2026-07-11 — Run 3 (audit gate PASSED; Phase 22 executing)
+
+Operator authorized the loop to run the read-only audit itself (`kubectl exec … psql -c 'SELECT …'` +
+a Qdrant `GET /collections`; no writes, no DDL, no rollout/apply — so not a deploy hard-stop).
+
+### ✅ Audit: PASS on all three conditions — but not for the reason anyone expected
+
+**Q1 = 0 rows · Q2 = 0 · Q3 = 0 rows.** Full record: `22-AUDIT-RESULTS.md` (force-added to git — see below).
+
+**The `widgets` table is EMPTY in prod.** 0 widgets, 0 content_sources — against an unmistakably live DB
+(4 users, 4 channels, 4 folders, **2,429 videos**, 9 chat_sessions). So the entire widget divergence
+class — **adopted demos included** — does not exist. The D-07 risk that triggered the HALT is
+**empirically zero**. Option B is byte-safe by vacuity for widgets.
+
+The stored-column shield is still correct to build: the demo/adoption flow is live *code*, one signup
+away from creating the class. But nothing currently depends on it, which is worth knowing.
+
+**Live data is channels, and KC-1 reproduces all of it byte-identically.** All 4 channels are foldered
+(0 folderless), so the resolver yields `cc-{userId}-{folder.slug}-default` — matching all 4 live Qdrant
+collections (+2 `-memory`) exactly. **INV-KC holds for 100% of live data.**
+
+### Two audit bugs that each would have produced a confident FALSE PASS
+
+Both are now fixed in the script, and both are the reason I cross-checked instead of trusting a clean
+first result:
+
+1. **Wrong DB name** — it's **`youtube_rag`**, not `ragwidget`. This one failed loudly (`FATAL: database
+   "ragwidget" does not exist`), so it was harmless.
+2. **Silent Qdrant failure — the dangerous one.** `wget` does not exist in the qdrant image, and I had
+   piped stderr to `/dev/null`. Q4 returned an **empty collection list that read as a perfectly clean
+   PASS.** Had I accepted it, I'd have "proven" there were no orphan collections while in fact never
+   querying Qdrant at all. Must fetch via `curl` **from the api-service pod**.
+
+Third trap, avoided: the default kubectl context is the **dormant GKE SIT cluster** (per project memory,
+Vultr is the only live env). Auditing it would have returned confident answers about a dead cluster.
+Must use `KUBECONFIG=~/.kube/vke-prod-config`.
+
+Also caught at authoring time: `init.sql:97` declares `widgets.channel_id NOT NULL`; had `:706` not
+later dropped that constraint, every `channel_id IS NULL` predicate would have matched zero rows —
+a *fourth* false-PASS route. Three of the four ways this audit could have lied were about **returning
+empty and calling it clean**.
+
+### 🔴 Bonus finding — F-01 is live in production
+
+2 of 9 `chat_sessions` store a **raw `channelId`** as `context_id` instead of the folder slug `claude`.
+Those sessions query `cc-{userId}-{channelId}-default` — a collection that **does not exist** in the
+Qdrant list. **They retrieve nothing today; they are silently broken.** So KC-03's fix is confirmed
+load-bearing rather than theoretical, and **KC-12** (legacy session repair, Phase 23) has a bounded,
+known workload: **exactly 2 rows.**
+
+Pre-existing orphan collections documented (one from a deleted channel, one from a deleted user, plus
+test fixtures) — not KC-1 regressions; cleanup is out of scope (D-07).
+
+### Execution (waves 1–2 done, 3–4 running)
+
+- **22-01** — resolver + KC-05 guardrail + KC-06 tests. Baseline held: **3 failures (the same 3)**,
+  passing 543 → **586**. Executor caught a real trap: the plan's house-style `as unknown as jest.Mock`
+  makes `mockResolvedValue`'s arg infer as `never` — **the exact compile failure that keeps
+  `webhookController.test.ts` red in the baseline**. Writing the plan literally would have added a new
+  broken suite. Fixed with typed generics.
+- **22-02** — kernelService/widgetService/intentClassifier/companyDataAgent conversions, dead code
+  deleted, and the **B-1 fix**: `contentSourceService.delete`'s widget projection now includes
+  `channelId` + `slug`, so a channel-bound widget can no longer be misread as standalone. Its two pinning
+  tests were genuinely **RED** against the old projection. Both persist sites now write through the
+  precedence rule. Still **3 failures (same 3)**, 595 passing.
+- **Force-added the audit record to git.** `.planning/` is gitignored here, so `22-AUDIT-RESULTS.md`
+  would have been lost — and it is the **D-07 gate record for a gated phase**. Now tracked.
+
+### Housekeeping flag
+
+`gsd-sdk`'s state handlers could not parse this repo's hand-authored `STATE.md` and wrote **nonsense
+progress** (`total_phases: 7, completed_plans: 7, percent: 70` — numbers corresponding to nothing in
+v1.5). The executor hand-corrected it. Worth fixing the STATE.md format or the handler before it
+silently corrupts progress again.
