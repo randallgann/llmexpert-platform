@@ -555,3 +555,57 @@ preamble is earning its keep.
   fast path compares the two **stored** columns (`context_id` vs `qdrant_collection_name`) — zero extra
   queries — with a separately-callable full-comparison function for deep checks. Both return the
   **stored** value on disagreement (D-05) and log `context-drift`.
+
+### 🔴🔴 Plan-checker caught a SECOND data-destroying defect — this one in KC-2's own fix
+
+The checker returned **1 BLOCKING** + 8 should-fix. The blocker is the sharpest finding of the whole
+loop so far, so it is worth writing down properly.
+
+**The defect (B-1):** Plan 02's stored-first resolver said — if `channel.contextId` is absent, recompute
+it from the folder and **persist it back**. But **Sequelize returns `undefined` for any column that was
+never SELECTed.** So "absent" conflates two completely different states: *there is no stored identity*
+and *the stored identity simply was not loaded*.
+
+I verified the live path myself:
+
+```ts
+// src/api/controllers/channelController.ts:425-428  — LIVE TODAY
+const channel = await Channel.findOne({
+  where: { id: channelId, userId: user.id },
+  attributes: ['id', 'userId', 'folderId']        // <-- no context_id
+});
+const contextId = await widgetService.resolveChannelContextId(channel);   // -> resolveForChannel
+```
+
+**Failure sequence:** someone renames a folder (`claude` → `claude-2`). Stored truth stays `claude`,
+because the vectors physically live in `cc-U-claude-default`. Then *any ordinary read* through that
+projected path sees `contextId === undefined`, recomputes `claude-2`, and **writes it to the database** —
+destroying the only record of where the vectors actually are. Every subsequent chat silently retrieves
+from an empty collection.
+
+That is **identity loss inflicted by the very fix meant to prevent it** — a direct violation of the
+plan's own "STORED WINS. ALWAYS.", of D-05, and of D-07. It would have passed every unit test, because
+no test loaded a *projected* channel.
+
+**Fix:** the persist-back must refuse to write when the column was never loaded (guard on the attribute
+actually being present in `dataValues`, not on its value being falsy); every `Channel.find*` projection
+that reaches the resolver must add `contextId`/`qdrantCollectionName`; plus two tests — projected
+instance ⇒ `update` NOT called, drifted full row ⇒ **stored** returned.
+
+**Pattern worth naming, because it has now bitten twice in two phases:** *a null/undefined check that
+cannot distinguish "absent" from "not fetched."* KC-1's B-1 was the same shape — `contentSourceService`'s
+widget projection omitted `channelId`, so a channel-bound widget read as standalone. **Projections are
+load-bearing whenever a resolver reads the row.** Plan 03 already had this discipline for widgets; Plan
+02 lacked the channel analogue.
+
+Also: the checker independently confirmed the whole-collection-DELETE guard is correct, that the other
+three KC-10 sites are filtered points-deletes (safe to fall back), and that KC-12's blast radius is
+exactly the 2 F-01 rows with the 7 good rows provably untouched.
+
+Notable should-fix: **S-3** — validating "prior-release init.sql" via `git show HEAD:database/init.sql`
+is a false-PASS trap: if the migration task commits first, HEAD *already contains the edits* and the
+"upgrade path" test silently degenerates into the "fresh install" test. Must snapshot from
+`origin/main`. That is the same *"the check returns clean because it checked nothing"* failure mode as
+the audit's silent-Qdrant bug — the third instance this loop.
+
+Plans sent back for revision.
