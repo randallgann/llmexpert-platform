@@ -25,8 +25,8 @@ pending v1.4 phase, then runs the v1.5 Knowledge Context Refactor (KC-1..KC-4) f
 | — | close v1.4 milestone | housekeeping | low | queued |
 | 1 | v1.5 **KC-1 / Phase 22** — Centralized resolver (+ F-01/F-02/F-05) | pure refactor + bug fixes | low | ✅ **LOOP-COMPLETE** — verifier 11/11 PASS; awaiting operator deploy gate |
 | 2 | v1.5 **KC-2 / Phase 23** — Materialized identity (migration 013 + backfill) | schema + backfill | med | **NEXT** — KC-12 has a known workload: exactly **2** legacy `chat_sessions` rows (per audit) |
-| 3 | v1.5 **KC-3 / Phase 24** — knowledge_contexts entity (migration 014 + ADR) | new table + FK backfill | med-high | queued |
-| 4 | v1.5 **KC-4 / Phase 25** — Unified ownership surface (overview API + UI) | additive API + UI | low | queued |
+| 3 | v1.5 **KC-3 / Phase 24** — knowledge_contexts entity (migration 014 + ADR) | new table + FK backfill | med-high | ✅ **LOOP-COMPLETE** |
+| 4 | v1.5 **KC-4 / Phase 25** — Unified ownership surface (overview API + UI) | additive API + UI | low | ✅ **LOOP-COMPLETE** — verifier 3/4 in code; SC-4 deploy-gated |
 
 **Note:** each phase's real Vultr deploy + prod migration/backfill + live verification is the
 operator's gate (see deploy_boundary). KC-4 depends only on KC-1; KC-3 strictly needs KC-2.
@@ -34,12 +34,26 @@ operator's gate (see deploy_boundary). KC-4 depends only on KC-1; KC-3 strictly 
 ## Current position
 
 Milestone: v1.5 Knowledge Context Abstraction (phases 22–25). v1.4 left open at 83%.
-Phase: **24 (KC-3) — ✅ LOOP-COMPLETE.** Verifier 5/5 + 3 hazards + 11 invariants.
-(KC-1 11/11 · KC-2 10/10 · KC-3 5/5 — all three loop-complete, all awaiting the operator's deploy gate.)
-Status: KC-1 = 18 commits on `feat/v15-kc1-resolver`; KC-2 = 14 commits on `feat/v15-kc2-identity`
-(**stacked on KC-1**, since KC-1 is unmerged and main has no resolver). Trees clean, **nothing pushed**.
-Next queued: **KC-4 / Phase 25** — unified ownership surface (overview API + `/knowledge` page; fixes F-04).
-**KC-4 depends only on KC-1**, so it does not need KC-2/KC-3 merged first.
+
+## 🏁 THE QUEUE IS EMPTY — ALL FOUR PHASES LOOP-COMPLETE
+
+**KC-1 11/11 · KC-2 10/10 · KC-3 5/5 · KC-4 3/4-in-code (4th is deploy-gated).**
+Trees clean. **Nothing pushed.** The loop's work is done; everything remaining is the operator's.
+
+**Branches — one linear stack, merge in this order:**
+
+| # | Branch | Commits | Adds |
+|---|---|---|---|
+| 1 | `feat/v15-kc1-resolver` | 18 | the resolver (sole `cc-${` site) |
+| 2 | `feat/v15-kc2-identity` | 14 | migration **013** — `channels.context_id` + collection name |
+| 3 | `feat/v15-kc3-entity` | 15 | migration **014** — `knowledge_contexts` table + FKs |
+| 4 | `feat/v15-kc4-ownership` | 24 | `GET /api/overview`, F-04 ×3, `/knowledge` page. **No migration.** |
+
+**KC-4's branch base was changed by operator ruling (2026-07-12).** The roadmap said "KC-4 depends only on
+KC-1", but §6's own KC-20 payload carries `knowledgeContextId` — *that is KC-3's table* — and `contextId` is
+KC-2's stored column. Neither exists on a KC-1 base (verified against the branch: no 013/014, no
+`KnowledgeContext` model). The roadmap's dependency claim contradicted its own payload. KC-4 is therefore
+stacked on KC-3 and the milestone is one linear stack.
 
 ### Phase 24 (KC-3) result — verifier 5/5 PASS
 
@@ -173,19 +187,47 @@ call site) with the evidence in hand.
 
 **To resume:** report the audit results, then re-invoke the loop.
 
-## CHECKPOINT — 2026-07-12 (safe to /clear)
+### Phase 25 (KC-4) result — verifier 3/4 in code, 4th deploy-gated
 
-KC-1, KC-2, KC-3 are all **loop-complete and verified**; nothing pushed; all three trees clean.
-Next queued: **KC-4 / Phase 25** (unified ownership surface). **KC-4 depends only on KC-1**, so it does
-NOT need KC-2/KC-3 merged first — but it is a UI phase, so re-read CLAUDE.md's "Adding New Pages
-Checklist" (the routing **triple**: App.tsx route + app.ts SPA fallback + kubernetes/ingress.yml path).
+| Check | Result |
+|---|---|
+| SC-1/2 — F-04 | ✅ Fixed at **THREE** sites, not the spec's two. The third — `widgetController.getWidgets` — is the **list** bug the spec never named: it made `/widgets` render **empty** for anyone owning standalone widgets. Verifier reverted each site individually; each revert produced **named** failures, and the UC control stayed green (the fix is targeted, not blanket). |
+| The oracle | ✅ `scripts/validate-f04-queries.sh` — **real Sequelize against a throwaway `postgres:15`**. UA **2≠4**, UB **0≠2**, UC **1===1**; empty `IN` matches zero rows. `--self-test` rejects 3 corrupted seeds. Cannot reach a real DB (hard-coded container/port, `unset DATABASE_URL`, no override flag). This is what makes the F-04 test story *provable* rather than merely green. |
+| SC-3 — routing triple | ✅ All three legs. `/knowledge` at ingress **line 62**, catch-all at **150**. Verifier moved the block below the catch-all: **only ORDERING went red — both presence assertions stayed green.** Proof that a presence-only check would have passed on a config serving the landing page at `/knowledge` (HTTP 200, no error). |
+| B-9 — the wrong number | ✅ Indexed-video total comes from `/api/overview.counts.videos`, never `config.videoCount` (YouTube's *reported* total). Degrades to `null` and **omits** the clause rather than printing a confident "0". |
+| Permissions | ✅ Not widened. Non-admins keep the standalone CTA; both sides asserted. |
+| Invariants | ✅ Zero diff under `src/services/context/`, `database/`, `chat-copilot/`. **Zero migrations.** No collection-name string changed. `overviewController` has **0** resolver references — it reads the stored truth KC-2/KC-3 materialized. |
+| Baseline | ✅ **857 passing**; **3 failures = the same 3, confirmed BY NAME**; lint **40** |
+| Deploy? | ✅ **NO.** `ingress.yml` was *edited*, never applied. No kubectl, no build/push. |
 
-**Branches (stacked, in merge order):** `feat/v15-kc1-resolver` (18 commits) → `feat/v15-kc2-identity`
-(14) → `feat/v15-kc3-entity` (15). KC-4 should branch off **`feat/v15-kc1-resolver`** (its only dependency).
+**Mutations: 39 applied / 38 caught / 1 genuine no-op (substituted).**
 
-**Outstanding for the operator:** the deploy gate for KC-1/KC-2/KC-3 (build/push → rollout →
-init-container applies `013` then `014` → run `scripts/check-knowledge-contexts.ts` and **read the COUNTS
-block, not just the exit code**).
+## 🚦 OUTSTANDING — THE OPERATOR'S DEPLOY GATE (all four phases, one gate)
+
+Nothing is pushed. The loop cannot do any of this.
+
+1. **Merge in stack order:** kc1 → kc2 → kc3 → kc4.
+2. **Build + push** the api-service image; `kubectl rollout restart deployment/api-service`.
+   The init-container applies **013** then **014** (neither has ever shipped — this is the real prod path,
+   and it is the order the Docker validation exercised).
+3. **`kubectl apply -f kubernetes/ingress.yml`** — required for `/knowledge`, and easy to forget because
+   nothing fails loudly without it.
+4. **Run `scripts/check-knowledge-contexts.ts` and READ THE COUNTS BLOCK, not just the exit code** (W-1: it
+   exits 0 on an empty DB — as a pure exit-code gate it cannot tell "clean" from "wrong database").
+   Expect **4 contexts / 4 channels linked / 0 widgets / zero violations**.
+5. **Assert:** `channels WHERE context_id IS NULL` = 0; `qdrant_collection_name IS NULL` = 0; the 4
+   backfilled names **byte-match** the live Qdrant collections; **exactly 2** `chat_sessions` repaired;
+   the live Qdrant collection list is **UNCHANGED** (D-07).
+6. **Browser-load `https://llmexpert.io/knowledge`** — Phase 25's SC-4, the only criterion the loop did not
+   claim. **If the marketing landing page appears, the ingress leg did not take.** It returns HTTP 200
+   either way; nothing errors. That is the whole reason the ordering check exists.
+
+**Known pre-existing prod bug, NOT introduced by this milestone (from KC-2):**
+`kernelService.deleteVectorsByWidgetId`'s filter `{key:'widget_id'}` matches **ZERO points** — the live
+payload has no `widget_id` (fields live in a `tags` array of `"key:value"` strings). **Deleting a widget has
+never deleted its vectors**; the request 200s and removes nothing. KC-2 re-keyed the widget-delete path
+correctly, but **the method still exists with its dead filter and no callers**. Recommend deleting or fixing
+it in a follow-up.
 
 ## Gate log (append-only)
 
@@ -226,3 +268,30 @@ block, not just the exit code**).
   chat-copilot context registry, demo-widget slug adoption.
 - **Resume rule (learned the hard way):** on every /clear or restart, re-invoke the outer-loop role
   and reconcile this ledger against `git log` + rag-widget `.planning/STATE.md` BEFORE running a phase.
+
+## Gate log — closing entries
+
+- 2026-07-12 · run KC-4 · reconciled ledger vs git + `.planning/STATE.md`: branch heads match exactly; one cosmetic drift (GSD's `stopped_at` prose stale, counters correct) · AUTO · ok
+- 2026-07-12 · run KC-4 · 🔶 **spec-vs-branch-base collision.** Roadmap §6 says KC-4 depends on KC-1 only, but its own KC-20 payload carries `knowledgeContextId` (KC-3's table) and `contextId` (KC-2's column). Verified against the branch — neither exists on a KC-1 base. Surfaced rather than improvised · **ESCALATED**
+- 2026-07-12 · run KC-4 · **OPERATOR RULING: stack KC-4 on `feat/v15-kc3-entity`.** Milestone becomes one linear stack; overview reads real stored truth. Cost accepted: KC-4 no longer independently shippable (free — all four merge together anyway) · **RESOLVED**
+- 2026-07-12 · run KC-4 · plan-checker **BLOCKING ×2 rounds, 11 blockers.** Round 1 (9): four gates that could not fail, incl. `| tail` swallowing build failures in 5 tasks and a `;` discarding a whole `&&` chain; the seed/discrimination gates had **no gate of their own** (an empty-bodied `assertSeedSanity` passed everything); a self-contradictory fixture contract. Round 2 (2): **the fix for the seventh defect introduced the eighth** — a line-based grep against a two-line ternary that **passed on entirely unfixed code**. Both rounds fixed; PASS at iteration 3 · AUTO · ok
+- 2026-07-12 · run KC-4 · executed 3 plans in 2 waves. **39 mutations / 38 caught / 1 no-op.** Executors found instances **9** (a mutation harness `\n`-anchored against a **CRLF** file — mutations "survived" that were never applied) and **10** (gates matching their own explanatory comments, ×3). All caught before shipping · AUTO · ok
+- 2026-07-12 · run KC-4 · verifier **PASS 3/4**; SC-4 correctly left as `human_items` (deploy-gated). Verifier reproduced the ingress mutation itself: moving `/knowledge` below the catch-all reddens **only** ORDERING while both presence checks stay green · AUTO · **advance**
+- 2026-07-12 · run KC-4 · hazard closed (`b88691b`): wired the F-04 oracle into `package.json` (`npm run validate:f04`). It was the only falsifier of the hand-written Sequelize fake and ran **only when someone remembered** · AUTO · ok
+- 2026-07-12 · **🏁 QUEUE EMPTY. Loop stops here per README step 7.** All four v1.5 phases loop-complete. Nothing pushed. The deploy gate for all four is the operator's · **HANDOFF**
+
+## What the loop learned (worth carrying to the next cycle)
+
+The milestone's signature defect — **a check that passes because it checked nothing** — reached **ten**
+instances. Three of them appeared *in this phase*, and one was introduced *by the fix for the previous one*.
+Vigilance did not catch them. Two mechanical devices did:
+
+1. **Run the gate against the broken state and watch it fail — as an executable step, not advice.**
+   (25-01 Task 2's `STEP 0`.) Every one of the three was caught by *running* a check, never by reading one.
+2. **An independent oracle whose authority outranks the mock.** The Jest suite is entirely mocked — a
+   hand-written fake of Sequelize is *a belief about* Sequelize. `validate-f04-queries.sh` runs the real
+   thing against a real (disposable) Postgres. Contract: **if the oracle disagrees with the fake, the fake
+   is wrong.**
+
+Corollary worth keeping: a grep gate that greps for a string its own honest comment must contain **cannot
+pass**. Scope gates to executable lines — and then prove they still discriminate.

@@ -814,3 +814,267 @@ the M5 mutant with both regexes (old = 0 hits, new = 1).
 Every one of them is green-by-vacuity. None would have been caught by "do the tests pass?" — only by asking
 *"can this check actually fail?"* That question is now the loop's default move, and it has paid for itself
 six times.
+
+---
+
+## 2026-07-12 — Run: KC-4 / Phase 25 (Unified Ownership Surface)
+
+- **Ledger reconciled first** (resume rule). `STATE.md` vs `git log` vs rag-widget `.planning/STATE.md`:
+  branch heads match exactly (KC-1 `e45e9a2` · KC-2 `91d595f` · KC-3 `5407b43`), nothing pushed, trees
+  clean. **One drift, cosmetic:** GSD's own `.planning/STATE.md` `stopped_at:` prose still narrates
+  "Phase 22 COMPLETE … Next: Phase 23" while its counters correctly read `completed_phases: 3`. The
+  loop ledger is authoritative; noted, will be refreshed when Phase 25 lands.
+
+- 🔶 **Spec-vs-branch-base collision found before planning (surfaced, not improvised).** The queue said
+  branch KC-4 off `feat/v15-kc1-resolver` because "KC-4 depends only on KC-1" (roadmap §6 line 137).
+  But the **KC-20 payload the same section specifies carries `knowledgeContextId` per context** — that
+  is KC-3's `knowledge_contexts` table. Verified against the branch, not assumed: `feat/v15-kc1-resolver`
+  has **no migration 013/014, no `channels.context_id`, no `KnowledgeContext` model**. So on a KC-1 base
+  the field cannot be sourced at all (`contextId` alone is fine — the resolver computes it).
+  The roadmap's own dependency claim and its own payload contradict each other.
+- **OPERATOR RULING: stack KC-4 on `feat/v15-kc3-entity`.** The milestone becomes one linear stack
+  (KC-1 → KC-2 → KC-3 → KC-4). The overview endpoint reads the real FK + `channels.context_id`, so the
+  payload matches the spec exactly. Cost accepted: KC-4 is no longer independently shippable without
+  KC-2/KC-3 — which is free, since all three are loop-complete and merge together at the deploy gate.
+- Branch cut: **`feat/v15-kc4-ownership`** off `feat/v15-kc3-entity` @ `5407b43`.
+
+### Carrying into the phase
+- **KC-4 is the only UI phase** → CLAUDE.md "Adding New Pages Checklist": the `/knowledge` route needs
+  the **triple** (App.tsx ProtectedRoute + app.ts SPA fallback array + kubernetes/ingress.yml path
+  **before** the `/` catch-all). Miss any one and it silently serves the landing page.
+- **The milestone's signature defect: a check that passes because it checked nothing** (seven instances
+  so far — a Qdrant list empty because the fetch silently failed; a migration upgrade-test that
+  degenerated into a fresh-install test; null-checks that couldn't tell "absent" from "not fetched"; a
+  delete filter matching zero points whose test only asserted a request was sent; a grep gate requiring
+  an alias its own mutation lacked; a validation suite passing every assertion against an empty DB; an
+  invariant check that passed for any input). **For every check in this phase, ask "can this actually
+  fail?" and prove it.** For KC-4 the obvious traps: an overview integration test that passes against a
+  **user with no channels and no widgets** (asserting nothing), and a count-fix test that would pass
+  with the *old* buggy count too. Every count assertion needs a fixture where old ≠ new.
+
+### Planning — plan-checker iteration 1: **BLOCKING (9 B, 6 S)**
+
+Planner produced 3 plans (2 waves) and, to its credit, folded in the third F-04 site and built a
+where-clause-evaluating model fake with `assertDiscriminating()` / `assertSeedSanity()` gates plus a
+27-mutation ledger — a real attempt at the defect class. The plan-checker then found that **the checks
+themselves have the disease.** This is the eighth through sixteenth instance of the same shape.
+
+**Four gates that cannot fail:**
+- `npm run build 2>&1 | tail -3` in **five** tasks. A pipeline's exit status is the last command's and
+  `tail` always exits 0 (`( true && (exit 7) | tail -3 ); echo $?` → **0**). This gate is the *named
+  mitigation* for T-25-20, the KC-1 Amendment-2 trap (Sequelize leaking into `bundle.js`). It never fires.
+- A verify chain ending `… && npx tsc | grep -i overview ; test $? -ne 0`. The `;` discards the `&&`
+  chain's status (`( false && echo B ; test $? -ne 0 ); echo $?` → **0**). Jest failing, the route-mount
+  grep failing, and the resolver grep-gate failing **all still report PASS**.
+- An `!grep` gate that is **unpassable**: it matches `dashboardController.ts:49`, a line the plan's own
+  `<interfaces>` says must **stay**. The only way to green it is to violate the plan.
+- **3 of the 27 mutations are semantic no-ops** — they do not break the test they name. The "27/27"
+  ledger, the phase's central evidence device, would have been recorded **false**.
+
+**And the sharpest one — the gates have no gate.** Zero of the 27 mutations mutate the fixture helper, and
+nothing forces a suite to *call* `assertSeedSanity`/`assertDiscriminating` (it's prose; no `<verify>` greps
+for the call). So **`export function assertSeedSanity(_f) {}` — an empty body — passes every gate in all
+three plans.** The invariant-checker-that-passes-for-any-input defect (phase 24), recursed one level up
+into the artifact built to prevent it.
+
+Plus **B-1**: the fixture contract is arithmetically self-contradictory — Task 1 says the fixed count is 3,
+Task 2 says 4, `<success_criteria>` says the buggy count is 1 (it is 2). `assertDiscriminating` only asserts
+`!==`, so it would **not** have caught this; the executor would have written RED tests that still fail after
+a *correct* fix.
+
+**One addition of mine (B-6+), on top of the checker's list.** The checker correctly flagged that
+`matchesWhere` is a mock testing a mock with no oracle, and proposed hand-written unit tests for it. But I
+verified this repo's Jest suite has **no real-DB path at all** — `tests/integration/db/videoConstraint.test.ts`
+states outright *"No live DB is required"*. So those unit tests are still hand-written assumptions *about*
+Sequelize semantics, not proof of them. Phase 24 already built the right device and the gate policy
+explicitly AUTO-allows it: a **throwaway Docker Postgres**. Required `scripts/validate-f04-queries.sh` on
+the `validate-migration-014.sh` pattern (disposable container, never touches a real DB, `--self-test` proves
+the harness can reject) that runs the **real Sequelize** buggy-vs-fixed queries for all three F-04 sites and
+asserts old ≠ new. Real Sequelize against real Postgres is an **independent oracle** — a hand-rolled
+`matchesWhere` can be a fiction; that cannot.
+
+Also had the planner fix the *rule* it wrote — "if a mutation still passes, strengthen the test, never soften
+it" — which forbids the honest resolution (the mutation is a no-op) and would have sent the executor to
+harden tests that were not weak.
+
+Sent back for revision. **Not executed.**
+
+### Plan-check iterations 2 and 3 → **PASS** (11 blockers closed)
+
+**Iteration 2** confirmed B-1/B-3/B-4/B-5/B-6/B-8/B-9 + S-1/S-2/S-3 genuinely closed (checker re-ran every
+gate rather than trusting the planner). The exact-number `assertDiscriminating`, the gates-that-prove-the-
+gates-throw, and the real-Postgres oracle with `--self-test` do close the class. **But it found two more —
+and one is the defect class reproduced INSIDE the fix for the defect class:**
+
+**B-10 — the new "both-directions" gate passed against entirely unfixed code.** `grep` is line-oriented and
+the ternary spans two lines (`43: const widgetCount = channelIds.length > 0 ?` / `44: await Widget.count({`),
+so `grep -E 'A.*B'` can never match. **I ran it myself against the current unfixed `dashboardController.ts`:**
+the negative half returns `0`, and the gate asserts `-eq 0` → **it passes. F-04 could ship completely broken
+with a green gate.** The positive half finds nothing → **fails on correct code**. One broken gate traded for
+two. This is the **eighth** instance of the milestone's signature defect, *introduced by the fix for the
+seventh*, by the same agent, in the same file.
+
+The replacement is a whole-file `node -e` regex (`[\s\S]{0,60}?`). **I ran it against the unfixed file:**
+`FAIL: widget short-circuit still present` / `exit=1`. That contrast — gate passes on broken code vs. gate
+fails on broken code — is exactly what was missing all eight times.
+
+**The durable fix, and the lesson of the whole milestone, is now an executor step, not advice:** 25-01
+Task 2 opens with **STEP 0 — run the gate against the unfixed code and watch it FAIL, before editing
+anything.** If it prints OK against the unfixed file, the executor fixes *the gate*, not the code. Promoted
+the general rule into `<constraints>` (grep is line-oriented; a property spanning lines needs a whole-file
+read) and logged it as threat **T-25-31**.
+
+**B-11 — the bundle-leak gate errored out.** `grep -cr` over a *directory* emits `path:count` per file, not
+an integer → `test: integer expression expected`, exit 2. Unpassable — and it was the **only** automated
+check behind T-25-20 (Sequelize/`pg` leaking into `bundle.js`, the KC-1 Amendment-2 trap). Fixed to
+`grep -rlE … | wc -l`. **Verified both directions myself:** passes on a clean dir, correctly FAILS on a
+planted `../../db/models/Widget` import.
+
+**S-7 — the substituted M3′ was itself still a no-op** (the substitution written *for* a no-op). A redundant
+second defense (`if (n === undefined) return '—'`, which must stay) made the malformed-200 test pass for a
+reason unrelated to the guard. Now M3″, discriminated on `logger.warn`. The plan states the rule: *a
+redundant second defense makes a test pass for a reason other than the one the mutation targets — that is
+not a weak test, it is a mutation that proves nothing, and only running it tells you which.*
+
+**Verdict: PASS at iteration 3** (revision-loop cap). Plans `c181650`. Proceeding to execute.
+
+### Execution — Wave 1 (25-01): F-04 + the oracle. **Complete.**
+
+Commits `73b34f3` → `9b1a3df` on `feat/v15-kc4-ownership`. 4/4 tasks.
+
+- **STEP 0 did its job, and the contrast is now on the record.** Against the *unfixed*
+  `dashboardController.ts` the `node -e` gate printed `FAIL: widget short-circuit still present` / `exit=1`.
+  The executor also re-ran the **grep it replaced** on that same unfixed file: **0 hits** — so the `-eq 0`
+  gate built that way passes against completely unfixed code. Demonstrated, not argued.
+- **Mutation tally: 13 applied, 13 caught, 0 survivors.** (3 gate-mutations + 3 F-04 reverts + 4 overview +
+  3 oracle seed-corruptions.) No substitutions needed.
+- **The oracle AGREED with the fake.** Real Sequelize against a throwaway `postgres:15`: UA **2≠4**,
+  UB **0≠2**, UC control **1===1**; empty `channelId` array matches **zero rows**; the fixed query
+  **includes** the `user_id IS NULL` legacy row. `matchesWhere` needed no change. `--self-test` rejected all
+  3 corrupted seeds. The mock-testing-a-mock risk is now closed by an independent oracle, not by argument.
+- **Numbers:** tests **754 → 797** (+43); failures **3 → 3** (the same baseline 3, not chased); lint 40 → 40;
+  `tsc --noEmit` clean; `npm run build` succeeds. INV-KC holds — zero diff under `src/services/context/`,
+  `database/`, `chat-copilot/`. No migration, no kubectl, no deploy.
+
+**I verified the load-bearing claims independently:** the widget short-circuit is gone *and* the `Video.count`
+short-circuit is preserved (the both-directions gate passes on correct code); all three F-04 sites now
+`Op.or` on `userId`; `overviewController.ts` has **0** matches for
+`resolveForChannel|resolveForWidget|collectionName|models/Folder` (it reads stored truth, as KC-2/KC-3
+intended); the oracle script is hard-coded to its disposable container.
+
+**Two MORE plan defects the executor caught — both the same family (nine and ten):**
+1. **Another self-invalidating grep.** Task 4's gate greps the oracle script for `kubectl` = 0, while the
+   same task says to copy 014's banner — which contains the sentence *"runs no kubectl."* Both cannot hold,
+   and a line grep can't tell a comment from a command. Executor kept the honest banner, scoped the gate to
+   **executable lines only**, and then *proved it still discriminates*: 0 hits on the real script, **2** when
+   a real `kubectl get pods` call and a DB-url override are injected. This is the exact class the plan itself
+   warns about in verification item 6 — reproduced inside that plan.
+2. **A gate that would have failed on CORRECT input** (the inverse defect): Task 4's SEED SANITY count says
+   **8** widgets, but the fixture it enumerates has **7** (WA1–WA4, WB1, WB2, WC1). Copied blindly it would
+   have hard-failed a correct seed. Seeded and gated on 7.
+
+Running Wave 2 (25-02 + 25-03) in parallel.
+
+### Execution — Wave 2 (25-02 + 25-03, parallel). **Complete.**
+
+**25-02** (KC-21 empty state, KC-22 widgets column + `?channel=` filter) — 7 commits `4d7b59e`→`d553c71`.
+**25-03** (KC-23 `/knowledge` + routing triple + nav, KC-24 doc) — 6 commits `4de55f7`→`5127583`, plus
+`1d88867` in the **parent** repo (`WIDGETS_VS_CHANNELS.md` lives outside rag-widget's git).
+
+**Routing triple — all three legs verified by me, not taken on trust:** App.tsx ProtectedRoute (1),
+app.ts SPA array (1), ingress.yml `path: /knowledge` at **line 62** vs the `/` catch-all at **line 150**.
+Ordering correct. 25-03 also proved the mutation bites: with the block moved below the catch-all, **both
+presence tests still PASS and only ORDERING fails** — i.e. a presence-only grep would have been green on a
+config that serves the *marketing landing page* at `/knowledge`. That is the silent failure this phase
+exists to prevent, and it is now genuinely gated.
+
+**Baseline holds (I re-derived it rather than trusting three agents' arithmetic):** 754 → **857 passing**;
+**3 failures = exactly the baseline 3** — confirmed BY NAME via jest `--json`: the same three
+`transcriptMemoryService` tests + the `webhookController` TS-compile suite failure. Lint **40 = baseline**.
+(A transient 42 that 25-02 observed was 25-03's in-flight test file; its `427dd31` cleaned it. Race, resolved.)
+
+**Instances 9 and 10 of the signature defect — both found by the executors, inside their own harnesses:**
+
+9. **A mutation that mutated nothing, reported green.** 25-02's mutation harness used `\n`-anchored patterns,
+   but `src/views/widgets/index.tsx` is **CRLF** while `channels/index.tsx` is LF (confirmed:
+   `file` reports "with CRLF line terminators"). The patterns matched nothing, the file was never modified,
+   and two mutations "survived" **that had never been applied**. It caught this only because it printed a
+   `grep -c` after each substitution — then rewrote the harness to **abort when a pattern doesn't match**.
+   This is the purest form of the defect yet: not a check that couldn't fail, but a *test of the check* that
+   never ran at all.
+10. **A gate matching its own explanatory comment — twice more.** 25-02's `config.videoCount` gate greps
+   `-eq 0` for the very string its own mandated comment must contain ("must NEVER be derived from
+   `config.videoCount`"). 25-03's bundle-leak gate matched its page's docblock stating the file imports no
+   `db/models`/`sequelize`. Both fixed by scoping to executable lines, and **both proven to still
+   discriminate** (0 on the real file, ≥1 with a real violation injected).
+
+Also: 25-02 found that **two of the plan's three predicted no-op mutations actually DO fire** once the
+`logger.warn` assertion the plan demanded exists — the plan's own cure dissolved the no-op it was written
+around. And 25-03 hit a macOS **case-insensitive `/tmp`** trap (`/tmp/App.orig` and `/tmp/app.orig` are the
+same file, so its "restore" wrote `app.ts` into `App.tsx`); caught it via `git diff --stat` showing 1736
+changed lines instead of +16, recovered with a *named-file* checkout, and **re-ran the entire 4-mutation
+tally from scratch on a clean tree**. No blanket `git clean`/`reset`; the parallel agent's work untouched.
+
+**Mutation totals: 39 applied / 38 caught / 1 genuine no-op (substituted).**
+
+Verifier running.
+
+### Verifier — Phase 25 **PASS** (3/4 in code; criterion 4 deploy-gated, correctly not claimed)
+
+`25-VERIFICATION.md`. The verifier re-derived everything rather than reading the SUMMARYs, and said so:
+*"I started from the hypothesis that a check somewhere passed because it checked nothing. It didn't survive
+the evidence."*
+
+- **F-04, all three sites:** reverted each individually; every revert produced **named** failures. The UC
+  control stayed green under the revert — which is what proves the fix is *targeted*, not blanket.
+- **The oracle is real:** ran `validate-f04-queries.sh` — real `postgres:15`, real `src/db/models`,
+  reports UA **2≠4**, UB **0≠2**, UC **1===1**, and confirms against real Postgres that an empty `IN`
+  matches zero rows. `--self-test` rejected all 3 corrupted seeds. Structurally cannot reach a real DB
+  (hard-coded `f04test`/`55433`, `unset DATABASE_URL`, the only flag parsed is `--self-test`).
+- **The ingress ordering check — the one most worth doubting — reproduced:** moved `/knowledge` below the
+  catch-all; **only the ORDERING assertion went red, both presence assertions stayed green.** Direct proof
+  that a presence-only check would have been green on a config serving the marketing landing page at
+  `/knowledge` with HTTP 200. Also replaced the entry with a *comment* describing it → all three legs red,
+  so the comment-stripper defense works and is itself tested.
+- **B-9:** 0 executable `config.videoCount` refs (the only hit is the explanatory comment — the trap). The
+  number comes from `counts.videos` and degrades to `null`, **omitting** the clause rather than printing a
+  confident "0".
+- **Permissions:** `isAdmin` gate intact; both sides asserted; removing `&& isAdmin` turns two tests red.
+- **Invariants:** zero diff under `src/services/context/`, `database/`, `chat-copilot/`; **zero migrations**;
+  no collection-name string changed; `overviewController` has 0 executable resolver references — it reads the
+  stored `contextId`/`knowledgeContextId` KC-2/KC-3 materialized, and emits `null` + warns rather than
+  deriving. Baseline: **857 pass / 3 fail (the same 3, by name) / lint 40**.
+
+**One hazard, acted on (`b88691b`).** The verifier noted `validate-f04-queries.sh` was in neither
+`package.json` nor CI — *the only thing that can falsify the hand-written Sequelize fake, and it ran only
+when someone remembered.* The claim was true; its **durability** was not protected. Wired all three
+Docker-backed validators into `package.json` (013/014 weren't wired either) and pointed the fixture's header
+at the runnable command. **Deliberately NOT added to `npm test`** — they need Docker, and forcing that on CI
+would break the suite. Discoverability, not enforcement.
+
+Doc-drift noted, not chased: CLAUDE.md's checklist still says `ProtectedRoute`, which no longer exists in the
+repo (`/knowledge` follows the actual house pattern and *is* auth-gated).
+
+## 🏁 PHASE 25 LOOP-COMPLETE — THE QUEUE IS EMPTY
+
+`feat/v15-kc4-ownership`: **24 commits**, tree clean, **nothing pushed**.
+Branches stack linearly: `kc1-resolver` → `kc2-identity` → `kc3-entity` → `kc4-ownership`.
+
+**Mutation totals for the phase: 39 applied / 38 caught / 1 genuine no-op (substituted).**
+
+### The defect class, tallied honestly
+
+The milestone entered this phase having produced **seven** instances of *a check that passed because it
+checked nothing*. Phase 25 produced **three more — and caught all three before they shipped**:
+
+8. The **plan-checker** found the new "both-directions" F-04 gate was line-based against a two-line ternary,
+   so it **passed against entirely unfixed code**. Introduced *by the fix for the seventh instance.*
+9. The **25-02 executor** found its own mutation harness was `\n`-anchored against a **CRLF** file — two
+   mutations "survived" that had **never been applied**. Not a check that couldn't fail: a *test of the
+   check* that never ran.
+10. **Both** Wave-2 executors found gates matching their own explanatory comments (the `kubectl` banner, the
+   `config.videoCount` warning, the bundle-leak docblock).
+
+The cure that actually worked was not vigilance. It was making **"run the gate against the broken state and
+watch it fail"** an executable step (25-01 Task 2 STEP 0), and building an **independent oracle** whose
+authority outranks the mock. Every one of the three was caught by *running* a check, never by reading one.
