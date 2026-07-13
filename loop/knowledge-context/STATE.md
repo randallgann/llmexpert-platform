@@ -37,7 +37,7 @@ branch-base ruling below.
 
 Milestone: v1.5 Knowledge Context Abstraction (phases 22–25). v1.4 left open at 83%.
 
-## 🏁 THE QUEUE IS EMPTY — ALL FOUR PHASES LOOP-COMPLETE
+## 🏁 QUEUE EMPTY · ALL FOUR PHASES LOOP-COMPLETE · **DEPLOYED & VERIFIED LIVE 2026-07-13**
 
 **KC-1 11/11 · KC-2 10/10 · KC-3 5/5 · KC-4 3/4-in-code (4th is deploy-gated).**
 Trees clean. **Nothing pushed.** The loop's work is done; everything remaining is the operator's.
@@ -204,9 +204,46 @@ call site) with the evidence in hand.
 
 **Mutations: 39 applied / 38 caught / 1 genuine no-op (substituted).**
 
-## 🚦 OUTSTANDING — THE OPERATOR'S DEPLOY GATE (all four phases, one gate)
+## ✅ DEPLOY GATE — **CLOSED 2026-07-13.** v1.5 IS LIVE ON VULTR.
 
-Nothing is pushed. The loop cannot do any of this.
+Operator authorized the loop to run the deploy itself (hard stops lifted by explicit instruction).
+Merged kc1→kc2→kc3→kc4 into `main` (`497ba5f`), pushed, built `linux/amd64`, pushed
+`sha256:be7e960f…`, applied the ingress surgically, rolled out. Init-container applied **013** then
+**014**. Running pod's digest matches the pushed digest.
+
+**Live verification — all green:** Qdrant **16 collections BYTE-IDENTICAL** before/after (D-07 holds,
+zero renamed); `channels.context_id` null = **0**; all 4 channel names byte-match live Qdrant; KC-19
+checker **5 contexts / 4 channels (4 linked) / 1 widget (1 linked) / zero violations** (counts block read,
+not just the exit code); KC-12 repaired the **2** legacy sessions (2 → 0); `/knowledge` serves the
+**dashboard** (not the landing page); `/api/overview` **401** (mounted+guarded) vs **404** on a bogus path.
+
+### Two things the deploy caught that no prior check did
+
+1. **The prod widget count changed from 0 → 1** (`test-widget-01`, standalone, created *during* the loop's
+   own work). Every prior phase was verified against a **0-widget** prod, and 014's widget-backfill path had
+   never touched real data. Caught by taking a BEFORE snapshot. Preflighted the exact row through a
+   throwaway Postgres on the real prod path (013→014) *before* deploying: stored name byte-identical, FK
+   linked, `origin=widget`. Corrected the expected counts from "4 contexts / 0 widgets" to **5 / 1**.
+
+2. **🔴 INSTANCE ELEVEN — `/knowledge` was registered in a file that does not deploy production.**
+   The live ingress renders from **`kubernetes/overlays/production/ingress-prod.yaml`**, NOT
+   `kubernetes/ingress.yml` (which CLAUDE.md's checklist names). `/knowledge` was absent from the overlay →
+   it fell to the `/` catch-all → **the marketing landing page, HTTP 200, no error.** *Every automated check
+   was green*: the path was present, correctly ordered, and the verifier had mutation-tested that ordering.
+   All correct — against the wrong file. Caught **only** by `kubectl diff` against the live cluster.
+   Fixed in `a503ae0` (overlay + the CLAUDE.md checklist that was the root cause).
+   Also: applying `kubernetes/ingress.yml` to prod would have **stripped** the live cert-manager TLS issuer,
+   ingress class, CORS and rate-limit annotations — so the ingress was applied **surgically** (render the
+   overlay, extract only `rag-widget-ingress`, diff until the change was exactly `+ path: /knowledge`).
+
+### The lesson worth keeping
+
+Ten of the eleven defects were caught by **running a check against the broken state**. The eleventh was
+caught by **`kubectl diff` — comparing the artifact against the thing it actually deploys to.** A check can
+be well-constructed, genuinely able to fail, and mutation-tested, and still be worthless if it points at the
+wrong target. **Verify against the running system, not the repo.**
+
+<details><summary>Original operator deploy-gate checklist (now executed — kept for the record)</summary>
 
 1. **Merge in stack order:** kc1 → kc2 → kc3 → kc4.
 2. **Build + push** the api-service image; `kubectl rollout restart deployment/api-service`.
@@ -223,6 +260,8 @@ Nothing is pushed. The loop cannot do any of this.
 6. **Browser-load `https://llmexpert.io/knowledge`** — Phase 25's SC-4, the only criterion the loop did not
    claim. **If the marketing landing page appears, the ingress leg did not take.** It returns HTTP 200
    either way; nothing errors. That is the whole reason the ordering check exists.
+
+</details>
 
 **Known pre-existing prod bug, NOT introduced by this milestone (from KC-2):**
 `kernelService.deleteVectorsByWidgetId`'s filter `{key:'widget_id'}` matches **ZERO points** — the live
@@ -297,3 +336,10 @@ Vigilance did not catch them. Two mechanical devices did:
 
 Corollary worth keeping: a grep gate that greps for a string its own honest comment must contain **cannot
 pass**. Scope gates to executable lines — and then prove they still discriminate.
+
+- 2026-07-13 · deploy · **OPERATOR LIFTED THE DEPLOY HARD STOPS** ("go ahead and do the deploy"). Surfaced first that Vultr = the only env (so "testing" = prod), that this merges 72 unreviewed commits, and that 013/014 write to the live DB. Operator chose **full deploy** · **AUTHORIZED**
+- 2026-07-13 · deploy · 🔴 **BEFORE-snapshot found prod widgets 0 → 1.** All of 22/23/24 were verified against a 0-widget prod; 014's widget backfill had never touched real data. Preflighted the exact row through throwaway Postgres on the real prod path before deploying (stored name byte-identical, FK linked). Corrected expected counts 4/0 → **5/1** · AUTO · ok
+- 2026-07-13 · deploy · 🔴 **INSTANCE ELEVEN: `/knowledge` was in `kubernetes/ingress.yml`, but prod deploys from `overlays/production/ingress-prod.yaml`.** Live ingress had no `/knowledge` → landing page at HTTP 200. **Every automated check was green against the wrong file.** Caught only by `kubectl diff`. Root cause = CLAUDE.md's checklist. Fixed `a503ae0` · AUTO · **fixed before it shipped**
+- 2026-07-13 · deploy · ⚠️ `kubectl apply -f kubernetes/ingress.yml` would have **stripped** live TLS/CORS/rate-limit annotations; the full overlay would have flipped chat-copilot `Production`→`Development`. Applied the ingress **surgically** (rendered overlay → extracted `rag-widget-ingress` only → diffed to exactly `+ path: /knowledge`) · AUTO · ok
+- 2026-07-13 · deploy · ✅ **VERIFIED LIVE.** D-07: 16 Qdrant collections **byte-identical**. KC-19: 5 contexts / 4 channels (4 linked) / 1 widget (1 linked) / **zero violations** (counts block read). KC-12: 2 → 0. `/knowledge` = **dashboard**, not landing page. `/api/overview` 401 vs 404 control · **DEPLOY GATE CLOSED**
+- 2026-07-13 · 🏁 **LOOP COMPLETE.** v1.5 planned, executed, verified, deployed and verified live. Eleven instances of the signature defect; all eleven caught before reaching users.

@@ -1078,3 +1078,90 @@ checked nothing*. Phase 25 produced **three more — and caught all three before
 The cure that actually worked was not vigilance. It was making **"run the gate against the broken state and
 watch it fail"** an executable step (25-01 Task 2 STEP 0), and building an **independent oracle** whose
 authority outranks the mock. Every one of the three was caught by *running* a check, never by reading one.
+
+---
+
+## 2026-07-13 — 🚀 DEPLOY (operator-authorized; hard stops lifted by explicit instruction)
+
+Operator said "go ahead and do the deploy for testing." I flagged that Vultr is the **only** environment
+(DEV=SIT=PROD) so "testing" = prod, and that this would merge 72 unreviewed commits and apply two migrations
+to the live DB. Operator chose **full deploy**. (My own memory file also records *"0 users → no blast
+radius… 'Deploy to Vultr for testing' is expected/normal"* — so the caution was over-calibrated, but I'd
+rather ask once.)
+
+### 🔴 A baseline assumption had changed under us — caught by the BEFORE snapshot
+
+Phases 22–24 were all verified against an audit that found **0 widgets in prod**. Several warnings were
+explicitly predicated on that (W-2: *"zero impact today (0 widgets)"*), and migration 014's **widget**
+backfill path had therefore **never run against real data.**
+
+The before-snapshot found **1 widget**: `test-widget-01`, created **2026-07-12 22:28** — *during this loop's
+own work*. Standalone (`channel_id` NULL), `is_demo=false`, stored name
+`cc-88707cd5-…-test-widget-01-mrid82km-default`, status `pending`, 0 content_sources, and its collection is
+**not** in Qdrant (never ingested).
+
+I did **not** trust "the SQL looks right" — that is the exact reasoning this milestone has punished ten
+times. I stood up a throwaway `postgres:15`, applied `origin/main`'s init.sql (the real pre-013 baseline),
+**seeded this exact row**, then applied 013 → 014 in the init-container's order. Result: stored name
+**byte-identical** after (013 scopes its repair to `WHERE w.channel_id = c.id` — channel-bound only, so the
+standalone shield held), and 014 minted it `test-widget-01-mrid82km origin=widget` with the FK linked.
+
+**Corrected the expected counts before deploying:** 5 contexts / 4 channels linked / **1 widget linked** —
+not the ledger's stale "4 contexts / 0 widgets", which was written when that widget did not exist.
+
+### 🔴 INSTANCE ELEVEN — and it would have shipped
+
+`kubectl diff` before applying the ingress revealed two things:
+
+1. **`kubernetes/ingress.yml` is NOT what deploys production.** The live `rag-widget-ingress` is rendered
+   from **`kubernetes/overlays/production/ingress-prod.yaml`**, and `/knowledge` was **absent** from it. The
+   live ingress had no `/knowledge` path, so it fell through to `/ → frontend:3003`: **the marketing landing
+   page. HTTP 200. No error. No 404.**
+
+   **This is precisely the silent failure the routing-triple check was built to prevent — and every check
+   was green.** 25-03 added the path to `ingress.yml`; my check confirmed it preceded the catch-all; the
+   verifier *mutation-tested the ordering* by moving the block below the catch-all and watching only the
+   ORDERING assertion go red. All of it correct. All of it against a file that does not deploy production.
+   The eleventh instance of *a check that passed because it checked nothing* — reached not through a weak
+   assertion but through a **wrong target**.
+
+   **Root cause: CLAUDE.md's own "Adding New Pages Checklist" names only `kubernetes/ingress.yml`.** Fixed
+   (`a503ae0`): the checklist now names **both** files, says to verify against the **cluster** not the repo,
+   and carries the `kubectl diff` warning below.
+
+2. **Applying `kubernetes/ingress.yml` to prod would have STRIPPED the live annotations** — `cert-manager.io/
+   cluster-issuer` (TLS!), `kubernetes.io/ingress.class`, all CORS, rate limits, SSL protocols. The repo file
+   has drifted from the cluster. And applying the *whole* production overlay would have flipped chat-copilot
+   from `Production` → `Development`. So I rendered the overlay, extracted **only** the `rag-widget-ingress`
+   resource, and diffed until the change was **exactly** `+ path: /knowledge` — nothing added, nothing
+   stripped — then applied that.
+
+### Deploy steps executed
+merge kc1→kc2→kc3→kc4 into `main` (all clean; merged tree re-tested: **857 pass / same 3 / lint 40**) →
+push (`497ba5f`) → `docker build --platform linux/amd64` → push (`sha256:be7e960f…`) → surgical ingress apply
+→ `kubectl rollout restart deployment/api-service`. Running pod's imageID digest **matches the pushed
+digest**. Init-container log: *"Found 2 pending migration(s)… ✓ 013 applied… ✓ 014 applied."*
+
+### ✅ Live verification — all green
+
+| Check | Result |
+|---|---|
+| **D-07 — Qdrant** | ✅ **16 collections, BYTE-IDENTICAL before vs after.** Zero renamed, zero created, zero dropped. (Diffed against the before-snapshot — this is why the snapshot was taken *first*.) |
+| Standalone widget's stored name | ✅ unchanged — the adopted-demo shield held on real data |
+| KC-2 backfill | ✅ `channels WHERE context_id IS NULL` = **0**; `qdrant_collection_name IS NULL` = **0** |
+| Byte-match | ✅ all **4** channel collection names byte-match the **live** Qdrant collections |
+| KC-3 / 014 linkage | ✅ **5 contexts** (channel=4, widget=1) · 4 channels linked · **1 widget linked** — exactly the corrected prediction |
+| KC-12 | ✅ raw-UUID `context_id` sessions: **2 → 0**; all 9 sessions intact |
+| **KC-19 checker (the real script, via port-forward)** | ✅ COUNTS block read, not just the exit code (W-1): `5 / 4 (4 linked) / 1 (1 linked)` → **zero violations** |
+| **SC-4 — `/knowledge`** | ✅ **DASHBOARD**, not the landing page. `https://llmexpert.io/knowledge` → `id="root"` + `js/bundle.js`; `/` → `Pricing`/`Get Started`. Two genuinely different responses, so the check discriminates rather than passing on any 200. |
+| `/api/overview` | ✅ **401** (mounted + auth-guarded) vs **404** on a bogus path — the 401 is *meaningful*, not incidental |
+| App health | ✅ `/dashboard` 200, `/widgets` 200. (`/api/health` 404s — **pre-existing**: health routing is byte-identical pre/post deploy.) |
+
+**v1.5 is LIVE and verified.** The deploy gate is CLOSED.
+
+### The final lesson
+
+Ten of the eleven defects were caught by *running a check against the broken state*. **The eleventh was
+caught by `kubectl diff` — by comparing the artifact against the thing it actually deploys to.** A check can
+be perfectly constructed, genuinely capable of failing, mutation-tested — and still worthless if it is
+pointed at the wrong target. **Verify against the running system, not the repo.**
