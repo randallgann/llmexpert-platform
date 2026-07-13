@@ -23,15 +23,16 @@ pending v1.4 phase, then runs the v1.5 Knowledge Context Refactor (KC-1..KC-4) f
 |---|---|---|---|---|
 | 0 | v1.4 **Phase 21** — Retrieval Depth & Citations (RETR-01..03) | code — **chat-copilot, NOT rag-widget** | med | **PARKED** (operator ruling: skip). Not a rag-widget phase — re-scope for chat-copilot. |
 | — | close v1.4 milestone | housekeeping | low | queued |
-| 1 | v1.5 **KC-1 / Phase 22** — Centralized resolver (+ F-01/F-02/F-05) | pure refactor + bug fixes | low | ✅ **LOOP-COMPLETE** — verifier 11/11 PASS; awaiting operator deploy gate |
-| 2 | v1.5 **KC-2 / Phase 23** — Materialized identity (migration 013 + backfill) | schema + backfill | med | ✅ **LOOP-COMPLETE** — verifier 10/10; KC-12 repaired exactly **2** legacy `chat_sessions` rows |
-| 3 | v1.5 **KC-3 / Phase 24** — knowledge_contexts entity (migration 014 + ADR) | new table + FK backfill | med-high | ✅ **LOOP-COMPLETE** |
-| 4 | v1.5 **KC-4 / Phase 25** — Unified ownership surface (overview API + UI) | additive API + UI | low | ✅ **LOOP-COMPLETE** — verifier 3/4 in code; SC-4 deploy-gated |
+| 1 | v1.5 **KC-1 / Phase 22** — Centralized resolver (+ F-01/F-02/F-05) | pure refactor + bug fixes | low | ✅ **SHIPPED** — verifier 11/11; deployed & verified live |
+| 2 | v1.5 **KC-2 / Phase 23** — Materialized identity (migration 013 + backfill) | schema + backfill | med | ✅ **SHIPPED** — verifier 10/10; KC-12 repaired exactly **2** legacy rows (confirmed live: 2 → 0) |
+| 3 | v1.5 **KC-3 / Phase 24** — knowledge_contexts entity (migration 014 + ADR) | new table + FK backfill | med-high | ✅ **SHIPPED** — 014 applied live; 5 contexts / zero violations |
+| 4 | v1.5 **KC-4 / Phase 25** — Unified ownership surface (overview API + UI) | additive API + UI | low | ✅ **SHIPPED** — verifier 3/4 in code + **SC-4 confirmed live** (`/knowledge` serves the dashboard) |
 
-**Note:** each phase's real Vultr deploy + prod migration/backfill + live verification is the
-operator's gate (see deploy_boundary). **All four are now loop-complete and stack linearly**
-(kc1 → kc2 → kc3 → kc4). The original "KC-4 depends only on KC-1" is **superseded** — see the
-branch-base ruling below.
+**Note:** the deploy boundary held for the whole cycle — the loop stopped at "code + tests + committed"
+every time. On **2026-07-13 the operator explicitly lifted the deploy hard stops** and the loop ran the
+deploy itself (merge → push → build → rollout → migrations → live verification). All four are **SHIPPED
+AND VERIFIED LIVE**. The original "KC-4 depends only on KC-1" is **superseded** — see the branch-base
+ruling below.
 
 ## Current position
 
@@ -39,10 +40,11 @@ Milestone: v1.5 Knowledge Context Abstraction (phases 22–25). v1.4 left open a
 
 ## 🏁 QUEUE EMPTY · ALL FOUR PHASES LOOP-COMPLETE · **DEPLOYED & VERIFIED LIVE 2026-07-13**
 
-**KC-1 11/11 · KC-2 10/10 · KC-3 5/5 · KC-4 3/4-in-code (4th is deploy-gated).**
-Trees clean. **Nothing pushed.** The loop's work is done; everything remaining is the operator's.
+**KC-1 11/11 · KC-2 10/10 · KC-3 5/5 · KC-4 4/4 (SC-4 confirmed live).**
+**Merged to `main`, pushed, deployed to Vultr, and verified against the running system (2026-07-13).**
+Nothing outstanding.
 
-**Branches — one linear stack, merge in this order:**
+**Branches — merged into `main` in this order:**
 
 | # | Branch | Commits | Adds |
 |---|---|---|---|
