@@ -80,6 +80,11 @@ graph LR
 
 ## System Architecture Overview
 
+> **Hosting (since 2026-10-04):** everything inside "Ingress" through "Data Layer" runs on a
+> single-node **k3s** cluster on one Vultr VM (see
+> [Kubernetes Deployment Architecture](#kubernetes-deployment-architecture)). Pub/Sub, Cloud
+> Storage and Secret Manager are managed GCP services outside the cluster.
+
 ```mermaid
 graph TB
     subgraph "Client Layer"
@@ -96,7 +101,7 @@ graph TB
     end
     
     subgraph "Ingress Layer"
-        Ingress[NGINX Ingress<br/>SSL/TLS Termination]
+        Ingress[NGINX Ingress<br/>SSL/TLS Termination · cert-manager]
     end
     
     subgraph "API Gateway Layer"
@@ -107,6 +112,7 @@ graph TB
         Landing[Landing Page<br/>:3003]
         API[API Service<br/>+ Dashboard UI<br/>:3001]
         ChatAPI[Chat Copilot<br/>WebAPI<br/>:3080]
+        Shim[MCP Shim<br/>:8090]
     end
     
     subgraph "Processing Layer"
@@ -118,13 +124,16 @@ graph TB
     subgraph "Data Layer"
         Postgres[(PostgreSQL<br/>:5432)]
         Qdrant[(Qdrant Vector DB<br/>:6333)]
+        Redis[(Redis<br/>:6379)]
     end
     
     subgraph "External Services"
         Auth0[Auth0<br/>Authentication]
-        YouTube[YouTube API]
+        YouTube[YouTube<br/>Data API + media]
         Replicate[Replicate<br/>Whisper API]
-        OpenAI[OpenAI API]
+        LLMs[LLM APIs<br/>OpenAI · Anthropic · Google AI]
+        SecretMgr[GCP Secret<br/>Manager]
+        Firecrawl[Firecrawl]
     end
     
     Browser --> Ingress
@@ -134,33 +143,46 @@ graph TB
     MCP --> Ingress
     Code --> Ingress
     Ingress --> Landing
-    Ingress -->|session /api| API
-    Ingress --> ChatAPI
+    Ingress -->|"session /api · status WebSocket"| API
+    Ingress -->|"/chat-copilot · SignalR"| ChatAPI
     Ingress -->|"/v1 · /mcp"| Gateway
-    Gateway --> API
+    Gateway -->|"/v1 · forward-auth"| API
+    Gateway -->|/mcp| Shim
+    Shim -->|"/v1 back through gateway"| Gateway
     
     API --> Auth0
     API --> Postgres
-    API --> Qdrant
-    API --> PubSub
-    API --> YouTube
+    API --> Redis
+    API -->|"stats · cleanup · deletes"| Qdrant
+    API -->|"transcript import · queries"| ChatAPI
+    API -->|publish requests| PubSub
+    API -->|document uploads| GCS
+    API -->|channel + video metadata| YouTube
+    API -->|URL content| Firecrawl
     
-    ChatAPI --> OpenAI
-    ChatAPI --> Qdrant
+    ChatAPI --> LLMs
+    ChatAPI -->|"vectors (embed · search)"| Qdrant
+    ChatAPI -->|LLM API keys| SecretMgr
     
-    Transcriptor --> PubSub
-    Transcriptor --> GCS
+    PubSub -->|requests| Transcriptor
+    Transcriptor -->|"progress · results"| PubSub
+    Transcriptor -->|yt-dlp audio download| YouTube
+    Transcriptor -->|"audio chunks · transcripts"| GCS
     Transcriptor --> Replicate
-    Transcriptor --> Qdrant
     
-    PubSub --> API
+    PubSub -->|"progress · results"| API
 
     classDef implemented stroke:#2f9e44,stroke-width:2px,color:#2b8a3e;
     classDef proposed stroke:#4a9eff,stroke-width:2px,stroke-dasharray:5 5;
-    %% Gateway is built & deployed; MCP client + raw REST work today. SDK/CLI not built yet.
-    class Gateway implemented;
+    %% Gateway + MCP shim are built & deployed; MCP client + raw REST work today. SDK/CLI not built yet.
+    class Gateway,Shim implemented;
     class SDK,CLI proposed;
 ```
+
+Transcripts reach Qdrant only through chat-copilot: the transcriptor writes the transcript to
+Cloud Storage and publishes a result; the API service downloads it and imports the segments
+via chat-copilot (Kernel Memory), which embeds them and writes the vectors. The API service
+also talks to Qdrant directly, but only for collection stats, cleanup and deletes.
 
 ## Authentication Flow (PKCE)
 
@@ -303,62 +325,95 @@ sequenceDiagram
 
 ## Kubernetes Deployment Architecture
 
+> **Since 2026-10-04 the whole platform runs on ONE Vultr VM** (`vc2-4c-8gb`, 4 vCPU / 8 GB,
+> region `ord`) as a single-node **k3s** cluster, replacing the 2–5 node VKE cluster to cut
+> hosting cost (~$120/mo → ~$40/mo). Manifests: `rag-widget/kubernetes/overlays/k3s` (layers on
+> `overlays/production`). There is no container registry: images are built locally as
+> `llmexpert.local/*` and imported straight into the node's containerd with
+> `rag-widget/scripts/production/k3s-push-image.sh`. Every app runs one replica and the HPAs are
+> pinned to 1 so the platform fits in 8 GB. PVCs use k3s's `local-path` (node disk).
+
 ```mermaid
 graph TB
-    subgraph "Kubernetes Cluster"
-        subgraph "Ingress Layer"
+    Internet((Internet<br/>llmexpert.io)) -->|"DNS A → VM IP · :80/:443"| LB
+
+    subgraph VM["Vultr VM · vc2-4c-8gb · single-node k3s"]
+        subgraph "Edge (kube-system / ingress-nginx / cert-manager)"
+            LB[k3s servicelb<br/>binds :80/:443 on the VM IP]
             Ingress[NGINX Ingress Controller]
+            CertMgr[cert-manager<br/>Let's Encrypt http01]
         end
-        
-        subgraph "Deployments"
-            Landing[Landing Page<br/>Replicas: 1]
-            API[API Service<br/>Replicas: 1<br/>HPA 1-5]
-            Chat[Chat Copilot<br/>Replicas: 1]
-            Trans[Transcriptor<br/>Replicas: 1<br/>HPA 1-10]
-            Gateway[APISIX Gateway<br/>data plane · Replicas: 2<br/>HPA 2-5]
-            Shim[MCP Shim<br/>thin · stateless · Replicas: 2<br/>HPA 2-5]
-            Redis[Redis<br/>pre-gate + idempotency<br/>Replicas: 1]
+
+        subgraph "Deployments (namespace rag-widget)"
+            Landing[frontend · landing page<br/>Replicas: 1]
+            API[api-service<br/>Replicas: 1 · HPA pinned 1]
+            Chat[chat-copilot-webapi<br/>Replicas: 1]
+            Trans[youtube-video-transcriptor<br/>Replicas: 1 · no HPA]
+            Gateway[apisix-gateway<br/>Replicas: 1 · HPA pinned 1]
+            Shim[mcp-shim<br/>Replicas: 1 · HPA pinned 1]
+            Postgres[postgres<br/>Replicas: 1 · PVC 50Gi]
+            Qdrant[qdrant<br/>Replicas: 1 · PVC 30Gi]
+            Redis[redis<br/>pre-gate · idempotency · gateway limits<br/>Replicas: 1 · PVC 5Gi]
         end
-        
+
         subgraph "StatefulSets"
-            Postgres[PostgreSQL<br/>Replicas: 1<br/>PVC: 50Gi]
-            Qdrant[Qdrant<br/>Replicas: 1<br/>PVC: 30Gi]
-            Etcd[APISIX etcd<br/>config store · Replicas: 1]
+            Etcd[apisix-etcd<br/>config store · Replicas: 1]
         end
-        
+
         subgraph "Services"
-            LandingSvc[landing-svc<br/>:3003]
+            LandingSvc[frontend<br/>:3003]
             APISvc[api-service<br/>:3001]
-            ChatSvc[chat-copilot-svc<br/>:3080]
-            PostgresSvc[postgres-svc<br/>:5432]
-            QdrantSvc[qdrant-svc<br/>:6333]
+            ChatSvc[chat-copilot-webapi<br/>:3080]
+            PostgresSvc[postgres<br/>:5432]
+            QdrantSvc[qdrant<br/>:6333]
             RedisSvc[redis<br/>:6379]
             GatewaySvc[apisix-gateway-svc<br/>:9080]
-            EtcdSvc[apisix-etcd-svc<br/>:2379]
+            EtcdSvc[apisix-etcd<br/>:2379]
             ShimSvc[mcp-shim-svc<br/>:8090]
         end
-        
+
         subgraph "ConfigMaps & Secrets"
             Config[ConfigMaps<br/>- gcp-config<br/>- apisix-config]
-            Secrets[Secrets<br/>- auth0-secret<br/>- postgres-secret<br/>- apisix-secret]
+            Secrets[Secrets<br/>- auth0-secret · postgres-secret<br/>- apisix-secret · stripe-secret<br/>- api-keys-secret · gcp-secrets<br/>- transcription-secrets<br/>- youtube-cookies · youtube-proxy<br/>- llmexpert-tls]
         end
+
+        Storage[(local-path PVs<br/>VM disk)]
     end
-    
+
+    subgraph GCP["Google Cloud (managed, outside the VM)"]
+        PubSub[Pub/Sub<br/>*-prod topics + subs]
+        GCS[Cloud Storage<br/>rag-widget-prod-*]
+        SM[Secret Manager]
+    end
+
+    LB --> Ingress
+    CertMgr -.->|TLS cert| Ingress
     Ingress --> LandingSvc --> Landing
-    Ingress -->|"session /api"| APISvc --> API
-    Ingress --> ChatSvc --> Chat
+    Ingress -->|"session /api · status WS"| APISvc --> API
+    Ingress -->|"/chat-copilot"| ChatSvc --> Chat
     Ingress -->|"/v1 · /mcp"| GatewaySvc --> Gateway
     Gateway -->|"/v1 · forward-auth"| APISvc
     Gateway -->|"/mcp"| ShimSvc --> Shim
     Shim -->|"/v1 back through gateway"| GatewaySvc
     Gateway --> EtcdSvc --> Etcd
-    Gateway --> RedisSvc
-    
+    Gateway -->|limit-count| RedisSvc
+
     API --> PostgresSvc --> Postgres
     API --> QdrantSvc --> Qdrant
     API --> RedisSvc --> Redis
+    API --> ChatSvc
     Chat --> QdrantSvc
-    
+
+    Postgres --- Storage
+    Qdrant --- Storage
+    Redis --- Storage
+
+    API <-->|"gcp-sa-key.json"| PubSub
+    Trans <--> PubSub
+    Trans --> GCS
+    API --> GCS
+    Chat --> SM
+
     Trans --> Config
     Trans --> Secrets
     API --> Config
@@ -512,6 +567,11 @@ graph LR
 ```
 
 ## Scaling Strategy
+
+> **Target strategy, not current state.** On the single-node k3s VM (since 2026-10-04) every
+> workload runs one replica and the HPAs are pinned to 1. Scaling today is vertical: resize the
+> VM plan, then raise the HPA limits in `rag-widget/kubernetes/overlays/k3s`. The limits below
+> apply once the platform moves back to a multi-node cluster.
 
 ```mermaid
 graph TB
