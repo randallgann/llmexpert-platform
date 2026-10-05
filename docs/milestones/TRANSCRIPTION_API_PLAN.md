@@ -9,29 +9,25 @@
 
 | Milestone | Status |
 |---|---|
-| **T0** prerequisite fixes | ✅ built, tested, **deployed** · ✅ live-verified 2026-10-04 (video downloaded through proxy retries, imported, row turned green without refresh, console clean after deselect-auth fix) · branches **NOT merged** |
+| **T0** prerequisite fixes | ✅ **complete** — deployed, live-verified and merged to `main` in all repos (2026-10-04) |
 | T1 collections + any-URL ingest + metering (API keys) | not started |
 | T2 transcript cache + captions-first | not started |
 | T3 x402 rail | not started |
 | T4 MCP tools + paid MCP | not started |
 
-### Unmerged branches (all deployed — the live server runs these)
+### T0 merged to `main` (2026-10-04) — all repos clean on `main`, deployed images match `main`
 
-| Repo | Branch (stacked order) | Commits |
+| Repo | Merge commit | Includes |
 |---|---|---|
-| rag-widget | `fix/ws-status-owner-id` → `fix/m0-completion-routing` (stacked on it) | `09403d6` realtime progress/completion to browser · `3a6d790` correlation routing, no cross-tenant guessing · `e72eaf6` Bearer token on completed-video deselect (fixed console 401) |
-| chat-copilot | `fix/retriever-content-type` | `b5b0a94` retrievers accept import-content `content_type` (youtube/upload/url) |
-| youtube-video-transcriptor | `feat/completion-correlation-echo` → `fix/ytdlp-bot-check-retry` (stacked) | `330abfe` echo `correlation` · `0137ac2` bot-check retry + real error text · `fefc1f1` pin one proxy per attempt, retry 403/429 |
+| rag-widget | `4649d7a` (+ `38b2fa6`) | `09403d6` realtime progress/completion · `3a6d790` correlation routing, no cross-tenant guessing · `e72eaf6` Bearer token on completed-video deselect |
+| chat-copilot | `e4beaf7` | `b5b0a94` retrievers accept import-content `content_type` (youtube/upload/url) |
+| youtube-video-transcriptor | `53380e8` (+ `2e10b6d`) | `330abfe` echo `correlation` · `0137ac2` bot-check retry + real error text · `fefc1f1` pin one proxy per attempt, retry 403/429 |
 
-**Next steps, in order**
-1. ✅ Verified 2026-10-04 (including a clean browser console). Checklist used: (a) download succeeds (watch
-   `kubectl -n rag-widget logs deploy/youtube-video-transcriptor` for "Proxy-dependent failure …
-   retrying" then success), (b) the completion log in api-service shows routing by
-   correlation (`Found video by database ID` / no "Ambiguous" warning), (c) the channel table row
-   turns green **without a page refresh**.
-2. Merge the branches above to each repo's `main` (merge stacked branches tip-first so history
-   is preserved; `--no-ff`, then push). Leave all repos clean on `main`.
-3. Start **T1**.
+**Next step:** start **T1** on fresh branches off `main` in each affected repo (see the T1 section
+below). Verification checklist used for T0 (reuse for future pipeline changes): process one video
+from a channel page and confirm (a) the transcriptor log shows success (retries are normal),
+(b) api-service logs `Found video by database ID` and no "Ambiguous" warning, (c) the row turns
+green without a refresh, (d) the browser console is clean.
 
 ### Findings to carry into T1–T2 (not yet fixed)
 - **Query pricing looks wrong for a paid API:** one `/v1/query` debited **$9.31** of wallet value
@@ -116,7 +112,7 @@ graph TB
 
 ```mermaid
 graph LR
-    T0["T0 · prerequisite fixes<br/>✅ deployed + verified"] --> T1["T1 · collections, any-URL ingest,<br/>metering on API keys"]
+    T0["T0 · prerequisite fixes<br/>✅ complete"] --> T1["T1 · collections, any-URL ingest,<br/>metering on API keys"]
     T1 --> T2["T2 · transcript cache +<br/>captions-first"]
     T2 --> T3["T3 · x402 rail"]
     T3 --> T4["T4 · MCP tools +<br/>paid MCP + discovery"]
