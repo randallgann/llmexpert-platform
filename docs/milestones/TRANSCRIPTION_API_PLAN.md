@@ -9,7 +9,7 @@
 
 | Milestone | Status |
 |---|---|
-| **T0** prerequisite fixes | ✅ built, tested, **deployed** · ✅ live-verified 2026-10-04 (video downloaded through proxy retries, imported, row turned green without refresh) · ⏳ re-check console after deselect-auth fix · branches **NOT merged** |
+| **T0** prerequisite fixes | ✅ built, tested, **deployed** · ✅ live-verified 2026-10-04 (video downloaded through proxy retries, imported, row turned green without refresh, console clean after deselect-auth fix) · branches **NOT merged** |
 | T1 collections + any-URL ingest + metering (API keys) | not started |
 | T2 transcript cache + captions-first | not started |
 | T3 x402 rail | not started |
@@ -24,8 +24,7 @@
 | youtube-video-transcriptor | `feat/completion-correlation-echo` → `fix/ytdlp-bot-check-retry` (stacked) | `330abfe` echo `correlation` · `0137ac2` bot-check retry + real error text · `fefc1f1` pin one proxy per attempt, retry 403/429 |
 
 **Next steps, in order**
-1. ✅ Done 2026-10-04 except one re-check: process one more video and confirm the browser
-   console shows no `401` on `PUT /api/videos/:id/select`. Original checklist: (a) download succeeds (watch
+1. ✅ Verified 2026-10-04 (including a clean browser console). Checklist used: (a) download succeeds (watch
    `kubectl -n rag-widget logs deploy/youtube-video-transcriptor` for "Proxy-dependent failure …
    retrying" then success), (b) the completion log in api-service shows routing by
    correlation (`Found video by database ID` / no "Ambiguous" warning), (c) the channel table row
@@ -60,6 +59,68 @@
 
 ---
 
+
+## At a glance
+
+How a request flows once T1–T3 ship. Both payment rails share one pricing core and the same
+ingest pipeline; only the shared transcript cache is reused across buyers.
+
+```mermaid
+graph TB
+    subgraph Callers
+        Dev[Developer<br/>API key]
+        Agent[AI agent<br/>x402 · no account]
+        MCPc[MCP client]
+    end
+
+    subgraph Edge["APISIX gateway"]
+        KeyRoute["/v1 route<br/>forward-auth · per-key limits"]
+        X402Route["/v1 x402 route<br/>no key · per-IP limits"]
+    end
+
+    subgraph API["api-service"]
+        Quote[Quote<br/>pricingService<br/>per-minute ingest + flat query]
+        Pay{Payment rail}
+        Wallet[Token wallet debit<br/>tokenTrackingService.debitUsd]
+        X402[x402 verify + settle<br/>USDC on Base]
+        Job[ingest_jobs<br/>collection = channels.kind 'collection']
+        Cache{transcript_cache<br/>hit?}
+        Import[importTranscriptForVideo<br/>→ chat-copilot import-content]
+    end
+
+    subgraph Worker["youtube-video-transcriptor"]
+        Captions[Captions first<br/>via proxy]
+        Whisper[Whisper fallback<br/>Replicate]
+    end
+
+    Qdrant[(Buyer's private collection<br/>cc-user-ctx-default)]
+    Query[Query collection<br/>v1QueryService]
+
+    Dev --> KeyRoute
+    MCPc -->|"mcp-shim tools"| KeyRoute
+    Agent --> X402Route
+    KeyRoute --> Quote
+    X402Route --> Quote
+    Quote --> Pay
+    Pay -->|API key| Wallet --> Job
+    Pay -->|"402 → PAYMENT-SIGNATURE"| X402 --> Job
+    Job --> Cache
+    Cache -->|"hit: replay GCS transcript"| Import
+    Cache -->|"miss: Pub/Sub + correlation"| Captions
+    Captions -->|no captions| Whisper
+    Captions --> Import
+    Whisper --> Import
+    Import --> Qdrant
+    Qdrant --> Query
+```
+
+```mermaid
+graph LR
+    T0["T0 · prerequisite fixes<br/>✅ deployed + verified"] --> T1["T1 · collections, any-URL ingest,<br/>metering on API keys"]
+    T1 --> T2["T2 · transcript cache +<br/>captions-first"]
+    T2 --> T3["T3 · x402 rail"]
+    T3 --> T4["T4 · MCP tools +<br/>paid MCP + discovery"]
+```
 
 ## Context
 We want to sell llmexpert.io's transcription + RAG pipeline as a product for developers and AI agents. A caller submits any YouTube URL: one video, a list of videos, or one or more whole channels. No pre-created channel or widget is needed. The platform transcribes it into Qdrant, returns the raw transcript, and lets the caller query it. Two payment rails share one pricing core:
