@@ -1,0 +1,208 @@
+# Transcription API — "transcribe & query any YouTube video/channel" (T-series)
+
+> **Read this first in a fresh session.** This is the approved plan (2026-10-04) plus the live
+> status of the work. Implement from it; don't re-plan. Milestones are named **T0–T4** here to
+> avoid clashing with the original `/v1` milestones M1–M4 in this folder (the planning
+> conversation called them M0–M4).
+
+## Current status — 2026-10-04
+
+| Milestone | Status |
+|---|---|
+| **T0** prerequisite fixes | ✅ built, tested, **deployed** to the k3s server · ⏳ awaiting one live end-to-end check · branches **NOT merged** |
+| T1 collections + any-URL ingest + metering (API keys) | not started |
+| T2 transcript cache + captions-first | not started |
+| T3 x402 rail | not started |
+| T4 MCP tools + paid MCP | not started |
+
+### Unmerged branches (all deployed — the live server runs these)
+
+| Repo | Branch (stacked order) | Commits |
+|---|---|---|
+| rag-widget | `fix/ws-status-owner-id` → `fix/m0-completion-routing` (stacked on it) | `09403d6` realtime progress/completion to browser · `3a6d790` correlation routing, no cross-tenant guessing |
+| chat-copilot | `fix/retriever-content-type` | `b5b0a94` retrievers accept import-content `content_type` (youtube/upload/url) |
+| youtube-video-transcriptor | `feat/completion-correlation-echo` → `fix/ytdlp-bot-check-retry` (stacked) | `330abfe` echo `correlation` · `0137ac2` bot-check retry + real error text · `fefc1f1` pin one proxy per attempt, retry 403/429 |
+
+**Next steps, in order**
+1. User processes one video from a channel page. Confirm: (a) download succeeds (watch
+   `kubectl -n rag-widget logs deploy/youtube-video-transcriptor` for "Proxy-dependent failure …
+   retrying" then success), (b) the completion log in api-service shows routing by
+   correlation (`Found video by database ID` / no "Ambiguous" warning), (c) the channel table row
+   turns green **without a page refresh**.
+2. Merge the branches above to each repo's `main` (merge stacked branches tip-first so history
+   is preserved; `--no-ff`, then push). Leave all repos clean on `main`.
+3. Start **T1**.
+
+### Findings to carry into T1–T2 (not yet fixed)
+- **Query pricing looks wrong for a paid API:** one `/v1/query` debited **$9.31** of wallet value
+  (5,889 tokens × gpt-4o multiplier 5 × `V1_USD_PER_1K_TOKENS` 0.316). Resolve when setting
+  `PRICE_QUERY_USD` in T1.
+- **`/v1/query` returns `citations: []`** and `input_tokens: 0` even though answers are now
+  transcript-grounded — the v1 mapper never fills citation locators.
+- **YouTube proxy is Webshare free tier:** exactly 10 datacenter proxies (`<user>-1..10`),
+  ~1 GB/month bandwidth (~30 proxied audio downloads). Roughly half the exit IPs hit the bot
+  check. A residential plan is required before selling transcription; T2 captions-first cuts
+  bandwidth by ~1000×.
+- **Transcriptor keeps consuming Pub/Sub during its 300 s termination grace period**, so a
+  rollout can process jobs on the old code. Fix in T2 (stop the streaming pull on SIGTERM).
+  Until then: after deploying the transcriptor, force-delete the Terminating pod.
+- Replicate unit cost still unverified (see Risks).
+
+### Environment quick reference
+- Single Vultr VM running k3s: `KUBECONFIG=~/.kube/llmexpert-k3s`, namespace `rag-widget`,
+  SSH `root@64.177.115.211`.
+- Deploy an image: build `--platform linux/amd64 -t llmexpert.local/<svc>:<tag>` (Docker Desktop
+  running), then `rag-widget/scripts/production/k3s-push-image.sh llmexpert.local/<svc>:<tag> <deployment>`.
+  Transcriptor builds with `-f Dockerfile.optimized` and tag `:optimized`.
+- Live `/v1` test key: seed into `programmatic_api_keys` (recipe in the `vultr-testing-deploy`
+  memory), deactivate afterwards.
+
+---
+
+
+## Context
+We want to sell llmexpert.io's transcription + RAG pipeline as a product for developers and AI agents. A caller submits any YouTube URL: one video, a list of videos, or one or more whole channels. No pre-created channel or widget is needed. The platform transcribes it into Qdrant, returns the raw transcript, and lets the caller query it. Two payment rails share one pricing core:
+- **API keys** that draw down the existing token wallet (developers).
+- **x402**: per-call USDC payment, no account (agent-to-agent).
+
+Decisions made with the user:
+- Both rails; ship API keys first, then x402 on the same endpoints.
+- Pricing: per transcribed minute plus a flat per-query fee.
+- A shared transcript cache, so each public video is transcribed once.
+- Captions first, with Whisper as the fallback.
+
+Today the pieces exist but don't connect:
+- `/v1` can only add a bare video id to a pre-existing channel.
+- Ingestion is never charged.
+- Keys can only be minted read-only from the dashboard.
+- There is no cache, no captions path in the worker, and no x402 code.
+
+Exploration also found two bugs that must be fixed first (T0), because they affect today's product:
+1. **Imported transcripts never reach the LLM prompt.** chat-copilot `TranscriptImportController.cs:315` tags `content_type=<sourceType>`; rag-widget sends `'youtube'` (`transcriptMemoryService.ts:620,727`). But `KernelMemoryRetriever.cs:308` and `AgentMemoryPlugin.cs:269` only keep hits tagged `"video_transcript"`. Today's uncited `/v1/query` answer is consistent with this.
+2. **Completions can be routed to the wrong tenant.** `transcriptMemoryService.findVideoByYouTubeId` (~L1152) and `tryImportAsWidgetContent` (~L710) look up by YouTube id across all tenants.
+
+## Design summary
+- **A collection is a Channel row with `kind='collection'`** (new column, migration 015). It reuses everything: `videos.channel_id NOT NULL`, the UUID completion routing, `resolveForChannel`, `v1QueryService.query` (one context per session), key allowlists. A collection can hold videos from many YouTube channels, so "query a group of channels" needs no multi-collection fan-out. `/v1/collections` is a façade over channels with `kind='collection'`; the id is the channel UUID. Add `'collection'` to `ContextOrigin` (`knowledgeContextResolver.ts`) and to the migration-014 CHECK. Name building stays in the resolver (KC-1 rule).
+- **New tables:**
+  - `ingest_jobs`: one row per submission. It holds status (expanding/queued/processing/completed/partial/failed), counts, `billed_minutes`, `price_usd_micros`, `credited_usd_micros`, `api_key_id`/`x402_payment_id`, and the idempotency key.
+  - `transcript_cache`: `UNIQUE(youtube_id, source, language)`, `source` captions|whisper, status, a canonical `gcs_path` (`transcript-cache/<ytId>/<source>-<lang>.json`), duration, title, channel_title.
+  - **New `videos` columns:** `transcript_cache_id`, `ingest_job_id`, `source_youtube_channel_id/title`, `language`, `transcript_source`.
+- **Cache hit:** create the Video row, then a BullMQ `cache-import` job (`bullmq` is already a dependency) runs `downloadTranscriptFromGCS(cache.gcs_path)` → `importTranscriptForVideo()`. Pub/Sub and Replicate are skipped; it only re-embeds into the buyer's own `cc-{user}-{ctx}-default`.
+- **In-flight dedupe:** if the cache row is `processing`, the Video waits as `waiting_cache`. When the transcript completes, those waiters are found by FK and imported.
+- **Pricing core:** `pricingService.ts` is pure. It computes per-minute ingest (`ceil(sec/60)`, min 1, separate rates for the standard and whisper tiers; cached and fresh cost the same; videos already in the collection are free) and a flat query fee. Rates come from env. Both rails use it.
+- **x402 identity:**
+  - Each payer gets a shadow `users` row with `auth0_id='x402|eip155:8453:<addr>'`, a synthetic email, a `user_kind='x402_payer'` column, and no trial.
+  - Ownership is the payer address recovered from the verified payment, never from a header.
+  - Successful calls return a `collection_token` (`ct_…`); only its sha256 is stored. The token gives free reads: status, transcript, list.
+  - Paid queries are allowed when payer equals owner, or with a valid `ct_`.
+  - Later, `/v1/x402/claim` (signed nonce) mints a normal API key for that wallet.
+
+## Milestones
+
+### T0: Prerequisite fixes (ship first, benefits current product)
+- chat-copilot: in `Plugins/Chat/KernelMemoryRetriever.cs` (~308) and `Agents/AgentMemoryPlugin.cs` (~269), accept `content_type ∈ {video_transcript, youtube, upload, url}` via one shared static set, so vectors already stored become usable.
+- rag-widget `transcriptMemoryService.ts`: route completions only by correlation, then by UUID. The YouTube-id fallback is allowed only when exactly one Video matches and it was updated recently; otherwise log and drop. Apply the same rule to `tryImportAsWidgetContent`.
+- Transcriptor `cloud-vm-processor.py`: copy an opaque `correlation` dict (`{video_id, job_id, cache_id, content_source_id}`) into the completion unchanged. Set it in `pubSubService.publishVideoProcessingMessage` and `contentSourceService.createYouTubeContent`. The latter must also send `video_url`; today the worker silently drops those messages.
+- **Verify:**
+  - unit tests: no cross-tenant routing when two tenants have the same YouTube id; the retriever keeps `youtube`-tagged hits;
+  - live on k3s: re-run `/v1/query` on the Claude channel and get a cited, transcript-grounded answer.
+
+### T1: Collections, any-URL ingest, metering (API-key rail)
+- Migrations 015 (`channels.kind`, origin CHECK, `ingest_jobs`, videos columns) and 016 (`ALTER TYPE` token_transactions enum `ADD VALUE 'ingest'`, `token_transactions.ingest_job_id`).
+- New `src/services/youtube/urlResolver.ts`:
+  - `parseYouTubeUrl` wraps `extractVideoId` (`videoFetcher.ts:300`) and adds `@handle`, `/channel/UC…`, `youtu.be` and playlist, behind a hostname allowlist.
+  - `resolveChannel` uses `fetcher.ts forHandle` → uploads playlist → `fetchPlaylistVideos` (stop at max) → `fetchVideoDetails` (batches of 50) → `canProcessVideo`.
+- New `pricingService.ts`, `ingestJobService.ts`, and `controllers/v1/v1CollectionController.ts`. Routes in `v1Routes.ts`:
+  - `POST/GET /v1/collections`, `GET /v1/collections/{id}`
+  - `POST /v1/collections/{id}/sources` `{url|urls[]|channel_url(s), max_videos_per_channel=25, quality=standard|whisper, language?}` → 202 `{job_id, videos_accepted, videos_rejected[], billed_minutes, price_usd}`
+  - `POST /v1/transcribe` (one shot: create collection + add sources) → 202 `{collection_id, job_id, collection_token}`
+  - `POST /v1/quote` (free, exact price; it expands channels and caches the resolved list under a `quote_id`, 15-minute Redis TTL, so the accepted price equals the work done)
+  - `GET /v1/jobs/{id}`
+  - `POST /v1/collections/{id}/query` (alias to `v1QueryService.query`)
+  - Keep `/v1/channels/*` and `/v1/query` unchanged. `addVideoSource` also accepts URLs.
+- Limits (env): video ≤4 h, ≤25 videos per channel by default (hard cap 200), ≤10 channels and ≤500 videos and ≤3000 minutes per job. Live, upcoming and private videos are rejected per video with a reason.
+- Metering:
+  - `tokenTrackingService.debitUsd(userId, usdMicros, 'ingest', desc, apiKeyId, ingestJobId)` reuses `applyTokenAdjustmentLocked`. It is idempotent per job and charges at accept time, inside the job transaction.
+  - Per-video failures are refunded via `refundTokens`, and `credited_usd_micros` is updated.
+  - `costGovernance.checkIngestBudget(principal, usdMicros)` runs after the quote and returns 402 with the quote in the problem body.
+  - In `v1ForwardAuthController.ts`, add the new paths to `requiredScopeFor` and `isSpendingRoute`.
+  - Query billing: the flat fee plus the existing token metering, documented in OpenAPI.
+- Self-serve keys: let the dashboard mint write-scope, all-collections "Developer API" keys. Today `ProgrammaticApiKeys.tsx` only allows query/read, so this is required before any customer can use ingest.
+- Update `openapi/openapi-v1.yaml`, including adding 402 on the ingest routes.
+- **Verify:**
+  - unit tests: pricing (rounding, minimum, dedupe), the URL-parsing table, the job state machine;
+  - live: a key transcribes one video plus `@handle` with `max_videos=3`; the wallet debit equals the quote; the collection query cites both channels; a forced failure credits back.
+
+### T2: Transcript cache + captions first
+- Migration: `transcript_cache`.
+- Transcriptor:
+  - add a `build_ydl_opts()` helper shared with `yt-dlp-aduio-processor-v1.py`, so captions also go through the proxy and cookies;
+  - add `fetch_captions(url, lang)` (prefer manual subs over auto; json3/vtt → the existing ~60 s `"Spoken Words:"` segment shape, removing duplicated rolling auto-caption lines);
+  - a `quality` message field (standard tries captions first, then Whisper; whisper always uses Whisper);
+  - the completion gains `transcript_source`, `language` and `duration_seconds`;
+  - a max-duration backstop.
+  - Captions run in the worker because it has the cookies and proxy; the API pod's `captionExtractor.ts` has neither.
+- rag-widget:
+  - split `processTranscript` into resolve-owner plus `importTranscriptForVideo(video, data)`;
+  - add the `cache-import` BullMQ worker and the waiter fan-out;
+  - copy completions to the canonical cache path (confirm there is no GCS lifecycle rule on that prefix);
+  - on a cache miss, `INSERT … ON CONFLICT DO NOTHING`; the request that created the row publishes, the others wait;
+  - add `GET /v1/videos/{youtubeId}/transcript?format=json|text&collection_id=`, returned only when the caller owns or holds a token for a collection where that video is completed (so the cache can't be read for free).
+- Ops: alert when Replicate credit is under $20 (below $5 it throttles to 6 predictions/min and batches fail silently).
+- **Verify:**
+  - Python unit tests: captions → segments;
+  - a test that a cache hit skips Pub/Sub;
+  - live: two keys submit the same video; the second is ready in seconds with no Pub/Sub message, and both are charged; a video without captions falls back to Whisper.
+
+### T3: x402 rail
+- Migration 017:
+  - `x402_payments(payer_user_id, network, payer_address, asset, amount_atomic, pay_to, resource, quote_id, ingest_job_id, scheme, status verified|settled|failed|credited, tx_hash UNIQUE, nonce, raw_requirements, timestamps)`
+  - `collection_tokens(collection_id, token_hash, revoked_at)`
+  - `users.user_kind`
+- APISIX: a new `routes/v1-x402.json` matching the x402-eligible paths when there is no `X-API-Key`.
+  - Higher priority than the existing route, no forward-auth.
+  - Per-IP `limit-count` (~30/min) using the real client IP.
+  - `proxy-rewrite` sets the gateway secret and `X-LLM-Auth-Mode: x402` and strips client-supplied `X-LLM-*`.
+  - CORS allows `PAYMENT-SIGNATURE` and exposes `PAYMENT-REQUIRED`/`PAYMENT-RESPONSE`.
+  - The existing keyed route is unchanged.
+- rag-widget: new `src/services/x402/{payerIdentity,facilitatorClient,x402Ledger}.ts` and `src/api/middlewares/x402Payment.ts`. The middleware is mounted before `v1EdgeAuth` and is only active with a valid gateway secret plus the x402 auth-mode header. Use `@x402/core` + `@x402/evm` (the price depends on the body); use `@x402/express` if v2 supports per-request pricing.
+  - **No signature:** compute the quote and return 402 `PAYMENT-REQUIRED` (scheme `exact`, `eip155:8453` prod / `eip155:84532` dev, USDC, amount, `payTo`, `quote_id` in `extra`, ~120 s timeout).
+  - **With a signature:**
+    1. check the amount and `quote_id` binding;
+    2. facilitator `/verify` → `ensurePayerUser`, then a cheap pre-validation;
+    3. `/settle`, then the ledger row, then create the collection and job, then issue `ct_` and return `PAYMENT-RESPONSE`.
+    - If settle fails, nothing is created. If job creation fails after settlement, the job is marked failed and the amount is credited to the shadow wallet (no on-chain refunds).
+    - The payment nonce is the idempotency key.
+  - **Paid query:** fixed `exact` price → settle → `v1QueryService.query` with a synthesized principal. API-key attribution becomes optional.
+- Config: `X402_ENABLED`, `X402_NETWORK`, `X402_PAY_TO` (receive-only address; no private keys in the cluster), `X402_FACILITATOR_URL` (Coinbase CDP; Base Sepolia for dev), and the CDP key as a k8s Secret. Add them to the `k3s` overlay.
+- Discovery: Bazaar metadata on the payment requirements, plus a `/.well-known/x402` description.
+- Retention: unclaimed x402 collections expire 30 days after last access (reuse the `demoCleanupJob` pattern).
+- **Verify:**
+  - unit tests: header encoding, amount/quote binding, nonce replay, settle-fail → no job, job-fail → credit;
+  - live on Base Sepolia with an `@x402/fetch` client script: transcribe → poll with `ct_` → paid query → transcript; check the `x402_payments` rows and USDC arriving at `payTo`;
+  - then one small mainnet transaction.
+
+### T4: MCP tools, paid MCP, discovery
+- T4a: `mcp-shim/src/tools.ts` + `v1Client.ts` gain `transcribe`, `create_collection`, `add_sources`, `quote`, `get_status`, `get_transcript` and `query_collection`. Tool descriptions state prices and how to poll async jobs. Existing tools stay.
+- T4b (paid MCP):
+  - Keyless calls carry the x402 payment in the tool call's `_meta` (follow the current x402 MCP convention) and are passed through as `PAYMENT-SIGNATURE`. A 402 becomes a tool result containing the payment requirements.
+  - The shim forwards the original client IP so per-IP limits apply per caller.
+  - Tighter per-IP limits for keyless calls in `mcp-shim.json`.
+  - List the server in Bazaar and MCP registries.
+- **Verify:** MCP Inspector against https://llmexpert.io/mcp; an x402 MCP client test on Sepolia.
+
+## Risks and open items (flagged, not solved here)
+- **Unit costs unverified.** `PRODUCT_STRATEGY.md` says Replicate is "$0.006/sec". Check real Replicate invoices before setting `PRICE_INGEST_*`. The standard price must still cover the expected Whisper-fallback rate.
+- **YouTube bot-blocking and quota.** All yt-dlp calls go through the proxy. Alert on "Sign in to confirm" failure rates. Cache fetched video details. The Data API quota (10k units/day) limits channel expansion.
+- **Abuse of keyless endpoints.** Unpaid quotes cost YouTube API calls. Mitigate with per-IP limits, a channel cap per quote, and quote caching.
+- **ToS and copyright.** Reselling transcripts of third-party videos and caching captions needs legal review, a denylist / takedown path (checked in `urlResolver`), and buyer terms.
+- **Single-node capacity.** Re-embedding per buyer and Qdrant growth from one-off x402 collections all land on one VM. Mitigate with retention, and watch memory and disk.
+
+## Critical files
+- rag-widget: `src/services/transcription/transcriptMemoryService.ts`, `src/services/v1/v1IngestionService.ts`, `src/api/routes/v1Routes.ts`, `src/api/controllers/v1/v1ForwardAuthController.ts`, `src/services/programmaticApiKey/costGovernance.ts`, `src/services/billing/tokenTrackingService.ts`, `src/services/context/knowledgeContextResolver.ts`, `src/services/messaging/pubSubService.ts`, `src/views/widgets/components/ProgrammaticApiKeys.tsx`, `kubernetes/base/apisix/routes/*.json`, `kubernetes/overlays/k3s/`, `mcp-shim/src/{tools,v1Client,httpServer}.ts`, `database/migrations/015-017`.
+- chat-copilot: `webapi/Plugins/Chat/KernelMemoryRetriever.cs`, `webapi/Agents/AgentMemoryPlugin.cs`.
+- youtube-video-transcriptor: `cloud-vm-processor.py`, `yt-dlp-aduio-processor-v1.py`.
+- `openapi/openapi-v1.yaml`, plus `ARCHITECTURE_DIAGRAMS.md`, updated when each milestone ships.
+
+## Execution notes
+Build each milestone on its own branch off `main` in each affected repo. After every milestone: build images with `--platform linux/amd64`, deploy with `scripts/production/k3s-push-image.sh` (migrations run automatically through the `run-migrations` init container), run the live verification above, then merge and push.

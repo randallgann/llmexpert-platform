@@ -21,6 +21,10 @@ at `https://llmexpert.io/v1` and `/mcp`.
 | M3 | [APISIX + etcd gateway relocation](./M3-apisix-gateway-relocation.md) | front the API service with self-hosted APISIX + etcd + Redis; move key-auth/scope/rate-limit/spend checks from Express middleware to the gateway (via forward-auth) | ✅ implemented · merged to `main` · deployed to Vultr (compose e2e + live smoke validated 2026-07-04) |
 | M4 | [MCP shim](./M4-mcp-shim.md) | thin stateless JSON-RPC→REST shim exposing the `/v1` tools | ✅ implemented · merged to `main` · deployed to Vultr (live-validated 2026-07-05) |
 
+**Next initiative — Transcription API (T0–T4):** paid "transcribe & query any YouTube
+video/channel" via API keys, MCP and x402. Plan + live status:
+[`TRANSCRIPTION_API_PLAN.md`](./TRANSCRIPTION_API_PLAN.md).
+
 **Design principle carried across milestones:** Phase-1 enforcement lives as
 Express middleware inside the `rag-widget` API service (self-contained, no
 gateway). M3 relocated that *logic* to APISIX — it didn't reinvent it. The
