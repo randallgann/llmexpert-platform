@@ -9,7 +9,7 @@
 
 | Milestone | Status |
 |---|---|
-| **T0** prerequisite fixes | ✅ built, tested, **deployed** to the k3s server · ⏳ awaiting one live end-to-end check · branches **NOT merged** |
+| **T0** prerequisite fixes | ✅ built, tested, **deployed** · ✅ live-verified 2026-10-04 (video downloaded through proxy retries, imported, row turned green without refresh) · ⏳ re-check console after deselect-auth fix · branches **NOT merged** |
 | T1 collections + any-URL ingest + metering (API keys) | not started |
 | T2 transcript cache + captions-first | not started |
 | T3 x402 rail | not started |
@@ -19,12 +19,13 @@
 
 | Repo | Branch (stacked order) | Commits |
 |---|---|---|
-| rag-widget | `fix/ws-status-owner-id` → `fix/m0-completion-routing` (stacked on it) | `09403d6` realtime progress/completion to browser · `3a6d790` correlation routing, no cross-tenant guessing |
+| rag-widget | `fix/ws-status-owner-id` → `fix/m0-completion-routing` (stacked on it) | `09403d6` realtime progress/completion to browser · `3a6d790` correlation routing, no cross-tenant guessing · `e72eaf6` Bearer token on completed-video deselect (fixed console 401) |
 | chat-copilot | `fix/retriever-content-type` | `b5b0a94` retrievers accept import-content `content_type` (youtube/upload/url) |
 | youtube-video-transcriptor | `feat/completion-correlation-echo` → `fix/ytdlp-bot-check-retry` (stacked) | `330abfe` echo `correlation` · `0137ac2` bot-check retry + real error text · `fefc1f1` pin one proxy per attempt, retry 403/429 |
 
 **Next steps, in order**
-1. User processes one video from a channel page. Confirm: (a) download succeeds (watch
+1. ✅ Done 2026-10-04 except one re-check: process one more video and confirm the browser
+   console shows no `401` on `PUT /api/videos/:id/select`. Original checklist: (a) download succeeds (watch
    `kubectl -n rag-widget logs deploy/youtube-video-transcriptor` for "Proxy-dependent failure …
    retrying" then success), (b) the completion log in api-service shows routing by
    correlation (`Found video by database ID` / no "Ambiguous" warning), (c) the channel table row
