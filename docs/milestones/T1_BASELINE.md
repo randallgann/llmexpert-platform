@@ -868,3 +868,12 @@ Accepted by intake-lead at `a97c8cc` on `feat/t1-developer-keys` (on P2 `8a40ba4
 build pass. **Limit of proof:** no authenticated browser or dev-server run by anyone; real key issuance,
 revocation and a minted write key reaching the P3 routes are proven only on the deployed system (live
 checks). Review artifact committed as `334acb5` (docs only). **P4 head: `334acb5`.** Not pushed, merged or deployed.
+
+## 14. P3 in review (2026-10-16, `feat/t1-collections-api` @ `44a066b` on `8a40ba4`)
+
+Builder: 1153 pass / 0 fail, lint baseline, build OK; one out-of-packet file (`microsToUsdString` moved
+to `pricingService.ts`, +7 pure lines, to keep the ingest graph out of every `/v1` path) accepted by the lead.
+Reviewer findings (rework): (1) idempotent replay of a persisted job makes `transcribe` create a new empty
+collection and return its id with the old `job_id`; (2) `accept` can throw after commit, and `transcribe`
+then destroys the charged collection, cascading videos and the job. Fix: replay returns the original
+collection; destroy only a collection that was never accepted (pre-commit failure); post-commit work is kept.
