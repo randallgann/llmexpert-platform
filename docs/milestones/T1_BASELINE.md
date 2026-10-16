@@ -604,3 +604,10 @@ The builder listed 14 deviations in the review packet. Lead rulings:
   ingest debits net of refunds. A cached quote charges its own price list. Side effect for the lead's
   OpenAPI pass: `/v1/usage` token totals now include ingest spend. Builder reports two repro lines still
   show the old result and attributes it to the script's fakes; the reviewer adjudicates that independently.
+- **Re-review of `58da34c`:** reviewer adjudicated the repro discrepancy independently. The budget
+  repro's fake was wrong (did not evaluate `Op.or`); the builder's fix is correct. Cached pricing and
+  period accounting are clear. One real race remains: the transcriptor sink reads `processing`, the
+  import commits `completed`, then the transcriptor's stale `video.update` overwrites the imported row.
+  A stale `failed` message can even mark an imported video failed and refund it (200000 micros in the
+  test). Rework: the status write must be an atomic conditional update (never overwrite an imported
+  row), proven by the reviewer's deterministic tests over both real sinks.
