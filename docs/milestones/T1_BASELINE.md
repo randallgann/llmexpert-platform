@@ -643,7 +643,7 @@ lead; committed on the branch, no push. Live verification (one video plus an `@h
 `max_videos=3`, debit equals quote, cited cross-channel query, forced failure credits back) is the
 lead's post-deploy checklist, not this phase's gate.
 
-### Assumptions and contract rulings needed from the lead
+### Assumptions and contract rulings (rulings 1–3 accepted by the lead 2026-10-16, section 11)
 
 - Branch `feat/t1-collections-api` stacked on `feat/t1-ingest-metering @ 8a40ba4`. P4 touches only
   `src/views/**`, one controller log line and tests; P3 touches none of those files.
@@ -769,7 +769,9 @@ Forward-auth already knows every one of these paths (P2). No APISIX route change
 - `tests/unit/services/billing/tokenTrackingService.test.ts`: `debitUsd` with `transactionType:
   'consumption'` and null job.
 - `tests/unit/services/ingest/ingestJobService.test.ts`: quote with `channel: null`; accept consuming a
-  null-channel quote; mismatch still rejected.
+  null-channel quote; mismatch still rejected; **and (lead's addition) a null-channel quote consumed into
+  a collection that already holds one of the quoted videos charges less than or equal to the quoted
+  price** (the already-present video is free at accept, never billed above the quote).
 - `tests/integration/api/controllers/v1Api.test.ts`: add the route table (auth, scope, 404 shapes) for
   the eight routes, following the file's existing pattern.
 - `tests/unit/api/controllers/v1ForwardAuthController.test.ts`: already covers the paths; no change.
