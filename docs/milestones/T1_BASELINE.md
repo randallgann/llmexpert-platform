@@ -138,7 +138,7 @@ validation script passing.
 - Docker Desktop is started locally by the builder for the validation script. No real database is
   touched; the script creates and destroys its own `postgres:15` container, like
   `scripts/validate-migration-014.sh`.
-- Pricing defaults are placeholders (see the open question). Rates are read from env at call time.
+- Pricing defaults are the owner-decided numbers (standard 0.10/min, whisper 0.25/min, query 0.05 flat; decided 2026-10-16). Rates are still read from env at call time so the k3s overlay can override them.
 - Collection names are never built in this phase. `kind='collection'` is a channel attribute;
   naming stays in `knowledgeContextResolver.ts` (KC-1 rule). `origin` stays provenance-only.
 
@@ -174,7 +174,7 @@ validation script passing.
   - `resolveVideos(videoIds[], opts)` applying the same per-video filter to explicit ids (used by P2 for `url`/`urls[]`).
   - Add `liveBroadcastContent?: 'live' | 'upcoming' | 'none'` to the snippet type in `src/services/youtube/types.ts`. Use `logger`, not `console`, in the new file (the existing youtube files use `console`; do not refactor them here).
 - New `src/services/pricing/pricingService.ts` (pure, no imports from db/redis):
-  - `loadPricingConfig(env = process.env): PricingConfig` → `{standardUsdPerMinMicros, whisperUsdPerMinMicros, queryUsdMicros}` from `PRICE_INGEST_STANDARD_USD_PER_MIN`, `PRICE_INGEST_WHISPER_USD_PER_MIN`, `PRICE_QUERY_USD`, with placeholder defaults marked `// PLACEHOLDER — final number is a human decision (TRANSCRIPTION_API_PLAN findings)`.
+  - `loadPricingConfig(env = process.env): PricingConfig` → `{standardUsdPerMinMicros, whisperUsdPerMinMicros, queryUsdMicros}` from `PRICE_INGEST_STANDARD_USD_PER_MIN`, `PRICE_INGEST_WHISPER_USD_PER_MIN`, `PRICE_QUERY_USD`, with the owner-decided defaults (2026-10-16): standard `0.10` USD/min, whisper `0.25` USD/min, query `0.05` USD flat. These are real defaults, not placeholders.
   - `billableMinutes(durationSeconds): number` = `max(1, ceil(seconds/60))`.
   - `priceIngest(items: {youtubeId, durationSeconds, alreadyInCollection: boolean}[], quality, config): IngestQuote` → `{billedMinutes, priceUsdMicros, lines: {youtubeId, minutes, usdMicros, free: boolean}[]}`. Duplicate `youtubeId`s within one request are counted once; `alreadyInCollection` lines are free; cached-vs-fresh is not a pricing input (same price).
   - `queryFee(config): number` (USD micros).
