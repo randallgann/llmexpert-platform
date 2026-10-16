@@ -883,3 +883,7 @@ collection; destroy only a collection that was never accepted (pre-commit failur
   codes and list ordering verified against the controller. Re-check after P3 rework only if a shape changes.
 - **P3 rework packet** sent by the reviewer to the builder: cleanup-after-commit (MUST-FIX), wrong replay
   collection (HIGH). Independent 1153 pass / 13 skip, lint baseline, build pass.
+- **P3 rework at `c8cd43d`:** accept cannot throw after commit; transcribe deletes its collection only
+  when verified empty under a row lock; same-key replays and race losers return the original job and
+  collection, loser cleans up its unused collection. New real-controller suite (4 of 5 fail on old code).
+  Builder: 1161 pass / 0 fail, lint baseline. No response-shape change (mappers untouched), so OpenAPI stands.
