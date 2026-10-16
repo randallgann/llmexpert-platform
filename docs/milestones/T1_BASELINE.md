@@ -611,3 +611,8 @@ The builder listed 14 deviations in the review packet. Lead rulings:
   A stale `failed` message can even mark an imported video failed and refund it (200000 micros in the
   test). Rework: the status write must be an atomic conditional update (never overwrite an imported
   row), proven by the reviewer's deterministic tests over both real sinks.
+- **Race fix at `a7dbed7`:** ingest video status writes are conditional (`WHERE status <> 'completed'`);
+  0 rows updated means no refund and no broadcast. Builder proved the atomicity in a throwaway
+  `postgres:15` (guarded write waited on the row lock and updated 0 rows; the old write overwrote
+  completed with failed). The reviewer's in-memory fake ignores the WHERE, so the reviewer must adjudicate
+  against the real path (fix the fake or re-run the Postgres proof).
