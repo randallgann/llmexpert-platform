@@ -230,3 +230,208 @@ Reported by build-builder 2026-10-16 at P1 handoff (`feat/t1-schema-resolver-pri
   `fetchPlaylistVideos` with the same per-video filter and `max_videos` cap) or rejected per source with
   reason `unsupported_source`. Lead's default: accept it, since the fetcher path already exists.
 - `src/services/youtube/types.ts` already declared `liveBroadcastContent`; deviation 3 above needed no change.
+
+## 5. Phase-2 plan: `feat/t1-ingest-metering` (drafted 2026-10-16 against P1 @ `d62bbdc`; hand off only after P1 passes review)
+
+### Objective
+
+Make an ingest submission chargeable and trackable end to end, with no HTTP surface yet: expand
+sources into videos (P1 resolver, plus playlists), quote with the P1 pricing core, enforce the limits,
+charge the wallet at accept time inside the job transaction, create the Video rows and publish them
+through the existing pipeline, refund per-video failures, and teach the forward-auth and budget layers
+about the new spending paths. Done means: unit tests for the job state machine, debit idempotency,
+refund idempotency, limits and the 402 body pass; the full suite is at or better than the baseline;
+nothing under `/v1` behaves differently for existing callers; committed on the branch, no push.
+
+### Assumptions
+
+- Branch `feat/t1-ingest-metering` off `main` **after** P1 is merged (or stacked on `d62bbdc` if the
+  lead prefers; say which in the packet). P1's exports are the contract: `parseYouTubeUrl`,
+  `resolveVideos`, `resolveChannel`, `UrlResolveError`, `priceIngest`, `loadPricingConfig`,
+  `IngestJob` model.
+- Playlists are accepted (lead's decision 2026-10-16): a playlist URL expands through
+  `fetchPlaylistVideos` with the same per-video filter and the per-channel cap.
+- USD to wallet tokens: the wallet is denominated in tokens; the only existing conversion is
+  `tokensToUsd` in `costGovernance.ts` (USD = tokens / 1000 × `V1_USD_PER_1K_TOKENS`, default 0.316).
+  P2 uses its exact inverse, `usdMicrosToTokens = ceil(usdMicros / (USD_PER_1K_TOKENS × 1000))`,
+  so $0.10/min ≈ 317 tokens/min at the default rate. No new wallet currency is introduced.
+- Redis is used only for the `quote_id` cache. Redis down: `/v1/quote` still returns a price with
+  `quote_id: null`; accept without a `quote_id` re-expands and re-prices (same price, deterministic).
+  Never fail open on the budget check (existing policy).
+- Collections are channels with `kind='collection'`; P2 does not create them (P3 does). The service
+  takes a `Channel` row and asserts `kind === 'collection'` or an ordinary channel for the
+  `addVideoSource`-accepts-URLs path.
+- No Pub/Sub message format changes. Each accepted video goes through
+  `videoProcessorService.queueVideosForProcessing([id])` exactly as `v1IngestionService.addVideoSource`
+  does today.
+
+### Files to touch
+
+**Resolver addition** (`src/services/youtube/urlResolver.ts`, P1 file)
+
+- `resolvePlaylist(parsed: {kind:'playlist'}, opts: ResolveChannelOptions): Promise<ResolvedVideos>`:
+  `fetchPlaylistVideos(playlistId)` paged until `maxVideos` ids, then the same `fetchVideoDetails`
+  batches and per-video filter as `resolveChannel`. `sourceChannelId/Title` come from each video's
+  own snippet. Unit-test with a fake fetch.
+
+**New `src/services/ingest/ingestJobService.ts`**
+
+- Types: `IngestSourceInput = {url?: string, urls?: string[], channel_url?: string, channel_urls?: string[], max_videos_per_channel?: number, quality?: IngestQuality, language?: string}`;
+  `ExpandedSources = {videos: ResolvedVideo[], rejected: RejectedSource[]}` where `RejectedSource = RejectedVideo | {source: string, reason: InvalidUrlReason | ResolveErrorCode}`.
+- `limits()` reads env with defaults from the plan: `INGEST_MAX_VIDEO_SECONDS=14400`,
+  `INGEST_DEFAULT_VIDEOS_PER_CHANNEL=25`, `INGEST_MAX_VIDEOS_PER_CHANNEL=200`, `INGEST_MAX_CHANNELS_PER_JOB=10`,
+  `INGEST_MAX_VIDEOS_PER_JOB=500`, `INGEST_MAX_MINUTES_PER_JOB=3000`.
+- `expandSources(input, limits): Promise<ExpandedSources>`: parse every source with `parseYouTubeUrl`
+  (invalid → rejected with reason, never throws); `video` → `resolveVideos`; `channel`/`handle` →
+  `resolveChannel`; `playlist` → `resolvePlaylist`; cap channels+playlists at `maxChannelsPerJob`
+  (over-cap sources rejected `too_many_channels`); dedupe by `videoId` across sources; cap at
+  `maxVideosPerJob` (`job_video_cap`), then total billable minutes at `maxMinutesPerJob`
+  (`job_minute_cap`, drop newest-last). `UrlResolveError.youtube_unavailable` → rethrow as 503
+  problem; `channel_not_found` → rejected source.
+- `quote(channel, input): Promise<Quote>`: `expandSources` → mark `alreadyInCollection` by one
+  `Video.findAll({where:{channelId, youtubeId: In(ids)}})` → `priceIngest` → `{quote_id, videos_accepted,
+  videos_rejected, billed_minutes, price_usd_micros, lines, expires_at}`. Cache
+  `{channelId, userId, quality, language, videos, rejected, priceUsdMicros, billedMinutes}` in Redis at
+  `v1:quote:<keyId>:<quote_id>` with a 900 s TTL (`INGEST_QUOTE_TTL_SECONDS`). `quote_id` is
+  `qt_` + 24 random base62 chars.
+- `accept(principal, channel, input | {quote_id}, idempotencyKey?): Promise<IngestJob>`:
+  1. Resolve the expansion: from the quote cache (must match `keyId`, `channelId`) or by calling
+     `expandSources` + pricing again.
+  2. `checkIngestBudget(principal, priceUsdMicros)` (below). Deny → throw `problems.paymentRequired`
+     with the quote as problem-body extension fields (`quote_id`, `price_usd`, `billed_minutes`).
+  3. One Sequelize transaction: `IngestJob.create(status:'expanding' → 'queued', counts, billedMinutes,
+     priceUsdMicros, apiKeyId, quoteId, idempotencyKey, rejected)`; `tokenTrackingService.debitUsd(...)`
+     with the same `transaction`; `Video.bulkCreate` for accepted videos with `ingestJobId`,
+     `sourceYoutubeChannelId/Title`, `language`, `selectedForProcessing: true`, `processingStatus:
+     'pending'`, skipping `alreadyInCollection` ids. Commit.
+  4. After commit: `queueVideosForProcessing(newVideoIds)`; videos that fail to queue are marked
+     `failed` with `processingError` and go through the refund path below; job status → `processing`
+     (or `failed` if nothing queued, with full refund).
+  5. Idempotency: `IngestJob.findOne({where:{userId, idempotencyKey}})` before step 3 returns the
+     existing job unchanged (the partial UNIQUE index from 015 is the backstop under races; catch the
+     unique-violation and re-read).
+- `onVideoTerminal(videoId, status: 'completed'|'failed', error?)`: no-op unless
+  `video.ingestJobId` is set. In one transaction with `IngestJob` row-locked (`FOR UPDATE`): increment
+  `videosCompleted` or `videosFailed`; on `failed`, compute the video's line price from
+  `billableMinutes(video.durationSeconds)` × the job's quality rate and call
+  `tokenTrackingService.refundIngest(...)` (below) once, guarded by an existing-refund lookup
+  (`TokenTransaction.findOne({where:{ingestJobId, transactionType:'refund', description: 'ingest-refund:'+videoId}})`);
+  add to `creditedUsdMicros`. When `videosCompleted + videosFailed === videosAccepted`: status →
+  `completed` (0 failed), `partial` (some), `failed` (all); set `completedAt`.
+- `getJob(principal, jobId)` for P3: owner check only.
+
+**Billing** (`src/services/billing/tokenTrackingService.ts`)
+
+- `debitUsd(userId, usdMicros, description, apiKeyId, ingestJobId, transaction)`: locks the user row
+  (`FOR UPDATE`) on the caller's transaction, converts with `usdMicrosToTokens`, deducts trial first then
+  paid exactly like `consumeTokensWithMultiplier`, creates a `TokenTransaction` with
+  `transactionType:'ingest'`, `tokens:-n`, `apiKeyId`, `ingestJobId`, `description`. Insufficient
+  balance → throws a typed `InsufficientBalanceError` so `accept` rolls back and returns 402.
+  Idempotent per job: if a `TokenTransaction` with `ingestJobId` and `transactionType:'ingest'` already
+  exists, return it without deducting. Does not broadcast until the caller commits (return a
+  `postCommit` hook or let `accept` call `broadcastBalanceUpdate`).
+- `refundIngest(userId, usdMicros, ingestJobId, videoId, transaction)`: increments the balance by the
+  same conversion, creates `transactionType:'refund'`, `ingestJobId`, `description:'ingest-refund:'+videoId`.
+  `refundTokens` stays as is for existing callers.
+- Export `usdMicrosToTokens` from `costGovernance.ts` next to `tokensToUsd` so both directions share
+  `USD_PER_1K_TOKENS`.
+
+**Budget** (`src/services/programmaticApiKey/costGovernance.ts`)
+
+- `checkIngestBudget(principal, usdMicros): Promise<BudgetCheckResult>`: runs the same three checks
+  as `checkQueryBudget`, then additionally requires `tokenBalance + trialTokensRemaining >=
+  usdMicrosToTokens(usdMicros)` (`wallet_exhausted` with the shortfall in `detail`) and, when a per-key
+  period budget exists, `consumed + tokens <= tokenBudgetPeriod` (`key_budget_exhausted`). After a
+  successful debit, `accept` calls the existing `recordSpendInRedis(keyId, tokens)`.
+
+**Forward auth** (`src/api/controllers/v1/v1ForwardAuthController.ts`)
+
+- `requiredScopeFor`: `POST /v1/collections/{id}/query` → `'query'` (alongside `/v1/query`,
+  `/v1/chat`); `POST /v1/quote` → `'read'` (free); every other new POST stays `'write'`.
+- `isSpendingRoute`: add `POST /v1/collections`, `POST /v1/collections/{id}/sources`,
+  `POST /v1/transcribe`, `POST /v1/collections/{id}/query`. **Not** `/v1/quote`, **not** `GET /v1/jobs/{id}`.
+  The gateway pre-gate keeps calling `checkQueryBudget` (it has no price yet); the exact
+  `checkIngestBudget` runs in the controller after the quote (P3). Document this two-stage gate in the
+  function comment.
+
+**Status sinks** (two call sites, each one line plus an import)
+
+- `src/services/processing/videoProcStatusSubscriber.ts` `updateVideoStatus`: after the row update,
+  if the mapped status is `failed` or `completed`, call `ingestJobService.onVideoTerminal(videoId, status, error)`.
+- `src/services/transcription/transcriptMemoryService.ts` `updateVideoStatus` (line ~1228): same call
+  for `completed` and `failed`. Both wrapped in try/catch + `logger.error`; a job-accounting failure
+  must never block the pipeline or the WebSocket broadcast.
+
+**Tests** (`tests/unit/…`)
+
+- `tests/unit/services/ingest/ingestJobService.test.ts`: `expandSources` with mocked resolver
+  functions (dedupe across sources, channel cap, video cap, minute cap, invalid URLs become rejected
+  sources, `youtube_unavailable` → 503); `quote` cache hit vs miss and `keyId`/`channelId` mismatch;
+  `accept` happy path creates job + videos + one `'ingest'` transaction and queues; insufficient
+  balance → 402 and nothing persisted; same `idempotencyKey` returns the same job; `onVideoTerminal`
+  state machine table (0 failed → `completed`, some → `partial`, all → `failed`; refund exactly once per
+  video even when called twice; ignored for videos with no `ingestJobId`). Use `sequelize-mock`-free
+  style the repo already uses in `tests/unit/services/programmaticApiKey/*` (jest mocks of models).
+- `tests/unit/services/billing/tokenTrackingService.test.ts`: extend with `debitUsd` (trial-first,
+  insufficient → throws, idempotent per job) and `refundIngest`.
+- `tests/unit/services/programmaticApiKey/costGovernance.test.ts`: `checkIngestBudget` four outcomes
+  and `usdMicrosToTokens` round-trip with `tokensToUsd`.
+- `tests/unit/api/controllers/v1ForwardAuthController.test.ts` (exists under `tests/unit/api/controllers/`):
+  extend the scope/spending tables for the new paths.
+- `tests/unit/services/youtube/urlResolver.test.ts`: add `resolvePlaylist` cases.
+
+### Commands
+
+```bash
+cd /Users/rgann/source/llmexpert-platform/rag-widget
+git checkout -b feat/t1-ingest-metering <main-after-P1-merge | d62bbdc>
+npm test -- tests/unit/services/ingest tests/unit/services/billing tests/unit/services/programmaticApiKey tests/unit/api/controllers/v1ForwardAuthController.test.ts tests/unit/services/youtube/urlResolver.test.ts
+npm test            # 0 failures, same single skipped suite
+npm run lint        # 0 errors, no new warnings above the P1 count
+git add -A && git commit   # no push
+```
+
+No migration in this phase (015/016 already carry every column P2 needs), so no Docker validation.
+If the builder finds a column missing, that is a plan deviation: stop and escalate rather than add a
+migration ad hoc.
+
+### Verification (what "done" is)
+
+1. `npm test` 0 failures; the five test files above present and passing.
+2. `npm run lint` 0 errors; warnings not above the count P1 left.
+3. `grep -rn "cc-" src/services/ingest/` returns nothing; `nameGuardrail.test.ts` green.
+4. `git diff <base> --stat` touches only: `urlResolver.ts`, new `src/services/ingest/ingestJobService.ts`,
+   `tokenTrackingService.ts`, `costGovernance.ts`, `v1ForwardAuthController.ts`, the two status-sink
+   files, and tests. No routes, no controllers other than forward-auth, no `init.sql`.
+5. Existing `/v1/channels/*/sources` behaviour unchanged (its tests still pass untouched).
+6. Builder reports verbatim test/lint summaries and says what was not run.
+
+### Handoff notes for build-builder
+
+- Read `v1IngestionService.addVideoSource` first; `accept` is that function generalised to N videos
+  with the charge in front. Keep the orphan-row cleanup idea: anything that fails to queue is refunded,
+  not left pending.
+- The wallet row lock pattern is in `consumeTokensWithMultiplier` (`User.findByPk(..., {transaction,
+  lock: transaction.LOCK.UPDATE})`). Reuse it; do not open a second transaction inside `debitUsd`.
+- `refundTokens` must stay untouched; it has other callers.
+- `problems.paymentRequired(detail)` in `problemDetails.ts` may not accept extension fields; if not, add
+  an optional `extensions` object parameter rather than a new helper.
+- Status sinks: the one-line calls must be fire-and-forget safe. If `ingestJobService` imports the
+  models that `transcriptMemoryService` imports, watch for an import cycle; break it by importing the
+  service lazily inside the function if needed.
+- Open question to carry to P3, not solve here: the gateway pre-gate cannot know the price, so a key
+  with a near-empty wallet passes the gateway and gets 402 from the controller. That is acceptable and
+  documented; do not try to move pricing into forward-auth.
+
+## 6. Lead decisions for P2 (2026-10-16)
+
+- **USD→tokens:** use the exact inverse of `tokensToUsd` (`V1_USD_PER_1K_TOKENS`, 0.316). No new wallet
+  currency. Round **up** to a whole token so the wallet is never undercharged; `ingest_jobs.price_usd_micros`
+  is the source of truth and the token figure is derived from it at debit time. Refunds use the same
+  conversion on the per-video share.
+- **Budget gate:** two-stage as proposed. The gateway pre-gate only checks scope/spending-route; the exact
+  `checkIngestBudget` runs in the controller after the quote and returns 402 with the quote in the problem
+  body. `/v1/quote` is free and `/v1/jobs/{id}` is not a spending route.
+- **Branch base:** P1 is not merged to `main` until the T1 deploy (plan execution notes: deploy, verify,
+  then merge). So P2 **stacks on the P1 branch head after rework** (`feat/t1-schema-resolver-pricing`, not
+  the pre-rework `d62bbdc`). P3 stacks on P2. At deploy time the lead merges P1→P2→P3 into `main` in order.
