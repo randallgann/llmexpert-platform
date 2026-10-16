@@ -93,7 +93,13 @@ lead may choose to deploy them together with P3.
 4. **`transcript_cache` does not exist until T2**, so the P1 `videos.transcript_cache_id` column is
    added **without** a foreign key. T2's migration adds the FK.
 
-### Open pricing question (surface only; the human decides the numbers)
+### Pricing — RESOLVED by the owner 2026-10-16
+
+Standard $0.10/min, whisper $0.25/min, query $0.05 flat, and the token multiplier is dropped for
+`/v1/collections/{id}/query` (flat fee only). P1 may land these as the real defaults in `pricingService.ts`
+instead of placeholders; P2 `debitUsd` still needs the micros→tokens conversion; P3 bills the flat fee only.
+
+#### Original open question (kept for context)
 
 `PRICE_QUERY_USD` and the per-minute ingest rates are unset anywhere today; the only pricing constant
 is `V1_USD_PER_1K_TOKENS` (default 0.316) in `costGovernance.ts`, which is what produced the observed

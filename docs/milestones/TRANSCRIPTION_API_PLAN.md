@@ -10,7 +10,7 @@
 | Milestone | Status |
 |---|---|
 | **T0** prerequisite fixes | ✅ **complete** — deployed, live-verified and merged to `main` in all repos (2026-10-04) |
-| T1 collections + any-URL ingest + metering (API keys) | **in progress** since 2026-10-16 — split into P1–P4 (see `T1_BASELINE.md`); P1 `feat/t1-schema-resolver-pricing` building. **Open: pricing numbers need a human decision before P3 deploys** (`PRICE_QUERY_USD`, `PRICE_INGEST_STANDARD_USD_PER_MIN`, `PRICE_INGEST_WHISPER_USD_PER_MIN`) |
+| T1 collections + any-URL ingest + metering (API keys) | **in progress** since 2026-10-16 — split into P1–P4 (see `T1_BASELINE.md`); P1 `feat/t1-schema-resolver-pricing` building. Pricing decided by the owner 2026-10-16 (see T1 metering bullet) |
 | T2 transcript cache + captions-first | not started |
 | T3 x402 rail | not started |
 | T4 MCP tools + paid MCP | not started |
@@ -185,7 +185,8 @@ Exploration also found two bugs that must be fixed first (T0), because they affe
   - Per-video failures are refunded via `refundTokens`, and `credited_usd_micros` is updated.
   - `costGovernance.checkIngestBudget(principal, usdMicros)` runs after the quote and returns 402 with the quote in the problem body.
   - In `v1ForwardAuthController.ts`, add the new paths to `requiredScopeFor` and `isSpendingRoute`.
-  - Query billing: the flat fee plus the existing token metering, documented in OpenAPI.
+  - Query billing: **decided 2026-10-16 by the owner — flat fee only; the per-token multiplier does NOT apply to `/v1/collections/{id}/query`.** `/v1/query` keeps its existing metering. Documented in OpenAPI.
+  - **Prices (owner decision 2026-10-16):** `PRICE_INGEST_STANDARD_USD_PER_MIN=0.10`, `PRICE_INGEST_WHISPER_USD_PER_MIN=0.25`, `PRICE_QUERY_USD=0.05`. These become the code defaults in `pricingService.ts` (replace the P1 placeholders) and are set explicitly in the k3s overlay env at deploy time.
 - Self-serve keys: let the dashboard mint write-scope, all-collections "Developer API" keys. Today `ProgrammaticApiKeys.tsx` only allows query/read, so this is required before any customer can use ingest.
 - Update `openapi/openapi-v1.yaml`, including adding 402 on the ingest routes.
 - **Verify:**
