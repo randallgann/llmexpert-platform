@@ -887,3 +887,11 @@ collection; destroy only a collection that was never accepted (pre-commit failur
   when verified empty under a row lock; same-key replays and race losers return the original job and
   collection, loser cleans up its unused collection. New real-controller suite (4 of 5 fail on old code).
   Builder: 1161 pass / 0 fail, lint baseline. No response-shape change (mappers untouched), so OpenAPI stands.
+
+## 15. P3 closed; T1 code complete (2026-10-16)
+
+Accepted by intake-lead at `c8cd43d` on `feat/t1-collections-api` (head `9d81600` with review artifacts).
+Reviewer evidence: `rag-widget/docs/review/t1-p3/01-*.md`, `02-rereview-reviewer.md`. Independent: 1161 pass /
+13 skip / 0 fail; lint baseline; build pass; repro exit 0. No wire-shape change, OpenAPI stands.
+
+Merge chain (all unpushed): P1 `f4e0a97` → P2 `8a40ba4` → P3 `9d81600`; P4 `334acb5` branches from P2.
