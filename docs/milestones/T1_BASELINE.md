@@ -860,3 +860,11 @@ No migration, no Docker validation, no ingress or APISIX change.
 lint at baseline, build OK. **Not run:** the manual `npm run dev` walkthrough (needs `.env`, a DB and
 Auth0); a jsdom test covers the flow instead. The lead carries "mint a Developer API key in the deployed
 dashboard and use it on `/v1/collections`" into the deploy checklist's live checks.
+
+## 13. P4 closed (2026-10-16)
+
+Accepted by intake-lead at `a97c8cc` on `feat/t1-developer-keys` (on P2 `8a40ba4`). Reviewer evidence:
+`rag-widget/docs/review/t1-p4/01-review-reviewer.md`. Independent: 1111 pass / 0 fail; lint baseline;
+build pass. **Limit of proof:** no authenticated browser or dev-server run by anyone; real key issuance,
+revocation and a minted write key reaching the P3 routes are proven only on the deployed system (live
+checks). The builder commits the review artifact on the P4 branch (docs only). Not pushed, merged or deployed.
