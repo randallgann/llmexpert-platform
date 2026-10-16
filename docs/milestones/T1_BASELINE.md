@@ -588,3 +588,8 @@ The builder listed 14 deviations in the review packet. Lead rulings:
 - Deviations 2, 4–14: accepted as mechanical. Note for P3: the quote shape in deviation 12 is the API contract
   the controller renders; the lead will mirror it into OpenAPI from the P2 code, not from the plan text.
 - Residual risks accepted as listed (mocked DB/Redis/Pub/Sub; N publishes per job; `PT<seconds>S` durations).
+- **Deviation 1 fix approved in advance:** transcriptor hook reports only `failed`; only the memory import
+  can report `completed`; the recount treats a video as completed only after the import marker, not on
+  `processingStatus`. Accepted risk (not T1 scope): if the import never runs after a successful
+  transcription, the job stays `processing` with no timeout. A stale-job sweep is a T2/ops item; record
+  it in the plan's risks.

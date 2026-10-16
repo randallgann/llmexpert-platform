@@ -252,6 +252,8 @@ Exploration also found two bugs that must be fixed first (T0), because they affe
 - **Verify:** MCP Inspector against https://llmexpert.io/mcp; an x402 MCP client test on Sepolia.
 
 ## Risks and open items (flagged, not solved here)
+- (T1-P2, 2026-10-16) Ingest refunds credit the paid balance even when the debit came from trial tokens (parity with `refundTokens`); fix with the wallet bucket model later.
+- (T1-P2, 2026-10-16) A job whose transcription succeeds but whose memory import never runs stays `processing` with no timeout. Needs a stale-job sweep (T2/ops).
 - **Unit costs unverified.** `PRODUCT_STRATEGY.md` says Replicate is "$0.006/sec". Check real Replicate invoices before setting `PRICE_INGEST_*`. The standard price must still cover the expected Whisper-fallback rate.
 - **YouTube bot-blocking and quota.** All yt-dlp calls go through the proxy. Alert on "Sign in to confirm" failure rates. Cache fetched video details. The Data API quota (10k units/day) limits channel expansion.
 - **Abuse of keyless endpoints.** Unpaid quotes cost YouTube API calls. Mitigate with per-IP limits, a channel cap per quote, and quote caching.
