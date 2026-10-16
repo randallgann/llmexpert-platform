@@ -853,3 +853,10 @@ No migration, no Docker validation, no ingress or APISIX change.
    green; the accept-time "already in collection" re-check (P2 deviation 9) still bounds the price. Add one
    test: null-channel quote consumed into a collection that already holds one of the videos charges less,
    never more, than the quote.
+
+## 12. P4 handed to review (2026-10-16)
+
+`feat/t1-developer-keys` @ `a97c8cc` on `8a40ba4`. Frontend only. Builder reports 1111 pass / 0 fail,
+lint at baseline, build OK. **Not run:** the manual `npm run dev` walkthrough (needs `.env`, a DB and
+Auth0); a jsdom test covers the flow instead. The lead carries "mint a Developer API key in the deployed
+dashboard and use it on `/v1/collections`" into the deploy checklist's live checks.
