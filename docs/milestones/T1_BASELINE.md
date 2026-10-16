@@ -445,5 +445,6 @@ Accepted by intake-lead at `59ada13` on `feat/t1-schema-resolver-pricing` (commi
 Reviewer evidence: `rag-widget/docs/review/t1-p1/01-review-reviewer.md` (rework) and
 `02-rereview-reviewer.md` (clearance). Independent: 977 pass / 13 skip / 0 fail; lint 0 errors / 1168
 warnings; build exit 0; Docker migration validation 32 PASS. Not pushed, not merged, not deployed.
-The `02-rereview-reviewer.md` addendum was uncommitted at clearance; the builder commits it on the P1
-branch as the first step of P2 so P2 stacks on a head that carries its evidence.
+The `02-rereview-reviewer.md` addendum was committed by the builder as `f4e0a97` (docs only). **P1 branch head
+for P2 to stack on: `f4e0a97`.** Note: `repro.cjs` exits 1 on the fixed code by design (it treats the now-expected
+rejection as an error); the Jest regression tests are the pass proof.
