@@ -877,3 +877,9 @@ Reviewer findings (rework): (1) idempotent replay of a persisted job makes `tran
 collection and return its id with the old `job_id`; (2) `accept` can throw after commit, and `transcribe`
 then destroys the charged collection, cascading videos and the job. Fix: replay returns the original
 collection; destroy only a collection that was never accepted (pre-commit failure); post-commit work is kept.
+- **OpenAPI mirrored by the lead** (commit `e708fbf` on `docs/t1-in-progress`): all 8 change-list items,
+  shapes taken from the P3 code at `44a066b` (`mapJob`, `mapCollection`, `IngestQuote`, `IngestQuoteLine`,
+  `RejectedSource`, the 402 `quoteBody`, `usage.ingest`, `fee_usd`). Parses; no dangling `$ref`s. Status
+  codes and list ordering verified against the controller. Re-check after P3 rework only if a shape changes.
+- **P3 rework packet** sent by the reviewer to the builder: cleanup-after-commit (MUST-FIX), wrong replay
+  collection (HIGH). Independent 1153 pass / 13 skip, lint baseline, build pass.
