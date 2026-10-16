@@ -593,3 +593,9 @@ The builder listed 14 deviations in the review packet. Lead rulings:
   `processingStatus`. Accepted risk (not T1 scope): if the import never runs after a successful
   transcription, the job stays `processing` with no timeout. A stale-job sweep is a T2/ops item; record
   it in the plan's risks.
+- **Reviewer findings at 97fe92f (rework packet, all three blocking):** (a) the section-9 completion
+  blocker reproduced; `processingStage` exists but both status paths write `completed`, so it is not a
+  durable import marker yet. (b) Postgres period consumption ignores `ingest` transactions, so with Redis
+  down or the spent key full, ingest is still allowed past the period cap. (c) A quote cached at $0.10/min
+  is debited at $0.25/min after a price-config change; the plan requires the accepted price to equal the
+  quote, so the debit must use the cached quote's `price_usd_micros`, never the live rate.
