@@ -448,3 +448,124 @@ warnings; build exit 0; Docker migration validation 32 PASS. Not pushed, not mer
 The `02-rereview-reviewer.md` addendum was committed by the builder as `f4e0a97` (docs only). **P1 branch head
 for P2 to stack on: `f4e0a97`.** Note: `repro.cjs` exits 1 on the fixed code by design (it treats the now-expected
 rejection as an error); the Jest regression tests are the pass proof.
+
+## 8. Phase-4 plan: `feat/t1-developer-keys` (drafted 2026-10-16 against P1 @ `f4e0a97`; hand off only after P2 passes review)
+
+### Objective
+
+Let a dashboard user mint a **Developer API key**: scopes `query`, `read`, `write`, `allChannels: true`,
+so the key can create collections and ingest through `/v1` (P3) without a pre-created channel. Today
+the only place that mints `/v1` keys is the per-widget `ProgrammaticApiKeys.tsx`, which hard-codes
+`['query','read']` and one channel. Done means: a new "Developer API keys" section on
+`/settings/account` lists, creates (key shown once) and revokes such keys; the per-widget component is
+unchanged; a jsdom test and a service test pin the contract; suite and lint at or better than the bar;
+committed on the branch, no push.
+
+### What the code already does (so P4 stays small)
+
+- `programmaticApiKeyService.createKey` already accepts `scopes` from `VALID_SCOPES = ['query','read','write']`
+  and `allChannels: true` with empty `channelIds` (`programmaticApiKeyService.ts:20,110-118`).
+  `POST /api/keys` (`programmaticKeyController.createKey`) passes both through. **No server schema or
+  validation change is needed to mint the key.** The restriction is purely in the React component.
+- `GET /api/keys` returns `scopes` and `allChannels` per key; `DELETE /api/keys/:id` revokes.
+- `/settings/*` is already in the SPA fallback (`app.ts:386`), in `kubernetes/ingress.yml` and in
+  `overlays/production/ingress-prod.yaml`. Adding a section to the existing `/settings/account` page
+  therefore needs **no** App.tsx route, no SPA entry and no ingress change. That is why P4 extends
+  `settings/account.tsx` instead of adding a `/developer` page.
+
+### Assumptions
+
+- Branch `feat/t1-developer-keys` stacked on the P2 branch head after review (P4 depends on P2 only at
+  runtime; the lead chose the stacking order so T1 deploys as one chain). If the lead prefers it on
+  `f4e0a97`, the plan is unchanged.
+- "All collections" = `allChannels: true`. Collections are channels with `kind='collection'`, so an
+  all-channels principal reaches them with no change to `authorizeChannelAccess`. **P3 must verify**
+  that `authorizeChannelAccess` does not filter by `kind` (it is a P3 verification item, not P4 work).
+- Rate limit default stays 60/min as in the widget component; the form exposes it. Expiry is
+  optional and uses the controller's existing `expiresAt` handling.
+- Existing channel-scoped keys keep excluding `write`; the widget component is not touched.
+
+### Files to touch
+
+**Frontend**
+
+- New `src/views/settings/components/DeveloperApiKeys.tsx` (props: `authenticatedFetch`). Built from
+  `widgets/components/ProgrammaticApiKeys.tsx`'s list/create/reveal/revoke flow, with these differences:
+  - lists only keys where `allChannels === true` (from `GET /api/keys`); channel-scoped keys are shown
+    with a one-line pointer to their widget page, not listed here;
+  - create posts `{ name, scopes: ['query','read','write'], allChannels: true, channelIds: [],
+    rateLimitPerMinute, expiresAt? }`;
+  - the create modal states plainly what the key can do: "query and read every channel and collection
+    you own, create collections, and ingest videos that are billed to your wallet";
+  - reveal-once banner and copy button as in the widget component; revoke with inline confirm;
+  - scope badges show all three scopes and an amber "all channels" badge.
+- `src/views/settings/account.tsx`: render `<DeveloperApiKeys authenticatedFetch={authenticatedFetch} />`
+  as a new `Heading level={3}` section "Developer API keys" between "Token & Billing Status" and
+  "Login History", with a `Text` line linking to the `/v1` docs path once P3 publishes it (plain text
+  "See the API reference" for now; no dead link).
+- `src/components/DashboardLayout.tsx`: no new nav item. (`Settings` already routes to `/settings/account`.)
+- Shared helper: lift `formatDate` and the `ProgrammaticKeyData` type into
+  `src/views/shared/programmaticKeys.ts` and import it from both components, so the two views cannot
+  drift. Nothing else in the widget component changes.
+
+**Backend**
+
+- `src/api/controllers/programmaticKeyController.ts` `createKey`: no behaviour change. Add one
+  `logger.info` with `{ userId, allChannels, scopes }` when a key with `write` + `allChannels` is minted
+  (audit trail; the `programmatic_api_keys_audit` table already records creation if it does today;
+  builder confirms and does not duplicate).
+- `src/services/programmaticApiKey/programmaticApiKeyService.ts`: no change. The test below pins
+  the contract so a future tightening of `VALID_SCOPES` or `allChannels` fails loudly.
+
+**Tests**
+
+- `tests/unit/components/developerApiKeys.test.tsx` (jsdom project, pattern from
+  `widgetsEmptyState.test.tsx`): A. renders only `allChannels` keys from a mocked `/api/keys`; B. create
+  posts exactly the body above and shows the revealed key once; C. create error surfaces the server
+  `message`; D. revoke calls `DELETE /api/keys/:id` after confirm and refreshes the list.
+- `tests/unit/services/programmaticApiKey/programmaticApiKeyService.test.ts`: extend with "write +
+  allChannels + empty channelIds is accepted" and "unknown scope is rejected with 400" (the second
+  likely exists; keep one assertion, don't duplicate).
+- `tests/unit/api/controllers/`: if a `programmaticKeyController` test exists, add the write+allChannels
+  pass-through case; otherwise skip (service test covers it).
+
+### Commands
+
+```bash
+cd /Users/rgann/source/llmexpert-platform/rag-widget
+git checkout -b feat/t1-developer-keys <P2 head after review>
+npm test -- tests/unit/components/developerApiKeys.test.tsx tests/unit/services/programmaticApiKey
+npm test            # 0 failures, same single skipped suite
+npm run lint        # 0 errors, no new warnings
+npm run build       # webpack bundle must build (public/js/bundle.js); server tsc clean
+git add -A && git commit   # no push
+```
+
+No migration, no Docker validation, no ingress change in this phase.
+
+### Verification (what "done" is)
+
+1. `npm test` 0 failures; the jsdom test present and passing.
+2. `npm run lint` 0 errors; warnings not above the P2 count.
+3. `npm run build` exits 0 (both the server `tsc` and the webpack bundle).
+4. `git diff <base> --stat` touches only: the new component, `settings/account.tsx`, the shared helper,
+   the widget component's import lines only, `programmaticKeyController.ts` (one log line), and tests.
+   No `App.tsx`, no `app.ts`, no ingress files.
+5. Manual check the builder reports (local `npm run dev`, logged in): the section renders on
+   `/settings/account`; creating a key returns an `llm_live_…` key shown once; `GET /api/keys` lists it
+   with `allChannels: true` and all three scopes; revoking removes it. Report "not run" if not run.
+6. Live check after the T1 deploy (lead's checklist, not P4's gate): the minted key passes forward-auth
+   for `POST /v1/collections` (P3) with scope `write`.
+
+### Handoff notes for build-builder
+
+- Read `widgets/components/ProgrammaticApiKeys.tsx` top to bottom first; the new component is the same
+  flow with the scope/channel policy inverted. Do not generalise the widget component with flags; two
+  small components beat one with modes.
+- `settings/account.tsx` is ~580 lines and fetches profile, billing and login history on mount. Keep the
+  new section self-contained (its own loading/error state) so a `/api/keys` failure cannot blank the
+  page.
+- The jsdom test must mock `@heroicons/react/16/solid` exactly like `widgetsEmptyState.test.tsx` does,
+  or the icons will fail to render under ts-jest.
+- If `programmaticKeyController` already writes an audit row on create, do not add a second log of
+  the same event; one line in the audit is the trail.
