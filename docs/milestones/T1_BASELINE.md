@@ -438,3 +438,12 @@ migration ad hoc.
 - **Branch base:** P1 is not merged to `main` until the T1 deploy (plan execution notes: deploy, verify,
   then merge). So P2 **stacks on the P1 branch head after rework** (`feat/t1-schema-resolver-pricing`, not
   the pre-rework `d62bbdc`). P3 stacks on P2. At deploy time the lead merges P1→P2→P3 into `main` in order.
+
+## 7. P1 closed (2026-10-16)
+
+Accepted by intake-lead at `59ada13` on `feat/t1-schema-resolver-pricing` (commits `d62bbdc`, `59ada13`).
+Reviewer evidence: `rag-widget/docs/review/t1-p1/01-review-reviewer.md` (rework) and
+`02-rereview-reviewer.md` (clearance). Independent: 977 pass / 13 skip / 0 fail; lint 0 errors / 1168
+warnings; build exit 0; Docker migration validation 32 PASS. Not pushed, not merged, not deployed.
+The `02-rereview-reviewer.md` addendum was uncommitted at clearance; the builder commits it on the P1
+branch as the first step of P2 so P2 stacks on a head that carries its evidence.

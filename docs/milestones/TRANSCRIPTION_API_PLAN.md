@@ -10,7 +10,7 @@
 | Milestone | Status |
 |---|---|
 | **T0** prerequisite fixes | ✅ **complete** — deployed, live-verified and merged to `main` in all repos (2026-10-04) |
-| T1 collections + any-URL ingest + metering (API keys) | **in progress** since 2026-10-16 — split into P1–P4 (see `T1_BASELINE.md`); P1 `feat/t1-schema-resolver-pricing` building. Pricing decided by the owner 2026-10-16 (see T1 metering bullet) |
+| T1 collections + any-URL ingest + metering (API keys) | **in progress** since 2026-10-16 — split into P1–P4 (see `T1_BASELINE.md`); **P1 done** 2026-10-16: `feat/t1-schema-resolver-pricing` @ `59ada13`, reviewed and cleared, not merged/deployed (deploy bundles with P3). P2 `feat/t1-ingest-metering` next. Pricing decided by the owner 2026-10-16 (see T1 metering bullet) |
 | T2 transcript cache + captions-first | not started |
 | T3 x402 rail | not started |
 | T4 MCP tools + paid MCP | not started |
