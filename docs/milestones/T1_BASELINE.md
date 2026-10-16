@@ -616,3 +616,16 @@ The builder listed 14 deviations in the review packet. Lead rulings:
   `postgres:15` (guarded write waited on the row lock and updated 0 rows; the old write overwrote
   completed with failed). The reviewer's in-memory fake ignores the WHERE, so the reviewer must adjudicate
   against the real path (fix the fake or re-run the Postgres proof).
+
+## 10. P2 closed (2026-10-16)
+
+Accepted by intake-lead at `a7dbed7` on `feat/t1-ingest-metering` (commits `97fe92f`, `58da34c`, `a7dbed7`,
+stacked on P1 `f4e0a97`). Reviewer evidence: `rag-widget/docs/review/t1-p2/01..03-*.md` plus the corrected
+race harness. Independent: 1104 pass / 13 skip / 0 fail; lint 0 errors / 1168 warnings; build exit 0;
+`repro.cjs` exit 0. Race proof: reviewer's predicate-evaluating harness over both real sinks (7 cases) and
+the builder's throwaway-Postgres interleaving; together they cover sink logic and row-lock semantics. No
+schema change. Not pushed, not merged, not deployed. The builder commits the final review artifacts on the
+P2 branch (docs only); **P3 and P4 both stack on that P2 head.** Merge order at deploy: P1 → P2 → P3 → P4
+(P4 rebases onto P3 if needed; they touch disjoint files).
+Accepted limitations carried: trial→paid refund parity; Redis budget overstatement after a refund until TTL
+reseed; no timeout when the memory import never runs.
