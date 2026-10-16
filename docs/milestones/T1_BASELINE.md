@@ -245,8 +245,9 @@ nothing under `/v1` behaves differently for existing callers; committed on the b
 
 ### Assumptions
 
-- Branch `feat/t1-ingest-metering` off `main` **after** P1 is merged (or stacked on `d62bbdc` if the
-  lead prefers; say which in the packet). P1's exports are the contract: `parseYouTubeUrl`,
+- Branch `feat/t1-ingest-metering` is **stacked on the P1 branch head after rework**
+  (`feat/t1-schema-resolver-pricing`), not on `main` and not on `d62bbdc`: P1 does not merge to main
+  until the T1 deploy, and P3 stacks on P2 (lead decision 2026-10-16, section 6). P1's exports are the contract: `parseYouTubeUrl`,
   `resolveVideos`, `resolveChannel`, `UrlResolveError`, `priceIngest`, `loadPricingConfig`,
   `IngestJob` model.
 - Playlists are accepted (lead's decision 2026-10-16): a playlist URL expands through
@@ -254,7 +255,9 @@ nothing under `/v1` behaves differently for existing callers; committed on the b
 - USD to wallet tokens: the wallet is denominated in tokens; the only existing conversion is
   `tokensToUsd` in `costGovernance.ts` (USD = tokens / 1000 × `V1_USD_PER_1K_TOKENS`, default 0.316).
   P2 uses its exact inverse, `usdMicrosToTokens = ceil(usdMicros / (USD_PER_1K_TOKENS × 1000))`,
-  so $0.10/min ≈ 317 tokens/min at the default rate. No new wallet currency is introduced.
+  rounding **up** to whole tokens, so $0.10/min ≈ 317 tokens/min at the default rate. No new wallet
+  currency is introduced. `ingest_jobs.price_usd_micros` is the source of truth; tokens are derived
+  at debit time and never stored as the price (lead decision, section 6).
 - Redis is used only for the `quote_id` cache. Redis down: `/v1/quote` still returns a price with
   `quote_id: null`; accept without a `quote_id` re-expands and re-prices (same price, deterministic).
   Never fail open on the budget check (existing policy).
@@ -384,7 +387,7 @@ nothing under `/v1` behaves differently for existing callers; committed on the b
 
 ```bash
 cd /Users/rgann/source/llmexpert-platform/rag-widget
-git checkout -b feat/t1-ingest-metering <main-after-P1-merge | d62bbdc>
+git checkout -b feat/t1-ingest-metering feat/t1-schema-resolver-pricing   # stacked on the reworked P1 head
 npm test -- tests/unit/services/ingest tests/unit/services/billing tests/unit/services/programmaticApiKey tests/unit/api/controllers/v1ForwardAuthController.test.ts tests/unit/services/youtube/urlResolver.test.ts
 npm test            # 0 failures, same single skipped suite
 npm run lint        # 0 errors, no new warnings above the P1 count
