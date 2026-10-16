@@ -57,6 +57,32 @@ info:
     key, so identical auth/scopes/limits apply. Tools only — no resources/prompts/
     sampling yet.
 
+    ### Transcription API (T1 — collections, any-URL ingest, metering)
+    A **Collection** is a channel with `kind: collection`: a container the caller
+    fills from arbitrary YouTube URLs (videos, `@handles`, `/channel/UC…`,
+    playlists) and then queries. Work is priced **before** it is accepted:
+    `POST /quote` is free and exact, and accepting a `quote_id` charges exactly
+    the quoted price even if rates change in between.
+
+    | Item | Price |
+    |---|---|
+    | Standard transcription | $0.10 per billed minute |
+    | Whisper transcription (`quality: whisper`) | $0.25 per billed minute |
+    | Collection query (`POST /collections/{id}/query`) | $0.05 flat, **no** token multiplier |
+    | `POST /query` (channels) | unchanged: token metering |
+
+    Billed minutes = `ceil(duration / 60)`, minimum 1 per video. Videos already in
+    the collection are free. Per-video failures are credited back.
+
+    Limits per job (env-overridable): video ≤ 4 h · ≤ 25 videos per channel by
+    default (`max_videos_per_channel`, hard cap 200) · ≤ 10 channels · ≤ 500
+    videos · ≤ 3000 minutes. Live, upcoming and private videos are rejected per
+    video with a reason. A quote is valid for 15 minutes.
+
+    Ingest spend is charged to the key's wallet at accept time inside the job
+    transaction and counts toward the key's period spend cap; the exact budget
+    check runs after the quote and returns `402` carrying the quote.
+
     ### Conventions
     - **Errors** use RFC 9457 `application/problem+json` (`Problem`).
     - **Writes** accept an `Idempotency-Key` header for safe agent retries.
@@ -91,6 +117,10 @@ tags:
     description: Register and inspect channels (containers of sources).
   - name: Sources
     description: Add and inspect sources (video, document, website) within a channel.
+  - name: Collections
+    description: >
+      Transcription API (T1): collections of any-URL YouTube content, exact
+      quotes, one-shot transcribe, and ingest jobs.
   - name: Usage
     description: Metering, quota, and spend for the calling key.
 
@@ -217,7 +247,9 @@ paths:
       tags: [Channels]
       operationId: listChannels
       summary: List accessible channels
-      description: Returns the channels the calling key is scoped to.
+      description: >
+        Returns the channels the calling key is scoped to. Lists `kind: channel`
+        only; collections are listed by `GET /collections`.
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -327,10 +359,15 @@ paths:
               $ref: '#/components/schemas/CreateSourceRequest'
             examples:
               video:
-                summary: Add a YouTube video (implemented)
+                summary: Add a YouTube video by id (implemented)
                 value:
                   type: video
                   youtube_video_id: dQw4w9WgXcQ
+              videoUrl:
+                summary: Add a YouTube video by URL (T1)
+                value:
+                  type: video
+                  url: https://youtu.be/dQw4w9WgXcQ
               document:
                 summary: Add a document (reserved)
                 value:
@@ -370,6 +407,228 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Source'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /collections:
+    get:
+      tags: [Collections]
+      operationId: listCollections
+      summary: List collections
+      description: "Returns the caller's collections (kind = collection), newest first."
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of collections.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Collections]
+      operationId: createCollection
+      summary: Create an empty collection
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [write]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateChannelRequest' }
+      responses:
+        '201':
+          description: Collection created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '402': { $ref: '#/components/responses/SpendCapExceeded' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /collections/{collectionId}:
+    parameters:
+      - $ref: '#/components/parameters/CollectionId'
+    get:
+      tags: [Collections]
+      operationId: getCollection
+      summary: Get a collection
+      description: Returns `404` for an id that is a plain channel rather than a collection.
+      responses:
+        '200':
+          description: The collection.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /collections/{collectionId}/sources:
+    parameters:
+      - $ref: '#/components/parameters/CollectionId'
+    post:
+      tags: [Collections]
+      operationId: addCollectionSources
+      summary: Add YouTube URLs to a collection (charged)
+      description: |
+        Expands the given URLs (videos, `@handle`s, `/channel/UC…`, playlists),
+        prices the new work, charges the key's wallet, and starts an ingest job.
+        Pass a `quote_id` from `POST /quote` to be charged exactly the quoted
+        price. Returns `402` with the quote in the problem body when the wallet
+        or the key's period cap cannot cover it; nothing is charged in that case.
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [write]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IngestSourceInput' }
+            examples:
+              handle:
+                summary: Three latest videos of a channel
+                value: { channel_url: "https://www.youtube.com/@veritasium", max_videos_per_channel: 3 }
+              quoted:
+                summary: Accept a prior quote
+                value: { url: "https://youtu.be/dQw4w9WgXcQ", quote_id: "q_7f3a…" }
+      responses:
+        '202':
+          description: Job accepted; the wallet has been debited for `price_usd`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IngestJob' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '402': { $ref: '#/components/responses/IngestPaymentRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /collections/{collectionId}/query:
+    parameters:
+      - $ref: '#/components/parameters/CollectionId'
+    post:
+      tags: [Collections]
+      operationId: queryCollection
+      summary: Query a collection (flat fee)
+      description: |
+        Same retrieval and response as `POST /query`, scoped to the collection.
+        Billing is a flat `$0.05` per call with no token multiplier; the fee is
+        charged after the answer and reported as `usage.fee_usd`. If the wallet
+        cannot cover the fee the answer is still returned and `fee_usd` is `"0.00"`.
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [query]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CollectionQueryRequest' }
+      responses:
+        '200':
+          description: Generated answer with citations and usage (`usage.fee_usd` set).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QueryResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '402': { $ref: '#/components/responses/SpendCapExceeded' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /quote:
+    post:
+      tags: [Collections]
+      operationId: quoteIngest
+      summary: Get an exact price for ingesting URLs (free)
+      description: |
+        Expands the URLs exactly as an accept would and returns the price, the
+        per-video lines and the per-source rejections. The resolved video list is
+        cached under `quote_id` for 15 minutes; accepting that `quote_id` on
+        `POST /collections/{id}/sources` or `POST /transcribe` charges this price
+        and does no further YouTube expansion. Pass `collection_id` to price
+        against an existing collection (videos already in it are free).
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [read]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuoteRequest' }
+      responses:
+        '200':
+          description: Exact quote.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IngestQuote' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /transcribe:
+    post:
+      tags: [Collections]
+      operationId: transcribe
+      summary: Create a collection and ingest URLs in one call (charged)
+      description: |
+        One-shot: creates a collection (optionally titled), then behaves exactly
+        like `POST /collections/{id}/sources`. On `402` the empty collection is
+        not kept. Replaying with the same `Idempotency-Key` returns the original
+        job and collection. `collection_token` (shareable read token) is **added
+        in T3**; it is not part of the T1 response.
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [write]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TranscribeRequest' }
+      responses:
+        '202':
+          description: Collection created and job accepted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IngestJob' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '402': { $ref: '#/components/responses/IngestPaymentRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /jobs/{jobId}:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [Collections]
+      operationId: getJob
+      summary: Get an ingest job (free)
+      description: >
+        Poll until `status` is `completed`, `partial` or `failed`. `completed`
+        means every accepted video is transcribed **and indexed**, so the
+        collection is queryable.
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [read]
+      responses:
+        '200':
+          description: The job.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IngestJob' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
@@ -438,6 +697,16 @@ components:
       schema:
         type: string
         example: src_71b0e4
+    CollectionId:
+      name: collectionId
+      in: path
+      required: true
+      schema: { type: string }
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     Limit:
       name: limit
       in: query
@@ -508,6 +777,22 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    IngestPaymentRequired:
+      description: >
+        The wallet or the key's period spend cap cannot cover the quoted price.
+        Nothing was charged. The problem body carries the quote so the caller
+        can top up and retry with the same `quote_id`.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - type: object
+                properties:
+                  quote_id: { type: [string, 'null'] }
+                  price_usd: { type: string, example: "1.20" }
+                  price_usd_micros: { type: integer, example: 1200000 }
+                  billed_minutes: { type: integer, example: 12 }
     RateLimited:
       description: Too many requests.
       headers:
@@ -645,6 +930,12 @@ components:
         input_tokens: { type: integer }
         output_tokens: { type: integer }
         cost_usd: { type: number }
+        fee_usd:
+          type: string
+          description: >
+            Collection queries only: the flat fee actually charged, as an exact
+            decimal string (`"0.05"`, or `"0.00"` if the wallet could not cover it).
+          example: "0.05"
 
     ChatRequest:
       type: object
@@ -751,7 +1042,8 @@ components:
 
     CreateVideoSource:
       type: object
-      required: [type, youtube_video_id]
+      required: [type]
+      description: Exactly one of `youtube_video_id` or `url` (a single-video URL) is required.
       properties:
         type:
           type: string
@@ -759,6 +1051,14 @@ components:
         youtube_video_id:
           type: string
           example: dQw4w9WgXcQ
+        url:
+          type: string
+          format: uri
+          description: >
+            A YouTube video URL (`watch?v=`, `youtu.be/`, `/shorts/`, `/live/`).
+            Channel, handle and playlist URLs are rejected with `400`; use
+            `POST /collections/{id}/sources` for those.
+          example: https://youtu.be/dQw4w9WgXcQ
 
     CreateDocumentSource:
       type: object
@@ -884,9 +1184,18 @@ components:
           description: >
             Billable tokens spent this period, in the platform's native unit
             (raw tokens × ModelPricing multiplier). Source of truth (B5).
+            Includes Transcription API ingest debits net of ingest refunds (T1).
         cost_usd:
           type: number
           description: Derived USD view of tokens_consumed (not the billing unit).
+        ingest:
+          type: object
+          description: Transcription API ingest totals for this key in the period (T1).
+          properties:
+            jobs: { type: integer }
+            billed_minutes: { type: integer }
+            price_usd: { type: string, description: Exact decimal string of all charges., example: "3.40" }
+            credited_usd: { type: string, description: Exact decimal string credited back for failed videos., example: "0.20" }
         quota:
           type: object
           description: Configured limits and remaining headroom (blocker B5).
@@ -899,6 +1208,192 @@ components:
               type: string
               enum: [active, payment_required]
               description: payment_required = budget/wallet exhausted; calls return 402.
+
+    Collection:
+      allOf:
+        - $ref: '#/components/schemas/Channel'
+        - type: object
+          required: [kind]
+          properties:
+            kind:
+              type: string
+              enum: [collection]
+
+    CollectionList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Collection' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+
+    IngestSourceInput:
+      type: object
+      description: >
+        At least one of `url`, `urls`, `channel_url`, `channel_urls` is required.
+        Video URLs may also appear in `channel_url(s)` and channel/handle/playlist
+        URLs in `url(s)`; every entry is parsed by shape. Unknown hosts and
+        malformed entries are rejected per source, never as a whole.
+      properties:
+        url: { type: string, format: uri, description: One YouTube URL. }
+        urls:
+          type: array
+          items: { type: string, format: uri }
+        channel_url: { type: string, description: "`https://www.youtube.com/@handle`, `/channel/UC…`, or a playlist URL." }
+        channel_urls:
+          type: array
+          items: { type: string }
+        max_videos_per_channel:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 25
+          description: Newest-first cap applied to each channel or playlist.
+        quality:
+          type: string
+          enum: [standard, whisper]
+          default: standard
+        language:
+          type: string
+          description: Optional BCP-47 hint for transcription.
+          example: en
+        quote_id:
+          type: string
+          description: >
+            A `quote_id` from `POST /quote`. Charges exactly the quoted price and
+            skips re-expansion. `400` if unknown or expired.
+
+    QuoteRequest:
+      allOf:
+        - $ref: '#/components/schemas/IngestSourceInput'
+        - type: object
+          properties:
+            collection_id:
+              type: string
+              description: Price against this collection (videos already in it are free).
+
+    TranscribeRequest:
+      allOf:
+        - $ref: '#/components/schemas/IngestSourceInput'
+        - type: object
+          properties:
+            title:
+              type: string
+              description: Title for the new collection. Defaults to a generated title.
+
+    IngestQuoteLine:
+      type: object
+      required: [youtubeId, minutes, usdMicros, free]
+      properties:
+        youtubeId: { type: string }
+        minutes: { type: integer, description: "Billable minutes, reported even when free." }
+        usdMicros: { type: integer }
+        free: { type: boolean, description: True when the video is already in the collection. }
+
+    RejectedSource:
+      description: One source or video that will not be processed, with the reason.
+      oneOf:
+        - type: object
+          required: [videoId, reason]
+          properties:
+            videoId: { type: string }
+            reason:
+              type: string
+              enum: [private, live, upcoming, too_long, not_found, job_video_cap, job_minute_cap]
+        - type: object
+          required: [source, reason]
+          properties:
+            source: { type: string, description: The input string as given. }
+            reason:
+              type: string
+              enum:
+                - empty
+                - not_a_url
+                - unsupported_host
+                - unrecognized_url
+                - unsupported_channel_url
+                - invalid_video_id
+                - invalid_channel_id
+                - invalid_handle
+                - invalid_playlist_id
+                - channel_not_found
+                - playlist_not_found
+                - too_many_channels
+
+    IngestQuote:
+      type: object
+      required: [quote_id, videos_accepted, videos_already_in_collection, videos_rejected, billed_minutes, price_usd_micros, price_usd, lines, rejected, expires_at]
+      properties:
+        quote_id:
+          type: [string, 'null']
+          description: Null when there is nothing chargeable to cache.
+        videos_accepted: { type: integer, description: "New, chargeable videos." }
+        videos_already_in_collection: { type: integer }
+        videos_rejected: { type: integer }
+        billed_minutes: { type: integer, description: Sum over charged lines only. }
+        price_usd_micros: { type: integer }
+        price_usd: { type: string, description: Exact decimal string., example: "1.20" }
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/IngestQuoteLine' }
+        rejected:
+          type: array
+          items: { $ref: '#/components/schemas/RejectedSource' }
+        expires_at: { type: [string, 'null'], format: date-time }
+
+    IngestJob:
+      type: object
+      required: [job_id, collection_id, status, quality, videos, billed_minutes, price_usd, price_usd_micros, credited_usd, credited_usd_micros, rejected, created_at]
+      properties:
+        job_id: { type: string, format: uuid }
+        collection_id: { type: string }
+        status:
+          type: string
+          enum: [expanding, queued, processing, completed, partial, failed]
+          description: >
+            `completed` = every accepted video transcribed and indexed. `partial` =
+            some videos failed (credited back). `failed` = nothing succeeded.
+        quality:
+          type: string
+          enum: [standard, whisper]
+        language: { type: [string, 'null'] }
+        videos:
+          type: object
+          properties:
+            requested: { type: integer }
+            accepted: { type: integer }
+            rejected: { type: integer }
+            completed: { type: integer }
+            failed: { type: integer }
+        billed_minutes: { type: integer }
+        price_usd: { type: string, example: "1.20" }
+        price_usd_micros: { type: integer }
+        credited_usd: { type: string, example: "0.00" }
+        credited_usd_micros: { type: integer }
+        rejected:
+          type: array
+          items:
+            type: object
+            properties:
+              videoId: { type: string }
+              reason: { type: string }
+        error: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: [string, 'null'], format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+
+    CollectionQueryRequest:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        session_id:
+          type: string
+          description: Optional session for multi-turn context continuity.
 
     Pagination:
       type: object
