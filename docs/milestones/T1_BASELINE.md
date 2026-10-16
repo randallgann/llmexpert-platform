@@ -569,3 +569,22 @@ No migration, no Docker validation, no ingress change in this phase.
   or the icons will fail to render under ts-jest.
 - If `programmaticKeyController` already writes an audit row on create, do not add a second log of
   the same event; one line in the audit is the trail.
+
+## 9. Lead decisions on P2 deviations (2026-10-16, `feat/t1-ingest-metering` @ `97fe92f`)
+
+The builder listed 14 deviations in the review packet. Lead rulings:
+
+- **Deviation 1 (recount counters from Video rows): the recount is right, the side effect is not.** A
+  job must never read `completed` while any accepted video has not finished its memory import. From the
+  customer's side `completed` means "I can query this now"; a transcript that is not yet in Qdrant fails
+  that. Requirement for P2 clearance: a video counts as completed only at its final terminal (after memory
+  import), and the job stays `processing` until then. If the Video row has no marker that distinguishes
+  "transcribed" from "imported", add the minimal one (or treat transcriptor-completed as non-terminal for
+  the job). Reviewer verifies with a test: transcriptor completed → job still processing; import completed →
+  job completed; import failed → partial + refund.
+- **Deviation 3 (refunds credit paid balance even for trial debits):** accepted for parity with the
+  existing `refundTokens`; failures are infrastructure-side so a customer cannot farm it. Carried to the plan's
+  risks list. Fix together with the wallet bucket model later, not in T1.
+- Deviations 2, 4–14: accepted as mechanical. Note for P3: the quote shape in deviation 12 is the API contract
+  the controller renders; the lead will mirror it into OpenAPI from the P2 code, not from the plan text.
+- Residual risks accepted as listed (mocked DB/Redis/Pub/Sub; N publishes per job; `PT<seconds>S` durations).
