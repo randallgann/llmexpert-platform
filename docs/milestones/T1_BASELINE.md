@@ -624,8 +624,8 @@ stacked on P1 `f4e0a97`). Reviewer evidence: `rag-widget/docs/review/t1-p2/01..0
 race harness. Independent: 1104 pass / 13 skip / 0 fail; lint 0 errors / 1168 warnings; build exit 0;
 `repro.cjs` exit 0. Race proof: reviewer's predicate-evaluating harness over both real sinks (7 cases) and
 the builder's throwaway-Postgres interleaving; together they cover sink logic and row-lock semantics. No
-schema change. Not pushed, not merged, not deployed. The builder commits the final review artifacts on the
-P2 branch (docs only); **P3 and P4 both stack on that P2 head.** Merge order at deploy: P1 → P2 → P3 → P4
+schema change. Not pushed, not merged, not deployed. The builder committed the final review artifacts as `8a40ba4` (docs only).
+**P2 head for P3 and P4 to stack on: `8a40ba4`.** Merge order at deploy: P1 → P2 → P3 → P4
 (P4 rebases onto P3 if needed; they touch disjoint files).
 Accepted limitations carried: trial→paid refund parity; Redis budget overstatement after a refund until TTL
 reseed; no timeout when the memory import never runs.
