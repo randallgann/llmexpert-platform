@@ -174,7 +174,7 @@ Exploration also found two bugs that must be fixed first (T0), because they affe
 - New `pricingService.ts`, `ingestJobService.ts`, and `controllers/v1/v1CollectionController.ts`. Routes in `v1Routes.ts`:
   - `POST/GET /v1/collections`, `GET /v1/collections/{id}`
   - `POST /v1/collections/{id}/sources` `{url|urls[]|channel_url(s), max_videos_per_channel=25, quality=standard|whisper, language?}` → 202 `{job_id, videos_accepted, videos_rejected[], billed_minutes, price_usd}`
-  - `POST /v1/transcribe` (one shot: create collection + add sources) → 202 `{collection_id, job_id, collection_token}`
+  - `POST /v1/transcribe` (one shot: create collection + add sources) → 202 `{collection_id, job_id}` (`collection_token` is added in T3 with migration 017; lead ruling 2026-10-16)
   - `POST /v1/quote` (free, exact price; it expands channels and caches the resolved list under a `quote_id`, 15-minute Redis TTL, so the accepted price equals the work done)
   - `GET /v1/jobs/{id}`
   - `POST /v1/collections/{id}/query` (alias to `v1QueryService.query`)

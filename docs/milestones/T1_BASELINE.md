@@ -533,7 +533,7 @@ committed on the branch, no push.
 
 ```bash
 cd /Users/rgann/source/llmexpert-platform/rag-widget
-git checkout -b feat/t1-developer-keys <P2 head after review>
+git checkout -b feat/t1-developer-keys feat/t1-ingest-metering   # P2 head 8a40ba4 (passed review, artifacts committed)
 npm test -- tests/unit/components/developerApiKeys.test.tsx tests/unit/services/programmaticApiKey
 npm test            # 0 failures, same single skipped suite
 npm run lint        # 0 errors, no new warnings
@@ -629,3 +629,225 @@ schema change. Not pushed, not merged, not deployed. The builder committed the f
 (P4 rebases onto P3 if needed; they touch disjoint files).
 Accepted limitations carried: trial→paid refund parity; Redis budget overstatement after a refund until TTL
 reseed; no timeout when the memory import never runs.
+
+## 9. Phase-3 plan: `feat/t1-collections-api` (drafted 2026-10-16 against P2 @ `8a40ba4`; hand off when P4 is through review or the builder is idle; disjoint files from P4)
+
+### Objective
+
+Expose P2 over HTTP as the `/v1` collections façade from the plan: create/list/get collections, quote,
+add sources (any URL), one-shot transcribe, job status, collection query at a flat fee, URL support on
+the existing channel source route, and ingest spend in `/v1/usage`. Done means: controller unit tests
+and an integration pass in the existing `tests/integration/api/controllers/v1Api.test.ts` style are green;
+the full suite and lint are at or better than the bar; the OpenAPI change list below is handed to the
+lead; committed on the branch, no push. Live verification (one video plus an `@handle` with
+`max_videos=3`, debit equals quote, cited cross-channel query, forced failure credits back) is the
+lead's post-deploy checklist, not this phase's gate.
+
+### Assumptions and contract rulings needed from the lead
+
+- Branch `feat/t1-collections-api` stacked on `feat/t1-ingest-metering @ 8a40ba4`. P4 touches only
+  `src/views/**`, one controller log line and tests; P3 touches none of those files.
+- **Ruling 1, `collection_token`:** the plan's `POST /v1/transcribe` response includes
+  `collection_token`, but `collection_tokens` is created by T3's migration 017. P3 **omits**
+  `collection_token` from the T1 response and OpenAPI marks it as added in T3. If the lead wants it
+  in T1, that is a new migration and a plan change, not a P3 improvisation.
+- **Ruling 2, list filtering:** `GET /v1/channels` today lists every owned channel. P3 filters it to
+  `kind='channel'` and `GET /v1/collections` to `kind='collection'`, so a collection never appears as a
+  channel. Item getters do not filter by kind: `GET /v1/channels/{id}` keeps working for a collection
+  id (contract unchanged), `GET /v1/collections/{id}` returns 404 for a plain channel.
+- **Ruling 3, quote without a collection:** `POST /v1/quote` and `POST /v1/transcribe` run before a
+  collection exists. P2's `ingestJobService.quote(principal, channel, input)` needs a `Channel`. P3
+  makes `channel` optional in `quote` (no "already in collection" dedupe, cache stores `channelId:
+  null`) and lets `accept` consume a `channelId: null` cached quote into any collection the principal
+  owns. This is a bounded edit to a P2 file; the P2 tests must stay green.
+- Flat-fee query: `/v1/collections/{id}/query` charges `queryFee()` ($0.05) once per call and **no
+  token multiplier** (lead decision, section 6). `/v1/query` is unchanged.
+- `authorizeChannelAccess` does **not** filter by `kind` (verified at `authorization.ts:29`: lookup
+  is by id and owner only). P3 adds a test pinning that an `allChannels` key reaches a
+  `kind='collection'` channel; no change to the helper.
+- `collection_token`, x402, captions and cache are out of scope (T2/T3).
+
+### Files to touch
+
+**New `src/api/controllers/v1/v1CollectionController.ts`**
+
+- `createCollection` (`POST /v1/collections`, scope `write`, body `{title}`): clone of
+  `v1WriteController.createChannel` with `kind: 'collection'`, `config.createdVia: 'v1'`, and
+  `ensureKnowledgeContext(..., origin: 'collection')`. Same single transaction (channel row, registry
+  row, FK, `ApiKeyChannel` allowlist entry when not `allChannels`). 201 `mapCollection(channel, 0)`.
+  Name building stays in `collectionName(ref, 'default')` from the resolver.
+- `listCollections` (`GET /v1/collections`, scope `read`): `v1ChannelController.listChannels` with
+  `where.kind = 'collection'`; same keyset pagination.
+- `getCollection` (`GET /v1/collections/{id}`, scope `read`): `authorizeChannelAccess(principal, id,
+  'read')`, then 404 unless `kind === 'collection'`.
+- `quote` (`POST /v1/quote`, scope `read`, free, no idempotency, no spend pre-gate): body is
+  `IngestSourceInput` plus optional `collection_id`; when present, authorize it with `write` (the
+  caller is about to ingest there). Returns `ingestJobService.quote(...)` as-is: the `IngestQuote`
+  interface in `ingestJobService.ts:85` **is** the wire shape (`quote_id, videos_accepted,
+  videos_already_in_collection, videos_rejected, billed_minutes, price_usd_micros, price_usd, lines[],
+  rejected[], expires_at`). 200.
+- `addSources` (`POST /v1/collections/{id}/sources`, scope `write`): authorize `write`, body
+  `AcceptInput` (`url|urls[]|channel_url|channel_urls[]|quote_id, max_videos_per_channel, quality,
+  language`), `idempotencyKey = req.header('Idempotency-Key')`, call `ingestJobService.accept`. 202
+  `mapJob(job)` (below). 402 comes from the service with `quote_id, price_usd, price_usd_micros,
+  billed_minutes` as problem extensions (already implemented at `ingestJobService.ts:443-454`).
+- `transcribe` (`POST /v1/transcribe`, scope `write`): body = `addSources` body plus optional
+  `title` (default `Transcription <ISO date>`). Create the collection exactly as `createCollection`,
+  then `accept`. If `accept` throws after the collection was created, delete the empty collection
+  (own transaction) and rethrow, so a 402 leaves nothing behind. 202 `{collection_id, ...mapJob(job)}`;
+  no `collection_token` (ruling 1).
+- `getJob` (`GET /v1/jobs/{id}`, scope `read`): `ingestJobService.getJob`; null → 404. 200 `mapJob`.
+- `queryCollection` (`POST /v1/collections/{id}/query`, scope `query`): authorize `query`, require
+  `kind === 'collection'`, validate body like `postQuery` (`question`, `session_id`, `stream`), call
+  `v1QueryService.query({..., billing: 'flat'})`. Response shape identical to `/v1/query` plus
+  `usage.fee_usd: "0.05"`.
+
+**`src/api/controllers/v1/mappers.ts`**
+
+- `mapCollection(channel, videoCount)` = `mapChannel` plus `kind: 'collection'`.
+- `mapJob(job: IngestJob)`: `{job_id, collection_id, status, quality, language, videos: {requested,
+  accepted, rejected, completed, failed}, billed_minutes, price_usd, price_usd_micros,
+  credited_usd, credited_usd_micros, rejected: job.rejected, error, created_at, updated_at,
+  completed_at}` using `microsToUsdString`.
+
+**`src/api/controllers/v1/v1ChannelController.ts`**: `listChannels` adds `where.kind = 'channel'` (ruling 2).
+
+**`src/api/controllers/v1/v1WriteController.ts`**: `validateCreateSourceBody` accepts `url` as an
+alternative to `youtube_video_id`; `parseYouTubeUrl(url)` must yield `kind: 'video'`, otherwise 400
+with message "channel, handle and playlist URLs are ingested through POST /v1/collections/{id}/sources".
+Then the existing `addVideoSource(channel, videoId)` path, unchanged.
+
+**`src/services/v1/v1QueryService.ts`**: `V1QueryParams.billing?: 'tokens' | 'flat'` (default
+`'tokens'`). In `'flat'` mode skip `consumeTokensWithMultiplier`; instead `tokenTrackingService.debitUsd`
+the `queryFee(loadPricingConfig())` micros with `transactionType: 'consumption'`, `description: 'v1
+collection query <channelId>'`, `apiKeyId`, `ingestJobId: null`, inside its own short transaction, then
+`recordSpendInRedis(keyId, tokens)`. Insufficient balance after the answer was produced: log and return
+the answer (same overshoot policy as today). `usage` gains `fee_usd` in flat mode.
+
+**`src/services/billing/tokenTrackingService.ts`**: `debitUsd` gains an optional
+`transactionType: 'ingest' | 'consumption'` (default `'ingest'`) and tolerates `ingestJobId: null`; the
+per-job idempotency check applies only when an `ingestJobId` is given. P2 tests stay green.
+
+**`src/services/ingest/ingestJobService.ts`** (ruling 3 only): `quote(principal, channel | null,
+input)`; `cacheQuote` stores `channelId: channel?.id ?? null`; `accept` allows a cached quote whose
+`channelId` is null to be consumed into any collection owned by `principal.ownerUserId`, and keeps
+rejecting a mismatch when the cached `channelId` is non-null.
+
+**`src/api/controllers/v1/v1UsageController.ts`**: add an `ingest` block for the key and window:
+`{jobs, billed_minutes, price_usd, credited_usd}` from `IngestJob` aggregates where `apiKeyId =
+principal.keyId` and `createdAt` in the window. `tokens_consumed` already includes ingest debits and
+refunds (P2 changed `getPeriodConsumption`); state that in the OpenAPI description.
+
+**`src/api/routes/v1Routes.ts`** (order matters: static paths before `:id`):
+
+```ts
+router.post('/quote', postQuote);                                              // free, scope read
+router.post('/transcribe', v1Idempotency, v1EdgeSpendPreGate, transcribe);
+router.get('/collections', listCollections);
+router.post('/collections', v1Idempotency, v1EdgeSpendPreGate, createCollection);
+router.get('/collections/:collectionId', getCollection);
+router.post('/collections/:collectionId/sources', v1Idempotency, v1EdgeSpendPreGate, addSources);
+router.post('/collections/:collectionId/query', v1Idempotency, v1EdgeSpendPreGate, queryCollection);
+router.get('/jobs/:jobId', getJob);
+```
+
+Forward-auth already knows every one of these paths (P2). No APISIX route change: `/v1/*` is one route.
+
+**Tests**
+
+- `tests/unit/api/controllers/v1CollectionController.test.ts` (mock `ingestJobService`,
+  `v1QueryService`, models): create → 201 with `kind: 'collection'` and a `knowledge_contexts` row
+  with `origin: 'collection'`; list filters by kind both ways; get 404 on a plain channel; quote passes
+  the body through and never calls the spend gate; addSources forwards `Idempotency-Key` and maps the
+  job; 402 from the service carries the quote extensions; transcribe deletes the empty collection when
+  accept throws; getJob 404 on other owner; queryCollection calls with `billing: 'flat'` and 404s on a
+  plain channel; **an `allChannels` principal reaches a `kind='collection'` channel through
+  `authorizeChannelAccess`**.
+- `tests/unit/services/v1/v1QueryService.test.ts` (new or extend if one exists under
+  `tests/unit/services`): flat mode debits exactly `queryFee` once and never calls
+  `consumeTokensWithMultiplier`; tokens mode unchanged.
+- `tests/unit/services/billing/tokenTrackingService.test.ts`: `debitUsd` with `transactionType:
+  'consumption'` and null job.
+- `tests/unit/services/ingest/ingestJobService.test.ts`: quote with `channel: null`; accept consuming a
+  null-channel quote; mismatch still rejected.
+- `tests/integration/api/controllers/v1Api.test.ts`: add the route table (auth, scope, 404 shapes) for
+  the eight routes, following the file's existing pattern.
+- `tests/unit/api/controllers/v1ForwardAuthController.test.ts`: already covers the paths; no change.
+
+### OpenAPI change list for the lead (`openapi/openapi-v1.yaml`)
+
+1. New tag `Collections`; schemas `Collection` (= `Channel` + `kind: collection`), `IngestSourceInput`,
+   `IngestQuote` (fields exactly as `ingestJobService.ts:85-96`), `IngestJob` (fields as `mapJob`),
+   `RejectedSource` (`{videoId, reason}` | `{source, reason}`; reasons: `private, live, upcoming, too_long,
+   not_found, job_video_cap, job_minute_cap, invalid URL reasons, channel_not_found, too_many_channels`).
+2. Paths: `GET/POST /v1/collections`, `GET /v1/collections/{id}`, `POST /v1/collections/{id}/sources`
+   (202 `IngestJob`), `POST /v1/collections/{id}/query` (same request/response as `/v1/query`, plus
+   `usage.fee_usd`), `POST /v1/quote` (200 `IngestQuote`), `POST /v1/transcribe` (202 `IngestJob` +
+   `collection_id`; **no** `collection_token` until T3), `GET /v1/jobs/{id}`.
+3. 402 on `/v1/collections`, `/v1/collections/{id}/sources`, `/v1/transcribe`,
+   `/v1/collections/{id}/query`: problem+json with extensions `quote_id, price_usd, price_usd_micros,
+   billed_minutes`.
+4. `POST /v1/channels/{id}/sources`: request accepts `url` (video URL only) as an alternative to
+   `youtube_video_id`; channel/handle/playlist URLs → 400.
+5. `GET /v1/channels`: description notes it lists `kind=channel` only.
+6. `GET /v1/usage`: new `ingest {jobs, billed_minutes, price_usd, credited_usd}` block;
+   `tokens_consumed` description notes it includes ingest debits net of refunds.
+7. Pricing section: standard $0.10/min, whisper $0.25/min, collection query $0.05 flat with no token
+   multiplier; `/v1/query` keeps token metering. Limits: video ≤ 4 h, ≤ 25 videos per channel by
+   default (max 200), ≤ 10 channels, ≤ 500 videos, ≤ 3000 minutes per job; quote valid 15 minutes.
+8. Idempotency-Key documented on the four write routes.
+
+### Commands
+
+```bash
+cd /Users/rgann/source/llmexpert-platform/rag-widget
+git checkout -b feat/t1-collections-api feat/t1-ingest-metering   # 8a40ba4
+npm test -- tests/unit/api/controllers/v1CollectionController.test.ts tests/unit/services/ingest tests/unit/services/billing tests/integration/api/controllers/v1Api.test.ts
+npm test            # 0 failures, same single skipped suite
+npm run lint        # 0 errors, no new warnings over 8a40ba4
+npm run build       # server tsc clean
+git add -A && git commit   # no push
+```
+
+No migration, no Docker validation, no ingress or APISIX change.
+
+### Verification (what "done" is)
+
+1. `npm test` 0 failures; the new/extended tests above present and passing, P2's `ingestJobService`
+   and `ingestCompletionFlow` suites still green after the ruling-3 edit.
+2. `npm run lint` 0 errors; warnings not above the 8a40ba4 count.
+3. `grep -rn "cc-" src/api/controllers/v1/` returns nothing; `nameGuardrail.test.ts` green.
+4. `git diff feat/t1-ingest-metering --stat` touches only the files listed above plus tests; nothing
+   under `src/views/`, no `init.sql`, no migrations, no `kubernetes/`.
+5. Route order check: `GET /v1/collections` is registered before `/collections/:collectionId`.
+6. Builder reports verbatim test/lint/build summaries and says what was not run; rulings 1–3 are
+   applied as written unless the lead changed them in the packet.
+
+### Handoff notes for build-builder
+
+- Start from `createChannel` and `postQuery`; every P3 controller is one of those two with the P2
+  service in the middle. Do not re-implement expansion, pricing or budget checks in the controller.
+- The 402 body is produced by the service, not the controller; the controller just lets it propagate
+  to `problemErrorHandler`.
+- `transcribe` cleanup: the collection create and the accept are separate transactions by design
+  (accept commits the charge). Delete the empty collection in a `finally`-style path only when accept
+  threw; never when it returned a job.
+- Flat-fee query: produce the answer first, charge after (same overshoot policy as `/v1/query`); the
+  pre-gate already refused empty wallets at the edge.
+- If `v1Api.test.ts` boots the app with real middleware, follow its existing mocking of
+  `programmaticApiKeyService.verifyKey`; do not add a second harness.
+
+## 11. Lead rulings for P3 (2026-10-16)
+
+1. **`collection_token` on `POST /v1/transcribe`: omit in T1.** `collection_tokens` is T3's migration 017;
+   adding a response field later is additive and non-breaking. OpenAPI documents it as "added in T3". The
+   plan's T1 bullet is amended to match (sequencing inconsistency inside the plan, not a design change).
+2. **Kind filtering: planner's default accepted.** `GET /v1/channels` lists `kind=channel`;
+   `GET /v1/collections` lists `kind=collection`. The channel item getter is left untouched (plan: "keep
+   `/v1/channels/*` unchanged") and so serves a collection id; the collection item getter 404s a plain
+   channel. Documented in OpenAPI.
+3. **Quote before a collection exists: accepted** as a bounded P2-file edit (`quote()` takes an optional
+   channel; `accept()` may consume a null-channel cached quote into any owned collection). P2's tests stay
+   green; the accept-time "already in collection" re-check (P2 deviation 9) still bounds the price. Add one
+   test: null-channel quote consumed into a collection that already holds one of the videos charges less,
+   never more, than the quote.
