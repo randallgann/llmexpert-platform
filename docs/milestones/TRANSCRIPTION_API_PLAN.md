@@ -10,7 +10,7 @@
 | Milestone | Status |
 |---|---|
 | **T0** prerequisite fixes | ✅ **complete** — deployed, live-verified and merged to `main` in all repos (2026-10-04) |
-| T1 collections + any-URL ingest + metering (API keys) | not started |
+| T1 collections + any-URL ingest + metering (API keys) | **in progress** since 2026-10-16 — split into P1–P4 (see `T1_BASELINE.md`); P1 `feat/t1-schema-resolver-pricing` building. **Open: pricing numbers need a human decision before P3 deploys** (`PRICE_QUERY_USD`, `PRICE_INGEST_STANDARD_USD_PER_MIN`, `PRICE_INGEST_WHISPER_USD_PER_MIN`) |
 | T2 transcript cache + captions-first | not started |
 | T3 x402 rail | not started |
 | T4 MCP tools + paid MCP | not started |
@@ -166,7 +166,8 @@ Exploration also found two bugs that must be fixed first (T0), because they affe
   - live on k3s: re-run `/v1/query` on the Claude channel and get a cited, transcript-grounded answer.
 
 ### T1: Collections, any-URL ingest, metering (API-key rail)
-- Migrations 015 (`channels.kind`, origin CHECK, `ingest_jobs`, videos columns) and 016 (`ALTER TYPE` token_transactions enum `ADD VALUE 'ingest'`, `token_transactions.ingest_job_id`).
+- Migrations 015 (`channels.kind`, the `knowledge_contexts.origin` CHECK gains `'collection'`, `ingest_jobs`, videos columns) and 016 (`token_transactions.transaction_type` is `VARCHAR(50)` + CHECK, not an enum: drop and re-add `token_transactions_transaction_type_check` with `'ingest'`; add `token_transactions.ingest_job_id`).
+  - Amended 2026-10-16 by the lead after the planner's code read; the original wording said `ALTER TYPE … ADD VALUE`. Mechanical deviations and the phase split (P1–P4) are recorded in `T1_BASELINE.md`.
 - New `src/services/youtube/urlResolver.ts`:
   - `parseYouTubeUrl` wraps `extractVideoId` (`videoFetcher.ts:300`) and adds `@handle`, `/channel/UC…`, `youtu.be` and playlist, behind a hostname allowlist.
   - `resolveChannel` uses `fetcher.ts forHandle` → uploads playlist → `fetchPlaylistVideos` (stop at max) → `fetchVideoDetails` (batches of 50) → `canProcessVideo`.
