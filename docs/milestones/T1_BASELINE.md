@@ -599,3 +599,8 @@ The builder listed 14 deviations in the review packet. Lead rulings:
   down or the spent key full, ingest is still allowed past the period cap. (c) A quote cached at $0.10/min
   is debited at $0.25/min after a price-config change; the plan requires the accepted price to equal the
   quote, so the debit must use the cached quote's `price_usd_micros`, never the live rate.
+- **P2 rework at `58da34c`:** transcriptor `completed` on an ingest video is stored as `processing`; only
+  the memory import stores `completed` and an imported row is never overwritten. Key period spend counts
+  ingest debits net of refunds. A cached quote charges its own price list. Side effect for the lead's
+  OpenAPI pass: `/v1/usage` token totals now include ingest spend. Builder reports two repro lines still
+  show the old result and attributes it to the script's fakes; the reviewer adjudicates that independently.
