@@ -219,3 +219,14 @@ git add -A && git commit                        # on the branch; no push
 - Do not touch `ProgrammaticApiKeys.tsx`, `v1Routes.ts`, `v1ForwardAuthController.ts`, or `costGovernance.ts` in this phase; they belong to P2/P3/P4.
 - If `IngestJob` needs a place in a central model registry (`src/db/models/index.ts` or wherever associations are wired), follow the `KnowledgeContext` model's example.
 - On completion: hand the branch name, commit SHA, and the verbatim verification output to review-reviewer via the queue, and copy intake-lead.
+
+## 4. Carry-forward items from P1 (for P2 planning)
+
+Reported by build-builder 2026-10-16 at P1 handoff (`feat/t1-schema-resolver-pricing` @ `d62bbdc`):
+
+- **Playlist expansion is not implemented.** `parseYouTubeUrl` recognises `?list=` playlists, but
+  `resolveChannel` handles only `@handle` and `/channel/UC…`. The plan's source contract accepts
+  `url|urls[]|channel_url(s)`; P2 must decide whether a playlist URL is accepted (expand via
+  `fetchPlaylistVideos` with the same per-video filter and `max_videos` cap) or rejected per source with
+  reason `unsupported_source`. Lead's default: accept it, since the fetcher path already exists.
+- `src/services/youtube/types.ts` already declared `liveBroadcastContent`; deviation 3 above needed no change.
