@@ -1350,3 +1350,13 @@ needed), mainnet last. Rig idle.
   ingress-nginx has the same default. Keyed route unaffected. Packet to the builder: decide (with a
   source) whether the header may omit `extensions`, and raise the buffers on both layers with tests.
   The builder's local APISIX used an echo upstream, so the real header size was never exercised.
+
+### 25a. Ruling R18 — 402 header size (22:36Z)
+
+Planner's research: v2 marks `extensions` optional, but the reference client reads only the header and
+Bazaar cataloguing needs it there, so body-only Bazaar means no discovery. Ruling: shrink the Bazaar
+payload in the header (no output example, minimal input schema, one `accepts` entry) with a unit
+size-assert under 3 KiB — if it cannot fit, drop Bazaar for this release (well-known stays) — **and**
+raise the response-header buffers on both layers: APISIX `nginx_config.http_server_configuration_snippet`
+(`proxy_buffer_size 16k; proxy_buffers 4 16k; proxy_busy_buffers_size 32k`) and ingress-nginx
+`proxy-buffer-size: 16k` on both ingress files, asserted by the edge test and proven on the local APISIX.
