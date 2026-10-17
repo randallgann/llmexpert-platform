@@ -1324,3 +1324,11 @@ P3 `9320fd5`, P4 `b230b21` + the interleaved review-doc commits). Five APISIX ro
 (`v1-api`, `mcp-shim`, `v1-x402-pay`, `v1-x402-read`, `well-known`). `release/t3` = a branch at
 `1236748`. Deploy checklist next (`T3_DEPLOY_CHECKLIST.md`), blocked on the owner's `x402-cdp` secret
 only for the mainnet step; Sepolia can go first.
+
+## 24. `release/t3` cut; T3 awaiting deploy (2026-10-17 21:27Z)
+
+Builder created rag-widget `release/t3` at `1236748` (fast-forward of `main` `2496ba8`; the builder
+counts 16 commits including the branch's own docs commit), clean, unpushed. Builder's run: 115 suites
+/ 1 skipped, 1807 / 13 skipped / 0 failed; lint 0 / 1168; build exit 0 (3 webpack warnings, pre-existing).
+Matches the lead's run at `b230b21`. Checklist `T3_DEPLOY_CHECKLIST.md`: Sepolia first (no secret
+needed), mainnet last. Rig idle.
