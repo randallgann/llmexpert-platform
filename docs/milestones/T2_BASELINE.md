@@ -1227,3 +1227,9 @@ independent 1299 / 0, lint 0 / 1168, build green, retry/refund integration verif
 Re-review artifacts committed on the forward branch `feat/t2-transcript-endpoint-citations` @ `95fa8a6`
 (docs only, as with P2). P3 head stays `1522511`. Lead's independent run in a throwaway worktree:
 1299 passed / 0 failed, lint 0 / 1168, `tsc --noEmit` clean. P4 in progress on top.
+
+## 23. P4 handed to review (2026-10-17 16:06Z)
+
+Builder: rag-widget `feat/t2-transcript-endpoint-citations` @ `49e5167` on P3 `1522511` (+ docs `95fa8a6`),
+unpushed. jest 1338 / 0, lint 0 / 1168, build ok; `openapi/` untouched (lead mirrors §14.7 + §14.8).
+Handoff note `docs/review/t2-p4/00-builder-handoff.md`. Last T2 phase.
