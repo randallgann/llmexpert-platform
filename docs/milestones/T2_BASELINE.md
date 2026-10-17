@@ -1195,3 +1195,20 @@ Builder: rag-widget `feat/t2-cache-hit-dedupe` @ `667f075` on P2 `a1c9ae0` (unpu
 lint 0 / 1168, build ok; `claim()` exercised against a real `postgres:15`. Five new env vars, all
 defaulted (for the `release/t2` checklist). Handoff note `docs/review/t2-p3/00-builder-handoff.md`.
 P4 queues on this head.
+
+## 21. Ruling R8 — P3 review blockers (2026-10-17, intake-lead)
+
+Reviewer reproduced two money bugs at `667f075`; both MUST-FIX on `feat/t2-cache-hit-dedupe`:
+
+1. **Cache-import retries.** In cache mode `importTranscriptForVideo` must propagate a memory-import
+   failure to the BullMQ job instead of failing + refunding the video on the first attempt. The
+   `cache-import` job gets bounded attempts (3, exponential backoff, env-overridable) and the terminal
+   fail + refund (`onVideoTerminal(video, 'failed')`) happens only when the final attempt fails. The
+   Pub/Sub path keeps today's behaviour. A video is never refunded twice.
+2. **Creator failure is an atomic transition.** `markFailed` is
+   `UPDATE transcript_cache SET status='failed', … WHERE id=$1 AND status='processing' RETURNING id`; waiters
+   are failed and refunded only when that returns a row. If the row completed concurrently, the creator's
+   failure is logged and the waiters are left to the completion fan-out. The same conditional form
+   applies to the completion side (`WHERE status='processing'`), so the two cannot both win.
+
+P4 (already started on `667f075`) merges the rework forward.
