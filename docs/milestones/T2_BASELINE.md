@@ -1089,3 +1089,25 @@ chat-copilot's persisted message on both billing paths. Includes the OpenAPI cha
 5. `QueryResponse.citations` description: "populated for transcript-grounded answers since T2; empty
    when retrieval returned no transcript passages".
 6. No change to `/v1/transcribe`, `/v1/quote`, `/v1/jobs/{id}`, `/v1/usage`, or the problem schemas.
+
+## 15. Lead rulings on the P4 plan; P4 cleared (2026-10-17, intake-lead)
+
+- **R6 — accepted, best-effort and bounded.** Derive `locator.start_seconds` in rag-widget from the
+  citation's segment index and the cache object: at most 10 object reads per query, issued in parallel,
+  with a 2 s overall timeout, and a small in-process LRU keyed by cache row id so repeated queries over
+  the same collection do not re-read. Any failure or timeout yields a citation without `start_seconds`;
+  it never fails or delays the answer beyond the timeout. Pre-017 videos (no cache row) get no
+  `start_seconds`. R3's "deferred" becomes "derived in rag-widget", no chat-copilot change.
+- **Transcript endpoint for pre-017 videos → 404 with a clear detail — accepted for T2.** Backfilling
+  `transcript_cache` from existing worker outputs is an ops item; the lead adds it to the plan's open
+  items. The detail text must say the transcript predates the cache, not "not found".
+- **Ownership gate via `collection_id` required — accepted** (T3 adds `collection_token`, same as T1's
+  deferral). GET is a read scope, not a spending route: the forward-auth assertions the plan adds are
+  the proof.
+- Citation mapping across the non-streaming, SSE and `/v1/chat` paths — accepted. The live check records
+  the real `link`/`sourceName` shape of a transcript citation, since it cannot be verified locally; if the
+  shape differs from both forms the tests cover, that is a P4 rework, not a deferral.
+- OpenAPI: the lead mirrors §14.7 items 1–5 from the code once P4 is handed to review, as in T1.
+
+**P4 cleared**, to be queued to the builder once P3 has a head. T2 planning is complete: P1 in rework,
+P2 building, P3 and P4 cleared and waiting on heads.
