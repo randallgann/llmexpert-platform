@@ -284,7 +284,7 @@ sequenceDiagram
   B->>FA: GET /v1/usage with the new key
   FA->>PG: hash match, active
   FA-->>B: 200
-  Note over B: console clean; key later used for check 7, then to be revoked
+  Note over B: console clean, key later used for check 7, then to be revoked
 ```
 
 ## 7. What was *not* on the path
