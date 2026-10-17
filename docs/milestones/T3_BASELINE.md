@@ -1216,3 +1216,11 @@ the outcome is `unknown` with the hash withheld. Rework packet to the builder.
 extension-response header on verify/settle is printed verbatim by the SDK's `console.log`. Ruling:
 MUST-FIX under the same no-raw-diagnostics invariant — filter/sanitise response headers inside our
 client transport wrapper, no global console or fetch patch. Rework addendum to the builder.
+
+### 17d. P2 rework round 2 at `d277689`; round 3 requested (20:15Z)
+
+Header-blind transport closes the redaction gates (8/8), but the error our transport throws is the
+`@x402/core/types` `SettleError`, not the server's bundled internal class, so the SDK's `instanceof`
+check skips its one `settlement_pending` retry (R8). Reviewer reproduced pending→success and
+pending-twice issuing one settle instead of two. Ruling: MUST-FIX, exactly one retry layer, transport
+stays header-blind.
