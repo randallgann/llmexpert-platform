@@ -1360,3 +1360,12 @@ size-assert under 3 KiB — if it cannot fit, drop Bazaar for this release (well
 raise the response-header buffers on both layers: APISIX `nginx_config.http_server_configuration_snippet`
 (`proxy_buffer_size 16k; proxy_buffers 4 16k; proxy_busy_buffers_size 32k`) and ingress-nginx
 `proxy-buffer-size: 16k` on both ingress files, asserted by the edge test and proven on the local APISIX.
+
+### 25b. Header fix deployed (22:46Z)
+
+Rework 1 cleared at `c93a4bb` (release/t3 head `3385433` with review docs). Lead: rebuilt + pushed the
+image, re-applied the overlay (diff: Job, ingress, apisix-config only), configure Job applied 5 routes,
+gateway pod restarted for the static config, api-service rolled. **Unpaid `POST /v1/transcribe` → 402**
+through the full path: `PAYMENT-REQUIRED` 1668 bytes, `x402Version 2`, `exact` on `eip155:84532`,
+`amount 100000` (= the $0.10 quote), pay-to correct, `extra` with USDC domain + `quote_id` +
+`quote_expires_at`, Bazaar present. Keyed route unaffected (401 without key).
