@@ -1,0 +1,432 @@
+# T2 baseline and phase split — "Transcript cache + captions first"
+
+Written by plan-planner for intake-lead, 2026-10-17 (packet T2-P0, `qitem-20261017145836-edeade6fd61d2f84`).
+Source of truth is `TRANSCRIPTION_API_PLAN.md` section "T2"; this file records the baseline, the phase
+split, the P1 plan, and every place the code contradicts the plan text. Planning only; nothing was
+implemented and no code file was edited.
+
+---
+
+## 1. Baseline — rag-widget `main`
+
+| Item | Value |
+|---|---|
+| Repo | `/Users/rgann/source/llmexpert-platform/rag-widget` |
+| Commit | `0863726` (`main` = `origin/main` = `release/t1`, working tree clean) |
+| Node / npm | `v22.23.3` / `10.9.9` |
+| Date | 2026-10-17 |
+
+### Tests
+
+Command: `npx jest --ci` (same as `npm test`). Run twice.
+
+Run 1:
+```
+Test Suites: 1 failed, 1 skipped, 79 passed, 80 of 81 total
+Tests:       2 failed, 13 skipped, 1166 passed, 1181 total
+Time:        18.086 s
+exit 1
+```
+Both failures were in `tests/integration/api/controllers/userApiKeyController.test.ts`
+("should create a new API key for Anthropic" / "for xAI"), each `Exceeded timeout of 5000 ms`, plus
+"A worker process has failed to exit gracefully". The same file run alone passes 18/18 in 2.3 s, and
+those two cases take ~180 ms each.
+
+Run 2 (identical command, nothing changed):
+```
+Test Suites: 1 skipped, 80 passed, 80 of 81 total
+Tests:       13 skipped, 1168 passed, 1181 total
+Time:        10.335 s
+exit 0
+```
+
+**Recorded baseline: 0 failing / 13 skipped / 1168 passing / 1181 total, 1 skipped suite.** The run-1
+timeouts are a load-sensitive failure on `main`, not a T2 regression; they are recorded here so a
+reviewer who sees them again does not attribute them to a T2 branch. Per culture a failing test is a
+failure: if either case times out on a T2 branch, the builder reruns the file alone and reports both
+results; the lead rules on whether to raise that file's timeout as part of T2 (it is outside T2's
+files, so the planner is not scheduling it).
+
+Skipped suites/cases live in: `tests/integration/api/controllers/channelController.test.ts`,
+`tests/integration/services/youtube/fetcher.test.ts`,
+`tests/integration/services/youtube/videoFetcher.test.ts` (unchanged from T1).
+
+Delta from the T1 baseline (`74c9aa9`: 69 suites / 885 passing): +11 suites, +283 passing tests, all
+added by T1. Nothing moved in the wrong direction.
+
+### Lint
+
+Command: `npm run lint` (`eslint . --ext .ts,.tsx`).
+```
+✖ 1168 problems (0 errors, 1168 warnings)
+exit 0
+```
+All 1168 are `@typescript-eslint/no-explicit-any`. Identical to T1. **Bar for every T2 phase: 0 test
+failures, 0 lint errors, ≤1168 warnings.**
+
+## 2. Baseline — youtube-video-transcriptor `main`
+
+| Item | Value |
+|---|---|
+| Repo | `/Users/rgann/source/llmexpert-platform/youtube-video-transcriptor` |
+| Commit | `53380e8` (`main`, working tree clean) |
+| Language | Python. Production image `Dockerfile.optimized` is `ubuntu:22.04` + apt `python3` (3.10) + `pip3 install -r requirements-optimized.txt` (yt-dlp, replicate, requests, tqdm, pydub, ffmpeg-python, google-cloud-pubsub, google-cloud-storage, google-auth, python-dotenv). Deno installed for yt-dlp's nsig solver. |
+| Worker entry | `cloud-vm-processor.py` (`CMD ["python3", "cloud-vm-processor.py"]`); downloads via `subprocess` → `yt-dlp-aduio-processor-v1.py` (proxy + cookies live there). |
+| Files in image | Only those named in `Dockerfile.optimized` `COPY` lines: `cloud-vm-processor.py`, `yt-dlp-aduio-processor-v1.py`, `transcribe-whisper-replicate.py`, `debug-replicate.py`, `monitor-progress.py`. **Any new module must be added to the COPY list.** |
+| Local Python | `/usr/bin/python3` = 3.9.6 (has `pytest 8.4.2`, lacks `yt_dlp` and `google.*`); Homebrew 3.13 and 3.14 also present. The builder needs a venv (`python3.13 -m venv .venv && pip install -r requirements-optimized.txt pytest`) to run anything that imports the worker. |
+
+### Tests
+
+There is no test suite. `find . -name 'test_*.py' -o -name conftest.py -o -name pytest.ini -o -name pyproject.toml`
+returns nothing (`utils/test-transcribe-formats.py` is a manual script, not a test).
+
+```
+$ python3 -m pytest -q
+no tests ran in 0.00s
+exit 5
+$ python3 -m py_compile cloud-vm-processor.py yt-dlp-aduio-processor-v1.py
+exit 0
+```
+
+**Recorded baseline: 0 tests, pytest exit 5 ("no tests collected"), both entry files compile.** No
+linter is configured; none is being added (not in the plan). The bar for the transcriptor phase is:
+pytest green with the new tests, both entry files still compile, no new tracked files outside what
+the phase names. Establishing the pytest harness is the first step of the transcriptor phase (section
+4, P1), not P0: P0 is "no implementation", and the planner does not edit repo code.
+
+### Live-ish facts recorded for planning (read-only, 2026-10-17)
+
+- **GCS lifecycle:** `gsutil lifecycle get gs://rag-widget-transcription-outputs` →
+  "has no lifecycle configuration"; same for `gs://rag-widget-audio-chunks`. The canonical cache
+  prefix can live in the outputs bucket without expiry. (gcloud's active project was
+  `gannsys-portfolio`; bucket names are global so the read resolved regardless.)
+- **k8s:** `kubernetes/base/youtube-video-transcriptor.yml` sets `MAX_MESSAGES: "10"`,
+  `terminationGracePeriodSeconds: 300`, `replicas: 1`; the k3s overlay mounts the `youtube-cookies`
+  secret and sets `YTDLP_PROXY` on the transcriptor only. The API pod has neither, which confirms the
+  plan's "captions run in the worker".
+- Prometheus alert rules exist only in `kubernetes/production/monitoring.yml` (not referenced by the
+  k3s overlay), so there is no alerting stack to hook a Replicate credit alert into.
+
+---
+
+## 3. What the code says vs. the plan text (findings the lead asked for)
+
+Numbering continues the T1 deviation list conceptually but restarts here as F1… for T2.
+
+- **F1 — `captionExtractor.ts` exists** at `rag-widget/src/services/demo/captionExtractor.ts`: a demo-only,
+  captions-only path over `youtube-dl-exec`, with an SSRF allowlist, no proxy and no cookies. Matches the
+  plan's description. It is not reused by T2 (stays as is).
+- **F2 — `bullmq` is a real dependency** (`^5.66.7`, with `ioredis ^5.8.2`). One producer/worker pair
+  exists: `src/services/usp/uspService.ts` (`new Queue('usp-generation', { connection: { host: REDIS_HOST, port: REDIS_PORT } })`)
+  and `src/services/usp/queue/uspWorker.ts` (`new Worker(...)`). The `cache-import` queue copies that
+  pattern (same Redis; `/v1` uses `REDIS_URL` or host/port, so both resolve to the same instance).
+- **F3 — Message contracts today.** Request (`pubSubService.publishVideoProcessingMessage`, called only
+  from `videoProcessor.queueVideosForProcessing`):
+  `{ jobId, timestamp, video{id,url,title,duration}, channel{id,name}, user{id}, model_type, correlation{video_id, job_id}, storage{outputBucket, outputPrefix} }`
+  with `model_type` = `GCP_PROCESSING_MODEL_TYPE` (default `'fast'`). **There is no `quality` field and
+  the ingest job's `quality` (stored on `ingest_jobs.quality` since T1) never reaches the worker**, so a
+  `whisper` ingest and a `standard` ingest run identically today. Completion (`publish_completion_result`):
+  `{ message_id, video_id (DB uuid when correlation/video.id present, else YouTube id), video_url, status: 'completed'|'failed', timestamp, transcript_location? (gs://<BUCKET_NAME>/<message_id>/results/transcript_<ytid>.json), error?, correlation? }`.
+  No `transcript_source`, `language`, `duration_seconds`, title or channel title. Progress messages
+  (`publish_progress`) are a separate topic and unchanged by T2.
+- **F4 — Transcript file shape** (what `downloadTranscriptFromGCS` already parses): a JSON array of
+  `{ text: "Spoken Words: …", metadata: { title, video_url, video_id, timestamp_start, timestamp_end, upload_date } }`
+  built by `combine_transcription_results` from ~60 s rolling windows of Whisper segments. `fetch_captions`
+  must produce exactly this array so the rag-widget import path and the cache file format are one format.
+- **F5 — The `videos` columns in the design summary already exist** (migration 015): `transcript_cache_id UUID`
+  (explicitly without FK, "T2's migration adds the FK"), `ingest_job_id`, `source_youtube_channel_id/title`,
+  `language VARCHAR(16)`, `transcript_source VARCHAR(16) CHECK IN ('captions','whisper')`, plus
+  `duration_seconds`. Migration 017 therefore creates `transcript_cache` and adds the FK; it does not
+  re-add columns.
+- **F6 — `videos.processing_status` is a Postgres ENUM** (`processing_status_enum`: pending, processing,
+  completed, failed; Sequelize `DataTypes.ENUM` in `Video.ts`). The plan's "the Video waits as
+  `waiting_cache`" needs a ruling (section 5, R1): either `ALTER TYPE … ADD VALUE IF NOT EXISTS 'waiting_cache'`
+  (works on PG 15 inside the runner's transaction as long as the value is not used in the same
+  migration) or represent waiting as `processing_status='pending'` + `processing_stage='waiting_cache'`
+  + `transcript_cache_id` set. The planner recommends the second: no enum change, `onVideoTerminal`'s
+  completed/failed counts and the dashboard's status switch are untouched, and the waiter query is by
+  `transcript_cache_id` anyway.
+- **F7 — No SIGTERM handling in the worker.** `main()` calls `streaming_pull_future.result()` and only
+  catches `KeyboardInterrupt`; no `signal.signal(SIGTERM, …)` anywhere. With `terminationGracePeriodSeconds: 300`
+  and `MAX_MESSAGES=10`, a Terminating pod keeps pulling and processing on the old code (carried finding).
+- **F8 — `yt-dlp-aduio-processor-v1.py` is run as a subprocess, not imported** (`download_video` builds a
+  `[sys.executable, script_path, url, --output dir]` command), and its filename cannot be imported as a
+  Python module. "A `build_ydl_opts()` helper shared with it" therefore means a new importable module
+  (planned as `ytdlp_opts.py`) that both files import, added to the Dockerfile COPY list (F-baseline).
+- **F9 — Where duration comes from.** The worker measures audio duration with ffprobe only after
+  download (`get_audio_duration`); yt-dlp's `extract_info` returns `duration` before any download, which is
+  where the max-duration backstop goes. rag-widget already caps at quote time
+  (`INGEST_MAX_VIDEO_SECONDS`, default 14400 s) using the Data API duration; the worker cap is a backstop
+  for legacy/dashboard requests that skip the quote, and uses its own env (`MAX_VIDEO_DURATION_SECONDS`,
+  same default 14400).
+- **F10 — Citations.** `v1QueryService.mapCitations` maps `result.sources`, and `widgetService.executeQuery`
+  fills `sources` from `data.sources` of chat-copilot's `/chats/{id}/messages` POST response — **a field
+  chat-copilot never sends.** Chat-copilot attaches citations to the *persisted* bot message
+  (`ChatCopilotAgent.cs:387 botMessage.Citations = this._memoryPlugin.LastCitationMap.Values`), with
+  `CitationSource { Link, SourceContentType, SourceName, Snippet, RelevanceScore }`. rag-widget already
+  fetches that persisted message for token usage (`fetchLatestMessageUsage`, `GET /chats/{chatId}/messages?skip=0&count=3`).
+  The streaming branch (`/v1/chat`) hardcodes `sources: []`. So: filling `citations` with
+  source_id/title/snippet/score/url is a rag-widget-only change (read citations off the same persisted
+  message). **`locator.start_seconds` is not derivable without a chat-copilot change**: the segment's
+  `start_time`/`timestamp_position` tags are written at import (`TranscriptImportController.cs:313/330`)
+  but `CitationSource` does not carry tags, and chat-copilot is out of scope. Scoped in section 4 (P4) with
+  the deferral; the lead rules (R3). `input_tokens: 0` on the collection path could not be reproduced
+  locally (the usage fallback fetch exists for both paths); P4 carries a unit test for the mapping and a
+  live check, and reports what it finds rather than assuming the cause.
+- **F11 — Buckets.** Completions land in the transcriptor's `BUCKET_NAME` = ConfigMap
+  `TRANSCRIPTION_OUTPUT_BUCKET` (`rag-widget-transcription-outputs`). rag-widget's `config.gcp.storage.bucket`
+  is `GCP_STORAGE_BUCKET` (default `rag-widget-processed-videos`), a different bucket, and the API already
+  reads completions from whichever bucket the `gs://` path names. The canonical cache path should be
+  `gs://<TRANSCRIPT_CACHE_BUCKET>/transcript-cache/<ytId>/<source>-<lang>.json` with
+  `TRANSCRIPT_CACHE_BUCKET` defaulting to `rag-widget-transcription-outputs` (no lifecycle rule, see §2).
+  **Not verified:** that the api-service service account may *write* to that bucket (it is known to read).
+  Goes on the lead's deploy checklist; the copy is done by the API (GCS server-side copy, no download).
+- **F12 — Collection tokens are T3.** `GET /v1/videos/{youtubeId}/transcript` is gated in T2 on
+  ownership only (key owner owns a collection where the video is `completed`); the `ct_` token branch is
+  added when T3 lands (same as the T1 ruling that omitted `collection_token`).
+- **F13 — Replicate credit alert.** Nothing in either repo polls Replicate's balance, and the planner is not
+  aware of a Replicate API endpoint that returns remaining credit (unverified). The worker already detects
+  throttling (`is_throttle_error`, `THROTTLE_MARKERS`), which is the observable symptom of low credit. Scoped
+  in P1 as a WARNING log line + a `replicate_throttled_total` counter on the existing metrics port, and on
+  the lead's checklist as "owner sets the balance alert in the Replicate dashboard". If the lead wants a
+  poller, that needs an endpoint the planner could not confirm exists.
+- **F14 — The stale-job sweep is a rag-widget concern** (videos stuck `processing` after a worker
+  completion whose import never ran, or after a lost completion). It is scheduled in P3 as a BullMQ
+  repeatable job because P3 introduces the queue; it reuses `onVideoTerminal` so refunds happen exactly as
+  for any other failure.
+
+Nothing above contradicts a *decision* in the plan; F6, F10 and F12 narrow wording and need a ruling
+(section 5). Everything else is a mechanical fact the builder needs.
+
+---
+
+## 4. Phase split
+
+Four phases, two repos, one branch each off the repo's `main`. Order chosen so that each deploy is
+backward compatible with the previous one: the worker can ship first because rag-widget ignores fields it
+does not know, and rag-widget's cache can ship without the worker because it defaults
+`transcript_source` to `'whisper'` when the completion carries no source.
+
+| Phase | Repo / branch | Ships | Covers plan verify items | Absorbs carried findings |
+|---|---|---|---|---|
+| **P1** | youtube-video-transcriptor `feat/t2-captions-worker` off `53380e8` | pytest harness; `ytdlp_opts.build_ydl_opts()` shared by download and captions; `fetch_captions(url, lang)` → existing segment shape with rolling-duplicate removal; `quality` request field (standard = captions then Whisper; whisper = Whisper); completion gains `transcript_source`, `language`, `duration_seconds`, `title`, `channel_title`; max-duration backstop; SIGTERM stops the streaming pull; throttle warning + counter | "Python unit tests: captions → segments"; half of "a video without captions falls back to Whisper" (unit) | SIGTERM/300 s grace; Replicate alert (symptom side) |
+| **P2** | rag-widget `feat/t2-cache-schema-import` off `0863726` | migration 017 (`transcript_cache` + FK) mirrored into `init.sql`, `.down.sql`, validation script; `TranscriptCache` model; `processTranscript` split into resolve-owner + `importTranscriptForVideo(video, data)`; on completion: copy transcript to the canonical path, upsert the cache row to `completed` with source/lang/duration/title, stamp `videos.transcript_source/language/transcript_cache_id`; `quality` forwarded from `ingest_jobs` into the Pub/Sub request | none directly (foundation); migration validated both orders | — |
+| **P3** | rag-widget `feat/t2-cache-hit-dedupe` off P2 head | cache check at `accept()`: hit → BullMQ `cache-import` job (GCS download → `importTranscriptForVideo`), in-flight → waiter, miss → `INSERT … ON CONFLICT DO NOTHING` (creator publishes, others wait); waiter fan-out on cache completion and on cache failure; `cache-import` worker started with the app; stale-job sweep (repeatable job) | "a test that a cache hit skips Pub/Sub"; live "two keys submit the same video; the second is ready in seconds, no Pub/Sub message, both charged" | stale-job sweep (T1 risk list) |
+| **P4** | rag-widget `feat/t2-transcript-endpoint-citations` off P3 head | `GET /v1/videos/{youtubeId}/transcript?format=json|text&collection_id=` (ownership-gated, served from the cache path); forward-auth scope/route entries; `/v1` citations filled from the persisted chat-copilot message, `locator.url` set, `start_seconds` deferred per R3; `input_tokens` investigated with a test; OpenAPI change list for the lead | live checks on the endpoint; citations live check | `/v1` `citations: []` / `input_tokens: 0` |
+
+Not a phase: the ops item "owner sets a Replicate balance alert" and "force-delete the Terminating
+transcriptor pod is no longer needed after P1" go on the lead's deploy checklist. Deploy order: P1 image
+first (independent), then P2+P3+P4 together from a `release/t2` branch as in T1 (migration 017 via the init
+container). P2 alone is deployable but gains nothing user-visible, so bundling is the planner's
+recommendation; the lead decides.
+
+Done criteria common to every phase: code + tests green with no new failures over §1/§2; lint 0 errors
+and ≤1168 warnings (rag-widget); migration validated both orders in a throwaway `postgres:15` container
+(P2 only); `nameGuardrail.test.ts` and `collectionNameRegression.test.ts` green (rag-widget phases);
+committed on the branch, never on `main`, never pushed; review artifacts committed with the phase as in T1.
+
+---
+
+## 5. Rulings needed from intake-lead before the builder reaches the affected step
+
+- **R1 (blocks P3, not P1/P2):** `waiting_cache` representation — recommended: `processing_status='pending'`
+  + `processing_stage='waiting_cache'` + `transcript_cache_id`; alternative: enum value via
+  `ALTER TYPE processing_status_enum ADD VALUE IF NOT EXISTS 'waiting_cache'` in 017 plus the Sequelize
+  enum. The dashboard shows `processingStage` text only while status is `processing`, so the recommended
+  form is invisible to the UI, which is the intent (the video is pending from the user's view).
+- **R2 (blocks P2 step "copy to canonical path"):** cache bucket = `TRANSCRIPT_CACHE_BUCKET` default
+  `rag-widget-transcription-outputs` (F11). The lead confirms the api-service SA can write there, or names
+  another bucket.
+- **R3 (blocks P4 citations step):** accept `citations` filled with `source_id`, `title`, `snippet`,
+  `score`, `locator.url` from chat-copilot's persisted message, with `locator.start_seconds` deferred to a
+  chat-copilot change (out of T2 scope), or defer the whole item.
+- **R4 (P1 contract, decide now):** `quality` values are exactly the T1 ingest values `standard|whisper`;
+  absent → `standard`. `model_type` keeps choosing *which* Whisper. The completion's `language` is the
+  caption track language when captions were used, else the `language` the request carried (T1 stores
+  `ingest_jobs.language`; today it is not sent to the worker, P2 adds it to the request alongside `quality`),
+  else `'en'`. Silence = accepted.
+
+---
+
+## 6. Phase-1 plan: `feat/t2-captions-worker` (youtube-video-transcriptor)
+
+### Objective
+
+Make the worker captions-first for `quality: standard`, Whisper-only for `quality: whisper`, with both
+paths producing the identical transcript JSON shape and a richer completion message; stop consuming
+Pub/Sub on SIGTERM; refuse videos over the duration cap before downloading anything; add a pytest
+harness that covers the pure parts. No rag-widget change, no image build, no deploy, no k8s edit.
+
+### Assumptions
+
+- Branch `feat/t2-captions-worker` off `main` at `53380e8`. Never commit to `main`, never push.
+- Work in a venv: `python3.13 -m venv .venv && . .venv/bin/activate && pip install -r requirements-optimized.txt -r requirements-dev.txt`
+  (`.venv` is already in `.gitignore` as `venv`; add `.venv` and `.pytest_cache` to `.gitignore`).
+- Nothing in this phase talks to YouTube, Replicate, GCS or Pub/Sub in tests. All external calls are
+  behind small functions that tests monkeypatch.
+- The request/completion contract is section 3 F3 plus R4. rag-widget's side of it lands in P2; until
+  then the worker must behave exactly as today when `quality` is absent except that captions are tried
+  first (that *is* the product change; the lead's live check 3 covers it).
+- `DEFAULT_MODEL_TYPE`, chunking, Replicate retry/throttle code, progress messages and GCS result upload
+  are unchanged.
+
+### Files to touch
+
+- **New `ytdlp_opts.py`** — `build_ydl_opts(download_path: str, *, audio: bool) -> dict`. Moves the option
+  dict, the `YTDLP_PROXY` branch and the cookie-jar fallback out of `yt-dlp-aduio-processor-v1.py:79-139`
+  unchanged (same `extractor_args`, `remote_components`, timeouts, retries, user agent). With `audio=True`
+  it includes `format: bestaudio/best` and the FFmpegExtractAudio postprocessor; with `audio=False` it sets
+  `skip_download: True, writesubtitles: True, writeautomaticsub: True, subtitlesformat: 'json3', subtitleslangs: [lang]`
+  and no postprocessors. Also move `proxy_for_attempt` and `extract_with_bot_check_retry` here so the
+  caption path gets the same per-attempt proxy pinning and 403/429 retry; `yt-dlp-aduio-processor-v1.py`
+  imports them (keeps its CLI and its stdout messages byte-for-byte, since `download_video` greps nothing
+  from them but the operator reads the logs).
+- **New `captions.py`** — `fetch_captions(url, lang='en', *, work_dir) -> dict | None` and the pure helpers:
+  - `pick_track(info, lang)` — prefer `info['subtitles'][lang]` (manual) over `info['automatic_captions'][lang]`;
+    accept `lang` exact, then `lang-*` variants (e.g. `en-US`), then nothing → `None`. Returns
+    `(track_dict, kind)` with `kind in ('manual','auto')`.
+  - `json3_to_cues(json3: dict) -> list[dict]` — flatten `events[].segs[].utf8` into
+    `{start, end, text}` seconds; drop empty/whitespace-only cues and `\n`-only cues.
+  - `dedupe_rolling(cues) -> list[dict]` — the auto-caption artefact: consecutive cues where the next
+    text starts with (or equals) the previous text, or the previous text's tail is repeated at the next
+    text's head; keep the longest, merge the time span. Must be a pure function with table-driven tests.
+  - `cues_to_segments(cues, video_info) -> list[dict]` — reuse `combine_transcription_results`'s 60 s window
+    logic to emit exactly `{"text": "Spoken Words: …", "metadata": {title, video_url, video_id, timestamp_start, timestamp_end, upload_date}}`.
+    To avoid duplicating that logic, extract the window loop in `cloud-vm-processor.py:912-960` into a
+    function `window_segments(all_segments, video_info)` in `captions.py`'s sibling module (or into
+    `captions.py` itself) and have `combine_transcription_results` call it. Behaviour must stay identical
+    for Whisper (existing path has no tests; the refactor gets a regression test with a fixed input).
+  - `fetch_captions` glues them: `extract_with_bot_check_retry(build_ydl_opts(work_dir, audio=False), url, proxied)`
+    with `download=True` so yt-dlp writes the `.json3` file; read it; return
+    `{segments, language: <track lang>, kind, duration_seconds: info.get('duration'), title: info.get('title'), channel_title: info.get('channel') or info.get('uploader'), upload_date}`
+    or `None` when no track matches. Any yt-dlp exception is logged and returns `None` (captions failure
+    must never fail the job; Whisper is the fallback).
+- **`cloud-vm-processor.py`**
+  - `process_message`: read `quality = data.get('quality', 'standard')` (validate to `standard|whisper`,
+    else `standard` with a warning) and `language = data.get('language', 'en')`.
+  - Before download: `info = probe(video_url)` (a thin `extract_info(download=False)` through
+    `build_ydl_opts(audio=False)` minus subtitle writing) → if `info['duration'] > MAX_VIDEO_DURATION_SECONDS`
+    (env, default 14400) raise `RuntimeError(f"Video is {d}s, over the {cap}s limit")` so the existing
+    `except` publishes `status: failed` with that text and **acks** (there is nothing to retry; today the
+    ack is conditional on `transcription_results` being in `locals()` — add a `non_retryable` flag set by
+    the cap check and by "no captions and Whisper download failed with bot-check after all retries" so
+    those ack too). Reuse `info` for `video_info['title']`, `upload_date` and the channel title so the
+    description-file parsing becomes a fallback only.
+  - If `quality == 'standard'`: `cap = fetch_captions(...)`; when it returns segments, skip download /
+    chunk / upload / transcribe; write the JSON file, upload with `upload_results`, publish progress
+    `current_stage="captions"` at 50 and 90, and publish completion with
+    `transcript_source="captions"`. Otherwise log "no captions, falling back to Whisper" and continue
+    into the existing path with `transcript_source="whisper"`.
+  - `publish_completion_result(...)` gains keyword args `transcript_source`, `language`, `duration_seconds`,
+    `title`, `channel_title`; add them to `completion_message` only when not `None` (keeps legacy
+    consumers' shape untouched). `duration_seconds` is `int(round(info['duration']))` or, on the Whisper
+    path when `info` is missing, `int(get_audio_duration(audio_path))`.
+  - **SIGTERM:** in `main()`, register `signal.signal(signal.SIGTERM, handler)` where the handler sets
+    `service_ready = False`, logs, and calls `streaming_pull_future.cancel()`; after `cancel()` call
+    `streaming_pull_future.result(timeout=...)` inside the existing try so in-flight callbacks finish
+    (the client stops leasing new messages on cancel; messages already in `process_message` complete and
+    ack). Then `sys.exit(0)`. Readiness goes false immediately so k8s stops routing. Wrap the handler so
+    it is idempotent (second SIGTERM is a no-op).
+  - **Throttle visibility:** where `is_throttle_error` returns true, `logger.warning("Replicate throttled (%s); low credit throttles at <$5", ...)`
+    once per attempt and increment a module-level counter exposed on the existing `/metrics` text output
+    as `replicate_throttled_total` (if there is no `/metrics` handler, log only and say so).
+- **`yt-dlp-aduio-processor-v1.py`** — import `build_ydl_opts`, `extract_with_bot_check_retry` from
+  `ytdlp_opts`; delete the moved code; behaviour identical.
+- **`Dockerfile.optimized`** — add `COPY ytdlp_opts.py /app/` and `COPY captions.py /app/`. Do not build.
+- **`requirements-dev.txt`** (new) — `pytest>=8`. `pytest.ini` (new) — `[pytest] testpaths = tests`.
+- **`tests/`** (new): `conftest.py` (adds repo root to `sys.path`; stubs `google.cloud` and `replicate`
+  modules if not importable so `cloud-vm-processor.py` can be imported by `importlib` under a safe name;
+  set `RESULTS_TOPIC_ID=''` etc.), `fixtures/sample.json3` (a real-looking auto-caption file with rolling
+  duplicates, ≥3 minutes of cues), `test_captions.py`, `test_ytdlp_opts.py`, `test_processor.py`.
+- **`README.md`** — a "Tests" section with the venv and `pytest` commands. `CLAUDE.md` — the new
+  env vars and the `quality`/completion contract (short).
+
+### Tests (pytest, no network)
+
+1. `json3_to_cues` on the fixture: cue count, first/last times, no empty cues.
+2. `dedupe_rolling`: table of (input cues → expected) covering exact repeat, prefix growth
+   ("hello" → "hello world"), tail/head overlap, and no-op on distinct cues; idempotent on its own output.
+3. `cues_to_segments`: windows are ≥60 s except the tail; every `text` starts with `"Spoken Words: "`;
+   `metadata` keys exactly as F4; concatenated text equals the deduped cue text joined by single spaces.
+4. `window_segments` regression: feeding the Whisper-shaped segments from a fixed list produces the same
+   output as a captured run of the old loop (capture it once from `main` code before refactoring and
+   commit as a fixture).
+5. `pick_track`: manual beats auto; `en` matches `en-US` when `en` is absent; returns `None` when neither.
+6. `build_ydl_opts`: with `YTDLP_PROXY` set → `proxy` present and no `cookiefile`; unset + cookies file
+   present (tmp) → `cookiefile` copied to the work dir and user agent set; `audio=False` → `skip_download`,
+   `writesubtitles`, `writeautomaticsub`, `subtitlesformat == 'json3'`, no postprocessors; `audio=True`
+   → same `format`/postprocessor as today.
+7. `process_message` with monkeypatched `fetch_captions`, `download_video`, `upload_results`,
+   `publish_progress`, `publish_completion_result`, and a fake message object: (a) `quality: standard`
+   and captions available → download never called, completion has `transcript_source='captions'`,
+   message acked; (b) captions `None` → download path runs, `transcript_source='whisper'`; (c)
+   `quality: whisper` → `fetch_captions` never called; (d) duration over cap → completion `failed` with
+   the limit text, acked, download never called; (e) missing `quality` behaves as (a).
+8. SIGTERM handler: calling it cancels a fake future and flips `service_ready`; a second call does
+   nothing.
+9. `py_compile` of both entry files and the two new modules (a test that imports them).
+
+### Done criteria
+
+- `pytest -q` green in the venv; both entry files and new modules compile; `git status` clean apart from
+  the files above; `Dockerfile.optimized` lists the new modules.
+- Commit message names the contract: request `quality`/`language`, completion
+  `transcript_source`/`language`/`duration_seconds`/`title`/`channel_title`, and
+  `MAX_VIDEO_DURATION_SECONDS`.
+- Not verified in this phase and said so in the handoff: a real yt-dlp caption download through the
+  proxy, the image build, and the live fallback. Those are the lead's deploy checklist items (live check:
+  one captioned video → `transcript_source: captions` and no audio-chunk uploads in the bucket; one
+  uncaptioned video → Whisper; rollout of the transcriptor no longer processes on the old pod after
+  SIGTERM).
+
+### Stop-and-escalate triggers
+
+- `info['subtitles']`/`automatic_captions` entries have no `json3` format for the chosen track (then use
+  `vtt` with a small parser; tell the lead which one shipped).
+- The Pub/Sub client version in `requirements-optimized.txt` does not support `cancel()` + `result()`
+  the way the plan assumes.
+- Anything that would require touching rag-widget in this phase.
+
+---
+
+## 7. Phase-2 outline (planned in full once P1 is handed to review)
+
+`feat/t2-cache-schema-import` on rag-widget `0863726`.
+
+- **Migration `017_transcript_cache.sql`** (+ `.down.sql`, mirrored into `init.sql`, validated by a new
+  `scripts/validate-migration-017.sh` modelled on `validate-migration-015-016.sh`):
+  `transcript_cache(id UUID PK default gen_random_uuid(), youtube_id VARCHAR(32) NOT NULL, source VARCHAR(16) NOT NULL CHECK IN ('captions','whisper'), language VARCHAR(16) NOT NULL, status VARCHAR(16) NOT NULL CHECK IN ('processing','completed','failed'), gcs_path TEXT, duration_seconds INTEGER, title VARCHAR(512), channel_title VARCHAR(255), error TEXT, created_at, updated_at, completed_at, UNIQUE(youtube_id, source, language))`;
+  `ALTER TABLE videos ADD CONSTRAINT fk_videos_transcript_cache FOREIGN KEY (transcript_cache_id) REFERENCES transcript_cache(id) ON DELETE SET NULL` (guarded by a `DO $$ … IF NOT EXISTS` block);
+  index on `videos(transcript_cache_id)`. VARCHAR+CHECK, not enums (T1 convention).
+- `src/db/models/TranscriptCache.ts` + association from `Video`.
+- `transcriptMemoryService`: `processTranscript` → `resolveVideoForCompletion(data)` (the existing
+  lookup ladder, unchanged) + `importTranscriptForVideo(video, transcriptData, opts)` (status writes,
+  resolver, chat-copilot import, widget status, events). Existing `transcriptMemoryService.test.ts` and
+  `transcriptMemoryService.enrichment.test.ts` must stay green unchanged.
+- New `src/services/transcription/transcriptCacheService.ts`: `canonicalPath(ytId, source, lang)`,
+  `copyToCache(fromGcsPath, ytId, source, lang)` (server-side `file.copy`), `markCompleted(...)`,
+  `markFailed(...)`, `findOrCreate(ytId, source, lang)` with `INSERT … ON CONFLICT DO NOTHING RETURNING` +
+  re-select (used by P3). On a completion that carries `transcript_source` (or defaults to `'whisper'`),
+  the service copies and upserts, then stamps the video's `transcript_cache_id`, `transcript_source`,
+  `language`.
+- `videoProcessor.queueVideosForProcessing` passes `quality` and `language` from the video's ingest job
+  (`Video.ingestJobId` → `IngestJob.quality/language`) into `publishVideoProcessingMessage`; dashboard
+  videos (no job) send nothing, which the worker treats as `standard`.
+- Tests: migration script both orders; cache service unit tests (path format, conflict behaviour with a
+  mocked model, status transitions); completion handler test that a completion with
+  `transcript_source: captions` ends with a `completed` cache row and the video stamped; refactor
+  regression tests.
+
+P3 and P4 are outlined in section 4 and will be planned in full against the P2 head, as in T1.
+
+---
+
+## 8. OpenAPI changes T2 will need (for the lead; P4 lists the exact items again)
+
+- `GET /v1/videos/{youtubeId}/transcript` (`read` scope, non-spending): query `format=json|text`
+  (default `json`), `collection_id` (required in T2); 200 `application/json` with
+  `{ youtube_id, transcript_source, language, duration_seconds, segments: [{start_seconds, end_seconds, text}] }`
+  or `text/plain`; 404 when the caller owns no collection where the video is `completed`.
+- `IngestQuote`/job/video objects: `transcript_source`, `language` on the source/video item.
+- `/v1/query` and `/v1/collections/{id}/query`: `citations[]` items now populated (`locator.url`;
+  `locator.start_seconds` only if R3 is extended to chat-copilot later).
