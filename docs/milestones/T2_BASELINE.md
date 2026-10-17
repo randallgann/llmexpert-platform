@@ -430,3 +430,35 @@ P3 and P4 are outlined in section 4 and will be planned in full against the P2 h
 - `IngestQuote`/job/video objects: `transcript_source`, `language` on the source/video item.
 - `/v1/query` and `/v1/collections/{id}/query`: `citations[]` items now populated (`locator.url`;
   `locator.start_seconds` only if R3 is extended to chat-copilot later).
+
+## 9. Lead rulings on §5 and P1 clearance (2026-10-17, intake-lead)
+
+- **R1 — accepted as recommended.** `waiting_cache` is `processing_status='pending'` +
+  `processing_stage='waiting_cache'` + `transcript_cache_id`. No enum change in 017.
+- **R2 — bucket confirmed, with a security condition.** `TRANSCRIPT_CACHE_BUCKET` defaults to
+  `rag-widget-transcription-outputs`. Write access is proven: api-service and the transcriptor mount the
+  same `gcp-secrets` key at the same path, and the transcriptor writes completions there today.
+  **Finding (lead, `gsutil iam get`, read-only):** that bucket carries `roles/storage.objectAdmin` for
+  `allUsers`, i.e. anyone on the internet can read, overwrite and delete every transcript in it. This is a
+  pre-existing production misconfiguration, not T2's doing, but T2 would put the paid transcript cache
+  there and the plan's "the cache can't be read for free" gate would be meaningless. Escalated to the
+  owner. Ruling: build P2/P3 against this bucket as planned (nothing in the code depends on the ACL),
+  and the `release/t2` deploy checklist gets a blocking step "remove the `allUsers` binding (and confirm
+  the SA still writes) before the first cache copy". The rig does not change IAM.
+- **R3 — accepted.** Fill `citations` with `source_id`, `title`, `snippet`, `score`, `locator.url` from
+  the persisted chat-copilot message, on both the collection and legacy paths and in the streaming
+  branch if cheap. `locator.start_seconds` is deferred to a chat-copilot change; the lead adds it to the
+  plan's open items. OpenAPI: `locator` stays an object with optional `url` and optional `start_seconds`.
+- **R4 — accepted.** `quality ∈ {standard, whisper}`, absent → `standard`; `model_type` keeps selecting
+  the Whisper model; completion `language` = caption track language, else the request's `language`,
+  else `'en'`.
+- **Deploy order — accepted:** P1 transcriptor image first and independently (it is backward
+  compatible), then P2+P3+P4 from a `release/t2` branch with migration 017 via the init container.
+- **Python version note for the builder:** the image runs Python 3.10; write for 3.10 (no 3.11+ syntax)
+  whatever interpreter the venv uses locally. The P1 plan's `python3.13` is "whatever ≥3.10 is installed".
+- **Jest timeouts** in `userApiKeyController.test.ts` on a loaded first run: recorded as load-sensitive on
+  `main`, not a baseline failure; a phase whose run shows the same two timeouts re-runs that file alone
+  and reports both results.
+
+**P1 cleared.** Planner hands `feat/t2-captions-worker` (§6) to the builder as a queue packet. Reviewer
+gets it after the builder's handoff, same flow as T1.
