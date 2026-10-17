@@ -147,7 +147,7 @@ sequenceDiagram
     CC-->>VPS: imported
     VPS->>PG: videos.status completed
     VPS->>J: onVideoTerminal(video, completed)
-    J->>PG: videos_completed++ ; status stays processing until all terminal
+    J->>PG: videos_completed++, status stays processing until all terminal
   end
   J->>PG: UPDATE ingest_jobs SET status completed WHERE status <> 'completed'
   C->>R: GET /v1/jobs/{id} (free, scope read)
@@ -177,7 +177,7 @@ sequenceDiagram
   C->>R: POST /v1/transcribe {url: age-gated Tq92D6wQ1mg, quote_id}
   R->>J: accept()
   J->>T: debitUsd 200 000 micros
-  T->>PG: users.trial_tokens_remaining -633 ; token_transactions ingest -633
+  T->>PG: users.trial_tokens_remaining -633, token_transactions ingest -633
   J->>PS: publish video-processing
   R-->>C: 202 job processing, price_usd 0.20
   PS->>TR: message
@@ -189,7 +189,7 @@ sequenceDiagram
   VPS->>J: onVideoTerminal(video, failed, error)
   J->>J: refund share for this video = min(line price, remaining debit)
   J->>T: refund 200 000 micros
-  T->>PG: token_transactions refund +633 (ingest-refund:…) ; users.token_balance +633
+  T->>PG: token_transactions refund +633 (ingest-refund:…), users.token_balance +633
   J->>PG: ingest_jobs credited_usd_micros 200 000, videos_failed 1, status failed, error
   C->>R: GET /v1/jobs/{id}
   R-->>C: failed, credited_usd 0.20, error text
