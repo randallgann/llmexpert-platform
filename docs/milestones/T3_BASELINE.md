@@ -742,3 +742,164 @@ records the exact package versions resolved.
   passthrough when a principal is already set — accepted as written.
 
 **P2 cleared**, to queue on the P1 handoff head.
+
+---
+
+## 10. Phase-3 plan: `feat/t3-x402-settle-path` (drafted 2026-10-17 against the P2 head-to-be; hand off on the P2 handoff head once intake-lead clears it)
+
+### Objective
+
+Money moves, in the locked order: bind → verify → identify the payer → cheap pre-validation → settle →
+ledger → credit the shadow wallet → create the collection and job through the **existing** `accept()`
+(or run the **existing** collection query) with a synthesized payer principal → mint `ct_` →
+`PAYMENT-RESPONSE`. Settle refused → 402 and nothing created. Settle unknown → 502 with the facts and
+nothing created (R8). Job creation fails after settle → the credit stays in the shadow wallet, the
+payment is `credited`, the caller gets the facts. Replay of a nonce or a consumed quote → 409, nothing
+created (R10). Plus the 30-day retention sweep (R4) and the reconciliation script (R8).
+
+### Assumptions
+
+- Branch off the P2 handoff head; P2 rework merged forward. Never `main`, never push.
+- All P2 pieces exist as planned (`req.x402`, protocol wrappers, outcomes, ledger, `consumeQuote`).
+- **F13 (found while drafting): two more key-shaped FKs.** `ingest_jobs.api_key_id` (015) and
+  `token_transactions.api_key_id` (012) both `REFERENCES programmatic_api_keys(id)`, so the sentinel
+  `keyId 'x402'` must **never** reach a column: `accept()` passes `apiKeyId: principal.authMode === 'x402' ? null : principal.keyId`
+  to `IngestJob.create` and `debitUsd`; `chargeFlatFee` likewise; `recordSpendInRedis(principal.keyId, …)`
+  is harmless (Redis only) but is skipped for x402 to keep the key spend counters clean. A test asserts
+  no `'x402'` string is ever written to a model.
+- The payer principal: `{ authMode: 'x402', keyId: 'x402', publicKeyId: 'x402', ownerUserId: payerUser.id, scopes: ['read','write','query'], allChannels: true, allowedChannelIds: [], rateLimitPerMinute: 30, tokenBudgetPeriod: null }`
+  (R1). `checkIngestBudget` then checks only the owner wallet, which the credit has just funded.
+- Payer identity = the address the **facilitator** recovered on verify (`payer`), cross-checked equal
+  to `payload.payload.authorization.from`; never a header.
+- Credits are tokens via `usdMicrosToTokens` (R2); the debit uses the same conversion, so a settled
+  transcribe leaves the shadow wallet at exactly its pre-payment balance plus any per-video refunds
+  (which then stay as credit the payer can spend on later queries — the plan's "credit to the shadow
+  wallet (no on-chain refunds)").
+
+### Flow (the middleware's signed branch, replacing P2's 501)
+
+0. `req.x402.payload` decoded (P2). `nonce = nonceOf(payload)`; malformed/absent → 400.
+1. **Replay guard:** `x402Ledger.findByNonce(network, nonce)` → row exists → **409** problem
+   `This payment authorization was already presented` with extensions `{ payment_id, status, tx_hash?, job_id?, collection_id? }`
+   (never a 402: a 402 would make the client sign a new nonce). Settled rows answer the same 409 (R10:
+   "replay → 409, nothing created").
+2. **Binding (R10):** `findMatching(accepts, payload)` must return the rebuilt requirements;
+   `payload.accepted.amount === requirements.amount` (= the quote's `price_usd_micros` for transcribe,
+   the flat fee for query); for transcribe `payload.accepted.extra.quote_id` must equal the quote the
+   middleware re-read in this request and that quote must be live (`readQuote` non-null, not expired);
+   `accepted.payTo` === `X402_PAY_TO`, `network` === configured. Any mismatch → 402 with a **fresh**
+   `PAYMENT-REQUIRED` (new quote if the old one expired) and `error` text naming the field; logged
+   `x402-verify-failed` cause buyer / `binding`.
+3. **Verify:** `x402Protocol.verify(payload, requirements)` → `classifyVerify`: `invalid` → 402 with
+   the redacted reason + fresh `PAYMENT-REQUIRED`, log buyer; `rejected`/`unreachable`/`auth-failed`/
+   `malformed` → **503** problem `payment facilitator unavailable` (`Retry-After: 30`), log
+   facilitator/config; nothing moved in any of these. `valid` → `payer` (address).
+4. **Payer:** `ensurePayerUser(network, payer)` (P1) → `payerUser`; build the payer principal.
+5. **Pre-validation (cheap, before settle):** transcribe: the quote's sources still expand to ≥1 video
+   (already true by the quote cache; no new YouTube calls), title valid; query: the collection exists
+   and `collection.userId === payerUser.id` (**payer == owner rule**) else 403 `This collection is not
+   owned by the paying address` — before settle so a wrong-owner payment costs nothing; also the
+   collection has ≥1 completed video else 409 `collection is not ready`.
+6. **Settle:** `x402Protocol.settle(payload, requirements)` → `classifySettle`:
+   - `refused` → ledger `recordVerified` + `markFailed` (one row, status `failed`, reason), 402 with
+     `PAYMENT-RESPONSE { success: false, errorReason }` and a fresh `PAYMENT-REQUIRED`, log
+     `x402-settle-failed`. Nothing created.
+   - `unknown` → ledger row status `unknown` with `tx_hash` if named, **502** problem
+     `settlement result unknown; do not pay again` with extensions `{ payment_id, tx_hash?, authorization_nonce, pay_to, amount_atomic, check: 'look up the transaction (or the nonce on the USDC contract) before paying again; presenting the same PAYMENT-SIGNATURE again is safe' }`
+     (and on replay step 1 answers 409 with the same facts), log `x402-settle-unknown`. The SDK's single
+     `settlement_pending` retry happens inside `settle()`. Nothing created.
+   - `settled` → step 7.
+7. **One transaction (`sequelize.transaction`):** `x402Ledger.recordVerified(...)` then `markSettled(id, tx)`
+   (or a single insert with status `settled`; the builder picks, tests cover both transitions),
+   `tokenTrackingService.creditUsd(payerUser.id, amountMicros, \`x402:${paymentId}\`, paymentId, t)`,
+   commit. From here the payer owns the money as wallet credit whatever happens next.
+8. **Side effect through the existing code:**
+   - transcribe: `createCollectionRow(payerPrincipal, title)` (P1's x402 branch skips `ApiKeyChannel`),
+     then `ingestJobService.accept(payerPrincipal, collection, { quote_id }, nonce)` with
+     `idempotencyKey = nonce` (the plan's "nonce = idempotency key"; `ingest_jobs.idempotency_key` is
+     unique per user, and the payer user is per address, so a replayed nonce that somehow passed step 1
+     still resolves to the same job). `accept()` debits the just-credited wallet at the quote price
+     (`apiKeyId null`, F13). On success: `IngestJob.update({ x402PaymentId })`, `consumeQuote(quote_id)`,
+     `collectionTokenService.mint(collection.id)`, `x402Ledger.markCredited? no — stays settled`
+     (status `settled` = money in, job exists; `credited` is reserved for "money kept as credit, no
+     job"). On throw: `cleanupQuietly(collection)` (existing), ledger `markCredited(id)` with the error,
+     **500** problem `payment settled but the job could not be created; the amount is credited to your
+     wallet` with `{ payment_id, tx_hash, credited_usd }`, log `x402-job-failed`.
+   - query: `v1QueryService.query({ principal: payerPrincipal, channel: collection, question, sessionId, billing: 'flat' })`
+     (debits the flat fee from the credit, `apiKeyId null`); on throw after settle: same `credited` +
+     500 shape (money kept; the next query can spend it).
+9. **Response:** `PAYMENT-RESPONSE` = `encodePaymentResponseHeader(settleResult)`; transcribe **202**
+   `mapJob(job)` + `collection_token` + `payment: { id, network, tx_hash, amount_atomic, payer }`; query
+   **200** the existing result + `payment`. `touchAccess(collection)` (R4) on both.
+10. `req.principal = payerPrincipal` is set only for the lifetime of this request; the controllers
+    are not called by the middleware — the middleware does steps 0–9 and `res.end()`s. (Alternative:
+    set `req.principal` and `next()` into the existing controller with a `req.x402.settled` flag; the
+    builder picks whichever keeps the controllers untouched; the plan's preference is the first so
+    `transcribe`/`queryCollection` stay key-only code paths.)
+
+### Other files
+
+- **`src/services/x402/x402RetentionSweep.ts`** (R4; `staleVideoSweep` pattern): every
+  `X402_RETENTION_SWEEP_MINUTES` (60), select `channels` with `kind='collection'` **joined to users with
+  `user_kind='x402_payer'`** and `last_accessed_at < now − X402_RETENTION_DAYS (30)` (null
+  `last_accessed_at` → use `created_at`), batch 50, `channelService.deleteChannel(id, userId)` each
+  (drops the Qdrant collection by the resolver, destroys the row; `collection_tokens` cascade), logs
+  one line per deletion with ids only; no-op under `NODE_ENV=test`; registered in `app.ts` beside the
+  other sweeps and stopped on shutdown. **Test (reviewer's ask): a keyed user's collection with an
+  older `last_accessed_at` is never selected.** `touchAccess(channel)` helper updates
+  `last_accessed_at` (throttled: skip if touched < 5 min ago) and is called from: P1's token verify,
+  `getJob`/`getCollection`/`listChannelSources`/transcript endpoint when the principal is a token or
+  x402 principal, and the paid query. Keyed users' collections are never touched (column stays null →
+  never selected, by the join anyway).
+- **`scripts/x402-reconcile-credit.ts`** (R8; ts-node, **dry-run by default**, `--apply` to write):
+  args `--payment <id> --tx <hash>`; loads the `unknown` row, prints the facts, and with `--apply`
+  runs step 7's transaction (`markSettled` from `unknown` + `creditUsd`) then `markCredited` — never
+  creates a job (the human decides whether to re-run the request with the credit). The lead's deploy
+  checklist carries "verify the tx on basescan before `--apply`".
+- **`/v1/usage` for a payer principal:** out of scope (keyed only); note for T4.
+- **`rag-widget/CLAUDE.md`:** the state machine (`verified → settled | failed | unknown`,
+  `settled → (job) | credited`), the 409/402/502/503 meanings, "never 402 after settle".
+
+### Tests (jest, offline; facilitator mocked at `x402Protocol.verify/settle`)
+
+1. Replay: a known nonce → 409 before any facilitator call (assert zero verify calls), with the
+   original job/collection ids when settled, with the unknown facts when unknown.
+2. Binding table: amount mismatch, unknown quote, expired quote, wrong payTo, wrong network → 402 +
+   fresh `PAYMENT-REQUIRED`, zero settle calls.
+3. Verify outcomes → status codes; payer mismatch (`verify.payer !== authorization.from`) → 402.
+4. Pre-validation: query on a collection owned by another user → 403 before settle; not-ready → 409.
+5. Settle refused → 402, ledger `failed`, no user/collection/job rows created (assert model mocks).
+6. Settle unknown → 502 with the facts, ledger `unknown` with tx when present, nothing created;
+   `settlement_pending` path.
+7. Settled transcribe: ledger `settled`, `creditUsd` once with the amount, `createCollectionRow` with
+   an x402 principal (no `ApiKeyChannel`), `accept()` called with `idempotencyKey = nonce` and
+   `apiKeyId null` reaching `IngestJob.create`/`debitUsd`, `consumeQuote` called, `ct_` minted, 202 body
+   shape, `PAYMENT-RESPONSE` decodes to the settle result, `last_accessed_at` touched.
+8. `accept()` throws after settle → `credited`, 500 with `credited_usd`, collection cleaned up, no
+   second credit.
+9. Settled query: owner rule, flat fee debited from the credit (`chargeFlatFee` with `apiKeyId null`),
+   200 + payment, `recordSpendInRedis` not called for x402.
+10. Sentinel never persisted: a property-style test over the mocked models asserts no create/update
+    payload contains `'x402'` in an id column.
+11. Retention sweep: selection (payer-owned + stale → deleted; keyed user's stale collection never
+    selected; payer-owned fresh never selected), batch cap, `deleteChannel` called with the owner id,
+    `NODE_ENV=test` no-op, `touchAccess` throttle.
+12. Reconcile script: dry-run writes nothing; `--apply` moves `unknown → settled`, credits once,
+    marks `credited`; refuses a non-`unknown` row.
+13. Existing: `ingestJobService.test.ts`, `ingestCompletionFlow.test.ts`, `v1CollectionController.test.ts`,
+    `v1TranscribeFlow.test.ts`, `v1QueryService.test.ts` green, assertions unchanged; guardrails green.
+
+### Done criteria / not verified
+
+As §4; review artifacts `docs/review/t3-p3/`. Not verified in P3: anything against a real facilitator
+or chain (P4's live check on Sepolia is the first); `settlement_pending` only as a mocked shape.
+
+### Stop-and-escalate triggers
+
+- `accept()` cannot be called with `apiKeyId null` without changing a model constraint (then the
+  FK fact in F13 was misread; stop).
+- The SDK's settle result cannot be re-encoded into `PAYMENT-RESPONSE` without the HTTP middleware
+  (then use `encodePaymentResponseHeader` from `@x402/core/http` directly; escalate only if that is
+  not exported).
+- Any temptation to answer 402 after a settle, or to retry settle beyond the SDK's one
+  `settlement_pending` retry.
