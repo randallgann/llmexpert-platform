@@ -1233,3 +1233,17 @@ Re-review artifacts committed on the forward branch `feat/t2-transcript-endpoint
 Builder: rag-widget `feat/t2-transcript-endpoint-citations` @ `49e5167` on P3 `1522511` (+ docs `95fa8a6`),
 unpushed. jest 1338 / 0, lint 0 / 1168, build ok; `openapi/` untouched (lead mirrors §14.7 + §14.8).
 Handoff note `docs/review/t2-p4/00-builder-handoff.md`. Last T2 phase.
+
+## 24. P4 closed; T2 code complete (2026-10-17 16:08Z)
+
+Reviewer cleared `feat/t2-transcript-endpoint-citations` @ `49e5167` (no blocking findings; independent
+1338 / 0, lint 0 / 1168, build green; R6 parallel/deadline/LRU bounds verified with the reviewer's own
+test). Final head **`e85073b`** = `49e5167` + the three review artifacts (docs only, verified by the lead).
+Lead's independent run in a throwaway worktree at `e85073b`: 1338 passed / 0 failed, lint 0 / 1168,
+`tsc --noEmit` clean; the branch fast-forwards from `main` `0863726` (8 commits: P2 `37a222a`, `a1c9ae0`,
+P3 `b2f45e9`, `667f075`, `1522511`, P4 `95fa8a6`, `49e5167`, `e85073b`), so `release/t2` is simply a branch at
+`e85073b`. OpenAPI mirrored from the P4 code by the lead (commit `cf4223a` on `docs/t2-in-progress`): new
+path `/videos/{youtubeId}/transcript`, `Transcript` + `TranscriptSegment` schemas, citation `source_id` and
+`locator` descriptions, `VideoSource.transcript_source`/`language`, `QueryResponse.citations` description,
+Collections tag. §14.7 item 4 (quote/job line `transcript_source`) was not implemented in code and is not
+mirrored. Parses; 15 paths, 41 schemas, no dangling refs.
