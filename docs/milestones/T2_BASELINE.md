@@ -1188,3 +1188,10 @@ artifacts are committed on the forward branch `feat/t2-cache-hit-dedupe` @ `b2f4
 the P2 branch — accepted, since `release/t2` is cut from P4's head which contains them. P2 head stays
 `a1c9ae0`. Lead's independent run in a throwaway worktree at `a1c9ae0`: 84 suites / 1225 passed /
 0 failed, lint 0 / 1168, `tsc --noEmit` clean. P3 in progress on top.
+
+## 20. P3 handed to review (2026-10-17 15:51Z)
+
+Builder: rag-widget `feat/t2-cache-hit-dedupe` @ `667f075` on P2 `a1c9ae0` (unpushed). jest 1291 / 0,
+lint 0 / 1168, build ok; `claim()` exercised against a real `postgres:15`. Five new env vars, all
+defaulted (for the `release/t2` checklist). Handoff note `docs/review/t2-p3/00-builder-handoff.md`.
+P4 queues on this head.
