@@ -462,3 +462,209 @@ P3 and P4 are outlined in section 4 and will be planned in full against the P2 h
 
 **P1 cleared.** Planner hands `feat/t2-captions-worker` (§6) to the builder as a queue packet. Reviewer
 gets it after the builder's handoff, same flow as T1.
+
+---
+
+## 10. Phase-2 plan: `feat/t2-cache-schema-import` (rag-widget; drafted 2026-10-17 against `main` @ `0863726`; hand off only when intake-lead clears it)
+
+### Objective
+
+Land the transcript cache's schema, model and write path without changing what any caller sees:
+migration 017 (`transcript_cache` + the FK T1 deferred), a `TranscriptCache` model, the
+`processTranscript` split the plan asks for, and a completion hook that copies every finished transcript
+to the canonical cache path and records it. Also forward the ingest job's `quality` and `language` to the
+worker (contract F3 + R4) so a P1 image, once deployed, does what the buyer paid for. No cache *reads*,
+no BullMQ, no waiters, no new routes: those are P3/P4. Dashboard and `/v1` behaviour is unchanged
+except that the Pub/Sub request carries two more fields and completed videos get three columns stamped.
+
+### Assumptions
+
+- Branch `feat/t2-cache-schema-import` off `main` at `0863726`. Never commit to `main`, never push.
+- R1 (stage, not enum), R2 (bucket `rag-widget-transcription-outputs`, IAM fixed by the owner before
+  deploy; code does not depend on the ACL), R4 (contract) hold. The worker may or may not be the P1 image
+  when this runs live: a completion without `transcript_source` is treated as `'whisper'`, without
+  `language` as the video's `language` else `'en'`, without `duration_seconds` as the video's
+  `duration_seconds` (nullable).
+- Cache rows are written for every successful video completion that resolves to a `videos` row, including
+  dashboard-initiated ones. Widget-content completions (`tryImportAsWidgetContent`) and documents are untouched.
+- The cache row's `gcs_path` is the canonical copy, never the worker's `<message_id>/results/...` path.
+  The original object stays where the worker put it (no deletes in T2).
+- The completion hook must never break the import: cache failures are logged and the video still completes
+  (money model unchanged: the job completes only after memory import, as T1 decided).
+- Docker Desktop is started by the builder for the migration validation; no real DB is touched.
+
+### Files to touch
+
+**Migration** (`rag-widget/database/`)
+
+- `migrations/017_transcript_cache.sql` (header format of 015; idempotent; validated by the new script):
+  ```sql
+  CREATE TABLE IF NOT EXISTS transcript_cache (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      youtube_id VARCHAR(32) NOT NULL,
+      source VARCHAR(16) NOT NULL CONSTRAINT transcript_cache_source_check CHECK (source IN ('captions','whisper')),
+      language VARCHAR(16) NOT NULL,
+      status VARCHAR(16) NOT NULL DEFAULT 'processing' CONSTRAINT transcript_cache_status_check CHECK (status IN ('processing','completed','failed')),
+      gcs_path TEXT,
+      duration_seconds INTEGER,
+      title VARCHAR(512),
+      channel_title VARCHAR(255),
+      error TEXT,
+      created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+      completed_at TIMESTAMP WITH TIME ZONE,
+      CONSTRAINT transcript_cache_unique_key UNIQUE (youtube_id, source, language)
+  );
+  CREATE INDEX IF NOT EXISTS idx_transcript_cache_status ON transcript_cache(status);
+  -- FK deferred from 015
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_videos_transcript_cache') THEN
+      ALTER TABLE videos ADD CONSTRAINT fk_videos_transcript_cache
+        FOREIGN KEY (transcript_cache_id) REFERENCES transcript_cache(id) ON DELETE SET NULL;
+    END IF;
+  END $$;
+  CREATE INDEX IF NOT EXISTS idx_videos_transcript_cache_id ON videos(transcript_cache_id);
+  COMMENT ON TABLE transcript_cache IS '...';  -- one line: shared per-public-video transcript, keyed by (youtube_id, source, language); gcs_path is the canonical copy
+  ```
+  Use the timestamp type the surrounding schema uses (check `ingest_jobs` in 015 and match it; do not
+  mix `TIMESTAMP` and `TIMESTAMPTZ` within T1/T2 tables). `gen_random_uuid()` requires `pgcrypto` or PG13+;
+  015 already relies on whatever `ingest_jobs.id` uses — copy that default verbatim.
+- `migrations/017_transcript_cache.down.sql`: drop the index on videos, drop the FK
+  (`ALTER TABLE videos DROP CONSTRAINT IF EXISTS fk_videos_transcript_cache`), drop the table. Note in
+  the header that `videos.transcript_cache_id` values are left in place (they were nullable, unreferenced
+  before 017), so a rollback is safe but a re-apply gets dangling ids only if rows were stamped between;
+  017 up therefore ends with
+  `UPDATE videos SET transcript_cache_id = NULL WHERE transcript_cache_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM transcript_cache c WHERE c.id = videos.transcript_cache_id)`
+  *before* adding the FK (idempotent, no-op on a fresh DB, and the only way the FK can be added after a
+  rollback). Say so in both headers.
+- `database/init.sql`: mirror the same statements after the 015/016 block (after
+  "videos: provenance and transcript columns" at ~L1217, since the FK needs the column). Never edit
+  `init.sql` alone.
+- `scripts/validate-migration-017.sh`, cloned from `validate-migration-015-016.sh`: baseline =
+  `git show main:database/init.sql` (must already contain `ingest_jobs` and `transcript_cache_id` and must
+  NOT contain `transcript_cache (`, otherwise refuse as contaminated); order A fresh working-tree
+  `init.sql`; order B main `init.sql` + 017 via psql; order R main `init.sql` + the compiled runner
+  (`npm run build` first) applying 017 and recording it in `schema_migrations`; idempotency (apply 017
+  twice); down then up; assertions: table exists, UNIQUE on `(youtube_id, source, language)`,
+  `fk_videos_transcript_cache` present, the two CHECKs reject bad values, an insert of a duplicate key fails,
+  `ON DELETE SET NULL` nulls `videos.transcript_cache_id` when the cache row is deleted, and the pre-FK
+  `UPDATE` cleans a planted dangling id. The script output goes into the review artifact verbatim.
+
+**Models** (`src/db/models/`)
+
+- New `TranscriptCache.ts`: fields as above (`youtubeId`, `source: 'captions'|'whisper'`, `language`,
+  `status: 'processing'|'completed'|'failed'`, `gcsPath`, `durationSeconds`, `title`, `channelTitle`,
+  `error`, `completedAt`), `tableName: 'transcript_cache'`, underscored field mapping like `IngestJob.ts`,
+  VARCHAR columns typed as `DataTypes.STRING` (not ENUM; the CHECK lives in SQL, same as `IngestJob`
+  says in its header), `associate(models)`: `hasMany(models.Video, { foreignKey: 'transcriptCacheId', as: 'videos' })`.
+- `Video.ts`: `belongsTo(models.TranscriptCache, { foreignKey: 'transcriptCacheId', as: 'transcriptCache' })`.
+  `transcriptCacheId` already exists as an attribute (015); make sure it is in the creation-optional list.
+- `src/app.ts:410` models record: add `TranscriptCache` (KC-16 comment explains why; a model absent here
+  never gets `associate()` called).
+
+**Services**
+
+- `src/services/transcription/transcriptMemoryService.ts`:
+  - Split `processTranscript(completionData)` (L579–750) into
+    `private async resolveVideoForCompletion(completionData): Promise<Video | 'widget-content' | null>`
+    (the lookup ladder L590–625 exactly as is, including the two `tryImportAsWidgetContent` returns, which
+    become the `'widget-content'` sentinel handled by the caller) and
+    `async importTranscriptForVideo(video: Video, transcriptData: TranscriptData, ctx: { videoUrl?: string; messageId?: string }): Promise<void>`
+    (L628–705: status 90/`memory_import` → channel → `resolveForChannel` → import request → 95 →
+    `importToChatCopilot` → `completed` 100 + widget status + `transcriptImported` event; on failure
+    `failed` 90 + `transcriptImportError` event, same messages). `processTranscript` becomes: resolve →
+    download from `transcript_location` → `importTranscriptForVideo`. The GCS download stays in
+    `processTranscript` so P3's cache-import worker can call `importTranscriptForVideo` with data it
+    fetched from the cache path. Export the `TranscriptData` interface (P3 needs it). Public, not private,
+    for `importTranscriptForVideo` (it is the P3 entry point); keep everything else private.
+  - **Cache hook** at the end of the success branch of `importTranscriptForVideo`, *after*
+    `updateVideoStatus(..., 'completed', 100, 'completed')` so the T1 accounting is unaffected and guarded
+    by try/catch that only logs: `await transcriptCacheService.recordCompletion({ video, transcriptLocation, completion })`
+    where `completion` carries the new optional fields. To get them there, widen `VideoCompletionMessage`
+    with `transcript_source?: 'captions'|'whisper'; language?: string; duration_seconds?: number; title?: string; channel_title?: string`
+    and pass `completionData` through `ctx`.
+- New `src/services/transcription/transcriptCacheService.ts` (class + singleton like the others; logger,
+  relative imports):
+  - `cacheBucket()` → `process.env.TRANSCRIPT_CACHE_BUCKET || 'rag-widget-transcription-outputs'`.
+  - `canonicalPath(youtubeId, source, language)` → `transcript-cache/${youtubeId}/${source}-${language}.json`;
+    `canonicalGcsUri(...)` → `gs://${bucket}/${path}`. `language` is lower-cased and validated against
+    `/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i`, else `'en'` (worker sends BCP-47-ish track codes like `en-US`).
+  - `findOrCreate(youtubeId, source, language, { transaction? })`: `sequelize.query` with
+    `INSERT INTO transcript_cache (youtube_id, source, language, status) VALUES (...) ON CONFLICT (youtube_id, source, language) DO NOTHING RETURNING id`
+    then `TranscriptCache.findOne` on the key; returns `{ row, created: boolean }`. (Written here because the
+    row creation must be one statement; P3 uses `created` to decide who publishes.)
+  - `copyToCache(fromGcsUri, youtubeId, source, language)`: parse `gs://bucket/path` the way
+    `downloadTranscriptFromGCS` does, `storage.bucket(src).file(path).copy(storage.bucket(cacheBucket()).file(canonicalPath(...)))`
+    (server-side copy, no download; overwrites: the canonical object for a key is always the latest
+    completion). Returns the canonical URI.
+  - `recordCompletion({ video, transcriptLocation, completion })`: derive
+    `source = completion.transcript_source ?? 'whisper'`, `language = completion.language ?? video.language ?? 'en'`,
+    `durationSeconds = completion.duration_seconds ?? video.durationSeconds ?? null`; `findOrCreate`; `copyToCache`;
+    `TranscriptCache.update({ status: 'completed', gcsPath, durationSeconds, title: completion.title ?? video.title, channelTitle: completion.channel_title ?? video.sourceYoutubeChannelTitle ?? null, error: null, completedAt: now }, { where: { id } })`;
+    then `Video.update({ transcriptCacheId: id, transcriptSource: source, language }, { where: { id: video.id } })`.
+    Any throw is caught by the caller's guard; log at error level with the key.
+  - `markFailed(id, error)` (used by P3 when the creator's job fails; defined here so the status set is
+    complete, with a unit test).
+- `src/services/messaging/pubSubService.ts`: `publishVideoProcessingMessage` input gains
+  `quality?: 'standard'|'whisper'; language?: string`; spread into the message only when present
+  (worker treats absence as `standard`/`'en'`, R4). `model_type` untouched.
+- `src/services/processing/videoProcessor.ts`: `queueVideosForProcessing` includes
+  `{ model: IngestJob, as: 'ingestJob', attributes: ['quality','language'], required: false }` in the
+  `Video.findAll` and passes `quality: video.ingestJob?.quality`, `language: video.ingestJob?.language ?? video.language ?? undefined`.
+  Dashboard videos have no job → no fields → worker default. Log line gains `quality`.
+- `src/config/environment.ts`: no new key required (the bucket is read via `process.env` in the service to
+  keep the config shape untouched); mention `TRANSCRIPT_CACHE_BUCKET` in the k3s overlay only on the
+  deploy checklist (default is right for production).
+
+### Tests (jest; `tests/unit/...` node project; mocks as in the neighbouring tests)
+
+1. `tests/unit/services/transcription/transcriptCacheService.test.ts`: `canonicalPath`/URI formatting and
+   language normalisation table; `findOrCreate` returns `created: true` on the first call and `false` when
+   the mocked `sequelize.query` returns no row; `copyToCache` calls `file.copy` with the canonical
+   destination (mock `@google-cloud/storage`) and returns the URI; `recordCompletion` with and without the
+   P1 fields (defaults `whisper` / video.language / `'en'`), stamps the video, and tolerates a storage throw
+   by rethrowing (the caller guards).
+2. `tests/unit/services/transcription/transcriptMemoryService.split.test.ts`: `resolveVideoForCompletion`
+   ladder (correlation id → UUID → unambiguous YouTube id → widget-content sentinel) with the same mocks as
+   `transcriptMemoryService.test.ts`; `importTranscriptForVideo` success path calls `updateVideoStatus`
+   90 → 95 → 100 in order and then `transcriptCacheService.recordCompletion` once; a cache throw does not
+   change the video's `completed` status or the emitted events; import failure sets `failed` and never calls
+   `recordCompletion`.
+3. Existing `transcriptMemoryService.test.ts`, `transcriptMemoryService.enrichment.test.ts`,
+   `ingestCompletionFlow.test.ts`, `videoProcStatusSubscriber.test.ts` stay green **unchanged** (if one needs a
+   new `jest.mock` for `transcriptCacheService`, add the mock in that file and say so in the handoff; do not
+   alter assertions).
+4. `tests/unit/services/processing/videoProcessor.quality.test.ts`: a video with an ingest job publishes
+   `quality`/`language`; a dashboard video publishes neither key; `model_type` still present.
+5. `tests/unit/services/messaging/pubSubService.test.ts` (extend or add): message spread includes the two
+   keys only when provided.
+6. Migration: `scripts/validate-migration-017.sh` passing, output pasted into the review artifact.
+7. Guardrails: `nameGuardrail.test.ts` and `collectionNameRegression.test.ts` green (nothing here names a
+   collection; the resolver is untouched).
+
+### Done criteria
+
+- Full `npx jest --ci` at 0 failures (see §1 for the known load-sensitive file), `npm run lint` 0 errors
+  and ≤1168 warnings, `npm run build` clean (the migration runner is compiled by it).
+- 017 + `.down.sql` + `init.sql` mirror + validation script all committed; script run recorded.
+- Committed on the branch; review artifacts under `docs/review/t2-p2/` as in T1.
+- Not verified in this phase (say so in the handoff): a real GCS copy (mocked), the live completion from
+  a P1 worker (contract only), the IAM fix (owner). Deploy checklist items for the lead: bucket IAM
+  (blocking), `TRANSCRIPT_CACHE_BUCKET` if ever different, first live completion shows a `transcript_cache`
+  row with `status='completed'` and an object at the canonical path.
+
+### Stop-and-escalate triggers
+
+- `ingest_jobs.id` default is not `gen_random_uuid()` and no equivalent is available (tell the lead which
+  default 015 used; use the same).
+- `Video.findAll` with the `ingestJob` include breaks an existing test's mock shape in a way that needs
+  assertion changes.
+- Any need to touch `knowledgeContextResolver.ts`, `tokenTrackingService.ts`, `ingestJobService.ts`
+  accounting, or `v1*` controllers in this phase.
+
+### What P3 will build on (so nothing here is designed twice)
+
+`findOrCreate(..).created`, `markFailed`, `canonicalGcsUri`, the exported `TranscriptData`, and the public
+`importTranscriptForVideo(video, data, ctx)` are the P3 entry points: accept-time cache check, the
+`cache-import` BullMQ worker (download from `canonicalGcsUri` with the existing array-format parser →
+`importTranscriptForVideo`), the `waiting_cache` stage and the fan-out on `recordCompletion`.
