@@ -1332,3 +1332,21 @@ counts 16 commits including the branch's own docs commit), clean, unpushed. Buil
 / 1 skipped, 1807 / 13 skipped / 0 failed; lint 0 / 1168; build exit 0 (3 webpack warnings, pre-existing).
 Matches the lead's run at `b230b21`. Checklist `T3_DEPLOY_CHECKLIST.md`: Sepolia first (no secret
 needed), mainnet last. Rig idle.
+
+## 25. T3 deploy (Sepolia stage) by intake-lead on the owner's instruction — in progress (2026-10-17)
+
+- `x402-cdp` Secret created by the owner (§14). Owner approved the transcriptor captions hotfix in chat;
+  it ran through the full flow in minutes and is cleared at `fade929` (final `79143f9`, 128 pytest; lead's
+  independent run 128 / 0) — deploy pending the owner's word.
+- release/t3: lead committed the one placeholder (`APISIX_TRUSTED_INGRESS_CIDR 10.42.0.0/24`, commit
+  `4a41e13` on `release/t3`); rollback tag `api-service:pre-t3`; image built and pushed 22:2xZ; migration
+  **018 applied** by the init container; `kubectl diff -k` showed exactly five resources (api-service env,
+  apisix-config, gcp-config, ingress, the configure Job) and the overlay was applied; the configure Job
+  applied **five routes**; `/.well-known/x402` → 200 with both resources on `eip155:84532`; facilitator
+  probe PASS against the deployed config.
+- **Live finding → rework 1 (MUST-FIX):** unpaid `POST /v1/transcribe` through the gateway answers
+  **502**: APISIX logs "upstream sent too big header" — the `PAYMENT-REQUIRED` header (base64 of the
+  PaymentRequired with the Bazaar extension examples) exceeds nginx's 4 KiB default proxy buffer;
+  ingress-nginx has the same default. Keyed route unaffected. Packet to the builder: decide (with a
+  source) whether the header may omit `extensions`, and raise the buffers on both layers with tests.
+  The builder's local APISIX used an echo upstream, so the real header size was never exercised.
