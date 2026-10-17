@@ -120,7 +120,8 @@ tags:
   - name: Collections
     description: >
       Transcription API (T1): collections of any-URL YouTube content, exact
-      quotes, one-shot transcribe, and ingest jobs.
+      quotes, one-shot transcribe, and ingest jobs. T2 adds the transcript
+      cache (captions first) and `GET /videos/{youtubeId}/transcript`.
   - name: Usage
     description: Metering, quota, and spend for the calling key.
 
@@ -632,6 +633,61 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /videos/{youtubeId}/transcript:
+    parameters:
+      - name: youtubeId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[A-Za-z0-9_-]{11}$' }
+        description: The YouTube video id.
+    get:
+      tags: [Collections]
+      operationId: getVideoTranscript
+      summary: Get a video's transcript (free)
+      description: >
+        The transcript of a video that is `completed` in one of the caller's
+        collections, served from the transcript cache (T2). `collection_id` is
+        required in T2 (T3 adds a `collection_token` alternative). A read, not a
+        spending route. Videos imported before the transcript cache existed
+        return 404 with a `detail` saying the transcript predates the cache.
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [read]
+      parameters:
+        - name: collection_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+          description: A collection owned by the caller in which the video is completed.
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [json, text], default: json }
+      responses:
+        '200':
+          description: "The transcript. Sent with `Cache-Control: private, max-age=3600`."
+          headers:
+            Cache-Control:
+              schema: { type: string, example: 'private, max-age=3600' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transcript' }
+            text/plain:
+              schema:
+                type: string
+                description: One `[H:MM:SS] text` line per segment.
+                example: "[0:00:00] Alright, so here we are in front of the elephants.\n[0:00:12] The cool thing about these guys is..."
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: >
+            The collection is not owned by the caller, the video is not completed in
+            it, or the transcript predates the cache (see `detail`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /usage:
     get:
       tags: [Usage]
@@ -851,6 +907,9 @@ components:
           description: The generated answer.
         citations:
           type: array
+          description: >
+            Populated for transcript-grounded answers since T2 (collection queries,
+            channel queries and chat); empty when retrieval returned no transcript passages.
           items: { $ref: '#/components/schemas/Citation' }
         session_id:
           type: string
@@ -878,7 +937,12 @@ components:
       required: [type, source_id]
       properties:
         type: { $ref: '#/components/schemas/SourceType' }
-        source_id: { type: string, example: src_71b0e4 }
+        source_id:
+          type: string
+          example: src_71b0e4
+          description: >
+            The source id of the cited video when the citation resolves to a source
+            in the queried collection or channel; otherwise the retriever's document id.
         title: { type: string }
         snippet: { type: string }
         score:
@@ -895,11 +959,14 @@ components:
               properties:
                 start_seconds:
                   type: number
-                  description: Start offset of the cited passage.
+                  description: >
+                    Start offset of the cited passage, derived from the transcript cache
+                    (T2). Absent when the video predates the cache or the lookup did not
+                    complete within its budget.
                 url:
                   type: string
                   format: uri
-                  description: Deep link to the cited timestamp.
+                  description: The video's watch URL. Absent when the citation did not resolve to a source.
 
     DocumentCitation:
       allOf:
@@ -1143,6 +1210,13 @@ components:
             youtube_video_id: { type: string }
             url: { type: string, format: uri }
             duration_seconds: { type: integer }
+            transcript_source:
+              type: string
+              enum: [captions, whisper]
+              description: What produced the transcript (T2). Present once the video is completed.
+            language:
+              type: string
+              description: The transcript's language, the caption track's when the worker reported one (T2).
 
     DocumentSource:
       allOf:
@@ -1281,6 +1355,41 @@ components:
             title:
               type: string
               description: Title for the new collection. Defaults to a generated title.
+
+    Transcript:
+      type: object
+      required: [youtube_id, source_id, collection_id, transcript_source, language, track_language, duration_seconds, title, segments]
+      properties:
+        youtube_id: { type: string, example: jNQXAC9IVRw }
+        source_id:
+          type: string
+          description: The video's source id within the collection (as listed by the sources endpoints).
+        collection_id: { type: string, format: uuid }
+        transcript_source:
+          type: [string, 'null']
+          enum: [captions, whisper, null]
+          description: What produced the transcript. Null when unknown.
+        language:
+          type: string
+          description: The requested language, i.e. the transcript cache key (e.g. `en`).
+        track_language:
+          type: [string, 'null']
+          description: Caption track actually used; may differ from the requested `language`. Null when unknown.
+        duration_seconds: { type: [integer, 'null'] }
+        title: { type: [string, 'null'] }
+        segments:
+          type: array
+          items: { $ref: '#/components/schemas/TranscriptSegment' }
+
+    TranscriptSegment:
+      type: object
+      required: [start_seconds, end_seconds, text]
+      properties:
+        start_seconds: { type: number }
+        end_seconds: { type: number }
+        text:
+          type: string
+          description: Spoken words of the segment (~60 s windows), without any embedding prefix.
 
     IngestQuoteLine:
       type: object
