@@ -1219,3 +1219,11 @@ P4 (already started on `667f075`) merges the rework forward.
 transitions on the cache row are conditional; jest 1299 / 0, lint 0 / 1168; reviewer fixtures 2/2. New
 defaulted env: `CACHE_IMPORT_ATTEMPTS`, `CACHE_IMPORT_BACKOFF_MS` (seven P3 env vars in total, all
 defaulted). Merged forward into P4.
+
+## 22. P3 closed (2026-10-17 15:59Z)
+
+Reviewer cleared `feat/t2-cache-hit-dedupe` @ `1522511` after the R8 rework: original repros 2/2 pass,
+independent 1299 / 0, lint 0 / 1168, build green, retry/refund integration verified both directions.
+Re-review artifacts committed on the forward branch `feat/t2-transcript-endpoint-citations` @ `95fa8a6`
+(docs only, as with P2). P3 head stays `1522511`. Lead's independent run in a throwaway worktree:
+1299 passed / 0 failed, lint 0 / 1168, `tsc --noEmit` clean. P4 in progress on top.
