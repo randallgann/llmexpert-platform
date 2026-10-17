@@ -936,3 +936,156 @@ download through the proxy (the json3 fixture is synthetic), a possible PO-token
 the image build (`Dockerfile.optimized`), live Whisper fallback, SIGTERM drain on a real pod (relies on
 `subscribe(await_callbacks_on_shutdown=True)`, present in google-cloud-pubsub 2.43 which the pinned
 requirements provide). Builder moved on to P2 (amended packet).
+
+---
+
+## 14. Phase-4 plan: `feat/t2-transcript-endpoint-citations` (rag-widget; drafted 2026-10-17 against the P3 head-to-be; hand off only when intake-lead clears it and P3 has a head)
+
+### Objective
+
+Expose what the cache holds and fix what the query answers omit: `GET /v1/videos/{youtubeId}/transcript`
+(ownership-gated, served from the canonical cache object) and `/v1` query `citations` filled from
+chat-copilot's persisted message on both billing paths. Includes the OpenAPI change list for the lead
+(§14.7). No schema change, no worker change, no new spend.
+
+### Assumptions
+
+- Branch `feat/t2-transcript-endpoint-citations` off the P3 head. Never commit to `main`, never push.
+- R3 holds: `locator.url` yes, `locator.start_seconds` deferred (see R6 below for a rag-widget-only
+  opportunity the lead may take or leave). F12 holds: collection tokens are T3, so T2 gates on ownership.
+- The gateway needs no route change: `kubernetes/base/apisix/routes/v1-api.json` matches `/v1/*` for
+  GET, and `requiredScopeFor` already returns `read` for any GET; `isSpendingRoute` is false for GET. Both
+  get a unit assertion, not a code change.
+- The endpoint reads only the cache (P2/P3 `transcriptCacheService.readTranscript(row)`); the worker's
+  per-message output path is not persisted on `videos`, so a video completed before 017 has no transcript
+  to serve and gets 404 with a clear detail (the lead may list "backfill cache rows for existing videos" as
+  a later ops item; not T2).
+- Chat-copilot is read-only for us: the persisted message is fetched over the same internal HTTP call
+  `fetchLatestMessageUsage` already makes (`GET /chats/{chatId}/messages?skip=0&count=3`), and its
+  `citations[]` items are `{ link, sourceContentType, sourceName, snippet, relevanceScore }` (System.Text.Json
+  default camelCase; `CopilotChatMessage.Citations` has no `JsonPropertyName`, same as `tokenUsage`, which
+  rag-widget already reads this way). What `link`/`sourceName` contain for a transcript hit is set inside
+  chat-copilot's import process (`DocumentId = video_{VideoId}_{NNN}` goes in; the Kernel Memory citation
+  comes out) and is **not verified locally**: the builder's unit tests cover both "link carries
+  `video_<id>_<NNN>`" and "it does not", and the live check records the real shape.
+
+### 14.1 `GET /v1/videos/{youtubeId}/transcript`
+
+- `src/api/routes/v1Routes.ts`: `router.get('/videos/:youtubeId/transcript', getVideoTranscript);` beside
+  the other GETs (no idempotency, no spend gate).
+- New `src/api/controllers/v1/v1TranscriptController.ts` `getVideoTranscript`:
+  1. `youtubeId` must match `/^[A-Za-z0-9_-]{11}$/` else 400 problem with `field: youtubeId`.
+  2. `collection_id` (query) required string else 400; `format` ∈ `json|text`, default `json`, else 400.
+  3. `authorizeCollectionAccess(principal, collection_id, 'read')` — move the `authorizeCollection`
+     helper from `v1CollectionController.ts` into `services/programmaticApiKey/authorization.ts` as an
+     exported function (404 when the channel is not a collection, as today) and have the collection
+     controller import it. Behaviour identical; the P3 (T1) ruling that item getters do not filter by kind is
+     untouched because this is a collection-scoped endpoint by design.
+  4. `Video.findOne({ where: { channelId: collection.id, youtubeId, processingStatus: 'completed' } })`
+     else 404 `No completed transcript for video '<id>' in collection '<cid>'.`
+  5. Cache row: `video.transcriptCacheId` → `TranscriptCache.findByPk`, must be `status='completed'`;
+     else fallback `TranscriptCache.findOne({ youtubeId, status: 'completed', language: normalizeLanguage(video.language) })`
+     preferring `quality='whisper'`; else 404
+     `Transcript for video '<id>' is not in the cache (imported before the transcript cache existed).`
+  6. `data = await transcriptCacheService.readTranscript(row)`; GCS failure → 502 problem
+     (`problems.badGateway` if it exists, else 500 via the error handler; say which).
+  7. `json`: `{ youtube_id, source_id: <the id mapVideoSource emits for this video>, collection_id, transcript_source: row.source, language: row.language, duration_seconds: row.durationSeconds, title: row.title ?? video.title, segments: [{ start_seconds, end_seconds, text }] }`
+     with the `"Spoken Words: "` prefix stripped from `text` (that prefix is an embedding hint, not
+     content). `text`: `text/plain; charset=utf-8`, one line per segment `[H:MM:SS] <text>`.
+  8. `Cache-Control: private, max-age=3600` on 200; `Content-Disposition` not set.
+- `src/api/controllers/v1/mappers.ts`: nothing new except `mapVideoSource` gains `transcript_source` and
+  `language` when present (nullable), which the OpenAPI list already carries from §8.
+- Logging: one info line per 200 with key id, collection id, youtube id, format, segment count (no text).
+
+### 14.2 Citations on `/v1/query`, `/v1/collections/{id}/query`, `/v1/chat`
+
+- `src/services/widget/widgetService.ts`: replace `fetchLatestMessageUsage(chatId, headers)` with
+  `fetchLatestAssistantMessage(chatId, headers): Promise<{ usage: {promptTokens, completionTokens}; citations: Array<{ link, sourceName, snippet, relevanceScore, sourceContentType }> }>`
+  (same request, same newest-first `authorRole === '1'` pick, but choose the first assistant message, and
+  read `tokenUsage` from it if present; `citations` default `[]`). In both the non-streaming path
+  (L418–424) and the SSE path (L300–326): when `data.sources` is empty and the fetched message has
+  citations, set `sources = citations.map(c => ({ documentId: c.link || c.sourceName, title: c.sourceName, relevanceScore: c.relevanceScore, snippet: c.snippet }))`.
+  The streaming branch that returns `sources: []` (L364) gets the same fetch after the stream ends (R3
+  "if cheap": it is one GET, and `/v1/chat` already makes it for usage).
+  When both token numbers are zero, log at debug the keys of the persisted `tokenUsage` object (or
+  "absent") so the live check can see why `input_tokens` is 0 without a code change.
+- `src/services/v1/v1QueryService.ts` `mapCitations(sources, channel)`:
+  - `source_id`: if `documentId` matches `/^video_([0-9a-f-]{36}|[A-Za-z0-9_-]{11})_(\d{3})$/` use group 1,
+    else the raw `documentId`. (Group 1 is whatever rag-widget sent as `contentId` at import, which is the
+    completion's `video_id`: the DB UUID since T0, a YouTube id for pre-T0 imports.)
+  - `locator.url`: resolve the ids above against `Video.findAll({ where: { channelId: channel.id, [Op.or]: [{ id: uuids }, { youtubeId: ytIds }] }, attributes: ['id','youtubeId'] })`
+    once per response; for each resolved video `https://www.youtube.com/watch?v=<youtubeId>`; unresolved →
+    `locator: {}` as today. Dedupe citations by `source_id` keeping the highest `score`.
+  - `type` stays `'video'` (transcript sources only in T2).
+- **R6 (optional, lead's call):** when group 2 (`NNN`, the segment index at import) is present and the
+  resolved video has a completed cache row, `start_seconds` = `segments[NNN].start_seconds` from the cache
+  object (one `readTranscript` per distinct video per response, bounded by the citation count, ≤ 10). This
+  would make `locator.start_seconds` rag-widget-only without reopening R3's chat-copilot deferral. Cost:
+  up to N small GCS reads per query. If declined, nothing else in 14.2 changes.
+
+### 14.3 Forward-auth and gateway
+
+- `tests/unit/api/controllers/v1ForwardAuthController.test.ts` gains two assertions:
+  `requiredScopeFor('GET','/v1/videos/abcdefghijk/transcript') === 'read'` and
+  `isSpendingRoute(...) === false`. No code change expected; if either fails, change the function, not the
+  test.
+- APISIX: no change (`/v1/*`). mcp-shim: no change (T4 adds tools).
+
+### 14.4 Tests
+
+1. `tests/unit/api/controllers/v1TranscriptController.test.ts` (mocks as `v1CollectionController.test.ts`):
+   400 bad youtube id / missing `collection_id` / bad `format`; 404 collection not owned / not a
+   collection; 404 no completed video; 404 no cache row (both the pointed and the fallback lookup); 200
+   json with the exact field set, prefix stripped, `Cache-Control` set; 200 text with `[H:MM:SS]` lines;
+   502/500 on a `readTranscript` throw.
+2. `tests/unit/services/widget/widgetService.citations.test.ts`: `fetchLatestAssistantMessage` parses
+   usage and citations from a mocked fetch; non-streaming and SSE paths populate `sources` only when
+   `data.sources` is empty; zero-usage debug log fires.
+3. `tests/unit/services/v1/v1QueryService.test.ts` (extend): `mapCitations` table (`video_<uuid>_007`,
+   `video_<ytid>_012`, unknown id); `locator.url` set only for resolved videos; dedupe; both billing paths
+   return non-empty `citations` when sources exist; R6 cases if accepted.
+4. `v1ForwardAuthController.test.ts` additions (14.3).
+5. Existing `v1QueryService.test.ts`, `v1CollectionController.test.ts`, `v1TranscribeFlow.test.ts` green
+   with assertions unchanged.
+6. Guardrails: `nameGuardrail.test.ts`, `collectionNameRegression.test.ts` green.
+
+### 14.5 Done criteria
+
+- Full `npx jest --ci` 0 failures (§1 note), lint 0 errors / ≤1168 warnings, `npm run build` clean.
+- Review artifacts under `docs/review/t2-p4/`.
+- Not verified here (lead's live checks for `release/t2`): the real `link`/`sourceName` shape of a
+  transcript citation (record it in §16-style results; it decides whether `source_id` resolves);
+  `citations` non-empty on `/v1/query` and `/v1/collections/{id}/query` against a collection with an
+  ingested video; `input_tokens` non-zero or the debug line explaining why; `GET …/transcript` 200 json and
+  text for an owned collection, 404 for another key's collection, 404 for a pre-T2 video.
+
+### 14.6 Stop-and-escalate triggers
+
+- The persisted message endpoint returns citations in a shape that cannot be mapped without a
+  chat-copilot change (then ship the endpoint half and report the citation half as blocked, do not patch
+  chat-copilot).
+- Any need to persist the worker's output path on `videos` to serve pre-T2 transcripts (that is a schema
+  change; a later ops backfill is the lead's call).
+- Any need to change `authorizeChannelAccess` semantics (kind filter) beyond moving the existing helper.
+
+### 14.7 OpenAPI change list for the lead (`openapi/openapi-v1.yaml`)
+
+1. **New path `GET /v1/videos/{youtubeId}/transcript`** — tag Collections (or a new Transcripts tag),
+   security as other `read` endpoints, not a spending route. Parameters: `youtubeId` path (string,
+   pattern `^[A-Za-z0-9_-]{11}$`), `collection_id` query (string, uuid, **required** in T2; T3 adds the
+   `collection_token` alternative), `format` query (enum `json|text`, default `json`). Responses: 200
+   `application/json` → new schema `Transcript` `{ youtube_id, source_id, collection_id, transcript_source (enum captions|whisper, nullable), language, duration_seconds (integer, nullable), title, segments: [TranscriptSegment { start_seconds (number), end_seconds (number), text }] }`;
+   200 `text/plain` (string, one `[H:MM:SS] text` line per segment); 400 problem (validation); 404 problem
+   (collection not owned / video not completed in it / not cached); 401/403/429 as everywhere. Header
+   `Cache-Control: private, max-age=3600`.
+2. **`VideoCitation.locator`**: keep `start_seconds` (number, optional) and `url` (uri, optional); add a
+   description line that `url` is the watch URL and `start_seconds` may be absent (deferred per R3; present
+   only if R6 is accepted). `CitationBase.source_id` description: "the video's source id when the citation
+   resolves to a source in the queried collection/channel; otherwise the retriever's document id".
+3. **`VideoSource` (the item `mapVideoSource` emits)**: add `transcript_source` (enum captions|whisper,
+   nullable) and `language` (string, nullable) — from §8.
+4. **`IngestQuote`/`IngestJob` video items** (from §8, if not already there after T1): `transcript_source`
+   and `language` optional on each line.
+5. `QueryResponse.citations` description: "populated for transcript-grounded answers since T2; empty
+   when retrieval returned no transcript passages".
+6. No change to `/v1/transcribe`, `/v1/quote`, `/v1/jobs/{id}`, `/v1/usage`, or the problem schemas.
