@@ -1144,3 +1144,21 @@ mirrors OpenAPI from the P4 code at handoff.
 - `X402_PAY_TO` = `0xE83376A42D248166Df738112D922fb4f9a656B30` (given by the owner 2026-10-17; valid
   EIP-55 checksum). Receive-only Base address; the same address receives on Base Sepolia.
 - `x402-cdp` Secret: pending (owner creates it from their shell; the rig never sees the values).
+
+## 15. P1 handed to review; rulings R12/R13 (2026-10-17 19:37Z)
+
+Builder: `feat/t3-schema-tokens` @ `7a57dc1` (one commit off `2496ba8`, unpushed). jest 1441 / 0,
+lint 0 / 1168, build clean, migration 018 validated both orders + rollback (56 PASS). Deviations
+listed in `docs/review/t3-p1/00-builder-handoff.md` (D2 email; `token_transactions.x402_payment_id`
+for R2; token route allowlist; idempotency store drops `collection_token`; `getJob` allowlist also
+narrows scoped API keys — the last one is a behaviour change for keyed users: reviewer to confirm it
+only removes access a scoped key never should have had).
+
+- **R12 — `ct_` reads through APISIX (P4):** the keyed route's forward-auth 401s a key-less request,
+  so `v1-x402.json` must also match the six token-read GET paths (`vars`: no `X-API-Key`), same
+  real-ip + per-IP limit, no forward-auth. Planner amends the staged P4 packet.
+- **R13 — token transport:** **drop `?collection_token=`**. A `ct_` is sent only as
+  `Authorization: Bearer ct_…`. Query strings land in morgan, APISIX and ingress access logs; a
+  bearer header does not. The P1 code that accepts the query form is removed in P1 rework (reviewer
+  adds it as a finding), the OpenAPI `collectionToken` security scheme is `http bearer`, and
+  the api-service logger never prints the `Authorization` header (reviewer checks morgan's format).
