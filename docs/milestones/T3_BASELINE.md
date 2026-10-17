@@ -1162,3 +1162,13 @@ only removes access a scoped key never should have had).
   bearer header does not. The P1 code that accepts the query form is removed in P1 rework (reviewer
   adds it as a finding), the OpenAPI `collectionToken` security scheme is `http bearer`, and
   the api-service logger never prints the `Authorization` header (reviewer checks morgan's format).
+
+## 16. P1 closed (2026-10-17 19:42Z)
+
+Reviewer cleared `feat/t3-schema-tokens` @ `9bf9daf` after the R13 rework (bearer-only `ct_`, query
+form removed, negative tests in both modes). Evidence `docs/review/t3-p1/01-review-reviewer.md` +
+re-review; independent 1441 / 0, lint 0 / 1168, build green, migration 018 56 PASS; the
+`getJob` narrowing accepted under the B4 allowlist contract; F13 persistence test is P3 work (P1 must
+not be used with a payer principal until P3). Lead's independent run in a throwaway worktree at
+`9bf9daf`: 1441 passed / 0 failed, lint 0 / 1168, `tsc --noEmit` clean, zero query-string token
+reads in `src/`. P2 in progress on top.
