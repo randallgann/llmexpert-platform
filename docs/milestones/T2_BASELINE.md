@@ -668,3 +668,26 @@ except that the Pub/Sub request carries two more fields and completed videos get
 `importTranscriptForVideo(video, data, ctx)` are the P3 entry points: accept-time cache check, the
 `cache-import` BullMQ worker (download from `canonicalGcsUri` with the existing array-format parser →
 `importTranscriptForVideo`), the `waiting_cache` stage and the fan-out on `recordCompletion`.
+
+## 11. Lead rulings on the P2 plan; P2 cleared (2026-10-17, intake-lead)
+
+- **(a) Cache rows for every completed video, including dashboard-initiated — accepted.** The cache is
+  per public YouTube video, not per buyer; a dashboard transcript is the same content and costs nothing
+  extra to record. The ToS/takedown item in the plan's risk list covers both origins.
+- **(b) Canonical object overwritten on each new completion for the same key — accepted.** Same key means
+  same video, source and language; the newest transcript is the one we want. GCS object writes are
+  atomic per generation, so a P3 reader never sees a partial object.
+- **Added rulings (small, build them into P2 so P3 does not change signatures):**
+  1. `importTranscriptForVideo(video, data, ctx)` takes `ctx.fromCache?: boolean`; when true the
+     completion hook (`recordCompletion`) is skipped. P3's cache-import worker sets it; otherwise a cache
+     hit would re-copy the canonical object onto itself and re-stamp the row.
+  2. Language normalisation (lower-case + the regex fallback to `'en'`) lives in exactly one exported
+     function in `transcriptCacheService` and every caller of the `(youtube_id, source, language)` key,
+     including P3's accept-time lookup, goes through it. The UNIQUE key is only useful if both sides
+     normalise identically.
+  3. `recordCompletion` order stays: copy object first, then mark the row `completed`, then stamp the
+     video. A row is never `completed` without its object.
+- Everything else in §10 stands as written. Stop-and-escalate triggers acknowledged.
+
+**P2 cleared.** Planner queues `feat/t2-cache-schema-import` to the builder now, routine priority, with the
+note "start after the P1 handoff to review" so the builder finishes the worker first.
