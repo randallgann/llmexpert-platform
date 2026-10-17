@@ -922,3 +922,199 @@ Shadow-user identity is per (network, address): `auth0_id = x402|eip155:<chain>:
 and the synthetic email becomes `x402+<chainId>.<addr>@x402.invalid` so `users.email UNIQUE` holds
 when one wallet pays on Sepolia and on mainnet against the same DB. Rationale: different chains are
 different balances and must not share a shadow wallet.
+
+---
+
+## 12. Phase-4 plan: `feat/t3-edge-discovery` (drafted 2026-10-17 against the P3 head-to-be; hand off on the P3 handoff head once intake-lead clears it)
+
+### Objective
+
+Put the rail on the wire: the APISIX route that lets a keyless `/v1` request reach the x402 middleware
+with the gateway secret and the auth-mode header, the overlay configuration (public values in the
+ConfigMap, CDP key from the `x402-cdp` Secret), discovery (Bazaar extension on the 402 and the
+`/.well-known/x402` file, R9), the `@x402/fetch` buyer script the lead runs for the live check, and the
+inputs the lead's deploy checklist needs. No new business logic; the middleware already does the work.
+
+### Assumptions
+
+- Branch off the P3 handoff head; P3 rework merged forward. Never `main`, never push, **never
+  `kubectl`**: manifest edits only; applying them is the human's deploy.
+- R3 as ruled: APISIX `real-ip` plugin with the ingress-nginx source in `trusted_addresses`,
+  `limit-count` keyed on `remote_addr`. The builder cannot read the cluster; it records the
+  `trusted_addresses` value as a **placeholder the lead fills from the cluster** (`kubectl -n ingress-nginx get pods -o wide` / the pod CIDR), the same way `__GATEWAY_SECRET__` is substituted today.
+- Naming (section 7): Secret **`x402-cdp`** with keys `CDP_API_KEY_ID`, `CDP_API_KEY_SECRET`; public
+  config in the existing `gcp-config` ConfigMap (`kubernetes/overlays/production/gcp-config.yaml`,
+  which the k3s overlay inherits via `resources: ../production`).
+- The keyed route is unchanged (plan). The production ingress already sends `/v1` to
+  `apisix-gateway-svc:9080`; no ingress change for `/v1`. `/.well-known/x402` needs one.
+
+### Files to touch
+
+**APISIX (`kubernetes/base/apisix/`)**
+
+- New `routes/v1-x402.json`:
+  - `name: "v1-x402"`, `desc` ≤256 chars, `uris: ["/v1/transcribe", "/v1/collections/*/query"]`
+    (R11: the two eligible paths; `*` is APISIX's single-segment wildcard — verify against the
+    APISIX version in `apisix.yml`; if `*` is only valid as a suffix, use `uris: ["/v1/transcribe", "/v1/collections/*"]`
+    plus `vars` on the method and let the app 401 non-query paths), `methods: ["POST", "OPTIONS"]`,
+    **`priority: 10`**, **`vars: [["http_x_api_key", "!", "~~", ".+"]]`** (no `X-API-Key` header; a
+    keyed request falls through to `v1-programmatic-api` as today).
+  - `plugins`: `real-ip { source: "http_x_forwarded_for", trusted_addresses: ["__INGRESS_CIDR__"], recursive: true }`;
+    `proxy-rewrite { headers: { set: { "X-Gateway-Secret": "__GATEWAY_SECRET__", "X-LLM-Auth-Mode": "x402" }, remove: [the same eight X-LLM-*/rate headers as v1-api.json] } }`;
+    **no `forward-auth`**; `limit-count { count: 30, time_window: 60, key_type: "var", key: "remote_addr", rejected_code: 429, rejected_msg: <problem+json like v1-api.json but "x402 rate-limit of 30 requests per minute per address exceeded">, policy: "redis", redis_host: "redis", redis_port: 6379, redis_timeout: 1000, allow_degradation: true }`;
+    `cors { allow_origins: "*", allow_methods: "POST,OPTIONS", allow_headers: "Content-Type,PAYMENT-SIGNATURE,X-Request-Id,Idempotency-Key", expose_headers: "PAYMENT-REQUIRED,PAYMENT-RESPONSE,Retry-After,X-Request-Id", max_age: 3600 }`;
+    `request-id` and `prometheus` as the other routes; upstream `api-service:3001` with the v1
+    timeouts (settle can take tens of seconds: `read: 90`).
+  - Also apply `real-ip` to `v1-api.json` and `mcp-shim.json`? **No** — out of T3 scope; note for the
+    lead that `mcp-shim.json`'s per-IP `limit-count` on `remote_addr` has the same ingress-IP problem
+    today (finding, not a change).
+- `apply-config.sh`: a third `apply "routes/v1-x402" "$(route_file v1-x402.json)"` line and a second
+  substitution `__INGRESS_CIDR__` ← `APISIX_TRUSTED_INGRESS_CIDR` (env on the configure Job, from the
+  ConfigMap; validated as a CIDR list the way the secret is validated for sed-safety).
+- `kubernetes/base/kustomization.yaml`: add `apisix/routes/v1-x402.json` to the `apisix-config`
+  `configMapGenerator` files (the stable name keeps the Job spec unchanged; the lead re-runs the Job:
+  `kubectl -n rag-widget delete job apisix-configure --ignore-not-found` then apply, per `rag-widget/CLAUDE.md`).
+- `kubernetes/base/apisix.yml`: the configure Job gets `APISIX_TRUSTED_INGRESS_CIDR` from
+  `gcp-config`.
+
+**Overlay / config**
+
+- `kubernetes/overlays/production/gcp-config.yaml` (inherited by k3s): `X402_ENABLED: "true"`,
+  `X402_NETWORK: "eip155:84532"` (Sepolia first; the lead flips to `eip155:8453` for the mainnet proof
+  as a checklist step), `X402_PAY_TO: "<owner's receive-only address>"` (placeholder the lead fills;
+  public), `X402_FACILITATOR_URL: ""` (empty = default by network, §8), `X402_PUBLIC_ORIGIN: "https://llmexpert.io"`,
+  `X402_MAX_TIMEOUT_SECONDS: "120"`, `X402_RETENTION_DAYS: "30"`, `APISIX_TRUSTED_INGRESS_CIDR: "<filled by the lead>"`.
+- `kubernetes/overlays/production/kustomization.yaml` api-service env patch: the `X402_*` keys via
+  `configMapKeyRef: gcp-config`, plus `CDP_API_KEY_ID` / `CDP_API_KEY_SECRET` via
+  `secretKeyRef: { name: x402-cdp, key: … }` marked `optional: true` so a Sepolia-only deployment
+  without the Secret still starts (the app's `x402Problem` reports `auth-misconfigured` only when one of
+  the two is set).
+- `kubernetes/x402-cdp-secret.example.yml` (like `apisix-secret.example.yml`): the two keys with
+  `REPLACE_ME`; never a real value. `.gitignore` already ignores real secret files? (builder checks; if
+  not, add `kubernetes/*-secret.yml`).
+- NetworkPolicy: unchanged (api-service already accepts ingress from `apisix-gateway`; egress to
+  `api.cdp.coinbase.com` / `x402.org` goes out the node like Replicate/YouTube — builder confirms no
+  egress policy blocks 443; if one exists, add the rule and say so).
+
+**Discovery**
+
+- Bazaar (`§2e`): the 402 from the middleware gains `extensions.bazaar` built with
+  `declareDiscoveryExtension` from `@x402/extensions/bazaar` (add the dependency, pinned): transcribe
+  `info.input { type: "http", method: "POST", bodyType: "json", body: { url: "https://www.youtube.com/watch?v=…", quality: "standard" } }`,
+  `info.output { type: "json", example: <mapJob shape with collection_token> }`; query
+  `info.input { … body: { query: "…" } }`; `resource.serviceName: "llmexpert"` (≤32 ASCII),
+  `tags: ["transcription","youtube","rag"]`, `description` per route. Included only on the plain 402
+  (price discovery), not on failure 402s. The facilitator catalogs it after the first settlement; nothing
+  else to publish.
+- `/.well-known/x402` (R9): Express handler in `app.ts` **before** the SPA fallback, GET only, no auth,
+  `Cache-Control: public, max-age=300`, body `{ version: 2, resources: [ { url: "<origin>/v1/transcribe", method: "POST", network, asset, payTo, description }, { url: "<origin>/v1/collections/{id}/query", … } ] }`
+  or `{ version: 2, resources: [] }` when `x402Problem()` is non-null (never advertise a price we cannot
+  take — pineywoodsweb's rule). Ingress path `/.well-known/x402` → `apisix-gateway-svc:9080` in
+  **both** `kubernetes/ingress.yml` and `kubernetes/overlays/production/ingress-prod.yaml` (before the
+  `/` catch-all), and a fourth APISIX route `well-known.json` (GET, no auth, `limit-count` per IP 60/min,
+  CORS GET, upstream api-service) added to `apply-config.sh` and the generator. `/.well-known/402index-verify.txt`
+  and other directories are **not** in scope (owner's choice later).
+
+**Buyer script and probe**
+
+- `scripts/x402/buyer.ts` (ts-node; devDependencies `@x402/fetch` 2.28.0, `viem`): `--origin`
+  (default `https://llmexpert.io`), `--key` or `X402_BUYER_KEY` from the shell (never a file in the
+  repo), `--url <youtube url>` (transcribe) or `--collection <id> --query "<q>"`; prints each step
+  (402 requirements with amount/asset/network/`extra.quote_id`; the signed authorization's nonce prefix
+  and `validBefore`; the second response status, `PAYMENT-RESPONSE` decoded, the body); never prints
+  the key or the full signature. Uses `wrapFetchWithPayment` (or the 2.x equivalent) with an
+  `@x402/evm` signer over `privateKeyToAccount`. A `--poll` flag polls `GET /v1/jobs/{id}` with
+  `Authorization: Bearer <collection_token>` until terminal, then `GET /v1/videos/{ytId}/transcript?collection_id=…`
+  by token. This is the lead's live-check tool; the rig never runs it with a funded key.
+- The P2 probe stays; the checklist runs it first.
+
+### Lead's deploy-checklist inputs (what P4 hands over, for `T3` deploy)
+
+1. Owner creates Secret `x402-cdp` (`CDP_API_KEY_ID`, `CDP_API_KEY_SECRET`) in `rag-widget` **before**
+   the mainnet step; Sepolia needs none (x402.org).
+2. Fill `X402_PAY_TO` and `APISIX_TRUSTED_INGRESS_CIDR` in `gcp-config.yaml` from the cluster;
+   `X402_NETWORK: eip155:84532` for the rehearsal.
+3. Migration 018 runs in the init container with `release/t3`.
+4. APISIX: `kubectl -n rag-widget delete job apisix-configure --ignore-not-found`, apply the overlay,
+   wait for the Job; `kubectl -n rag-widget logs job/apisix-configure` shows four routes applied;
+   `curl -s -X POST https://llmexpert.io/v1/transcribe -H 'Content-Type: application/json' -d '{"url":"…"}'`
+   → 402 with `PAYMENT-REQUIRED` and the JSON body (no key); the same with a valid key → 202 (keyed
+   route untouched); `GET /.well-known/x402` → 200.
+5. Probe: `scripts/x402/facilitator-probe.ts` with the shell-only values; exit 0 (domain matches,
+   `exact` on the network listed, unpaid verify explicitly invalid).
+6. Live Sepolia (plan's verify list): buyer script transcribe → 202 with `collection_token` and
+   `payment.tx_hash`; `x402_payments` row `settled`, `token_transactions` `x402_credit` then `ingest`
+   net zero; poll by token to `completed`; paid query → 200 with `fee_usd` and a second `settled` row;
+   transcript by token → 200; USDC at `payTo` on Sepolia; replay the same `PAYMENT-SIGNATURE` → 409;
+   a payment with a wrong amount → 402 and no rows; another address querying that collection → 403
+   and no settle; logs: no payload/signature/JWT in any line.
+7. Rate limit: 31 keyless POSTs in a minute from one address → 429 from the gateway; keyed traffic
+   unaffected.
+8. Retention: not exercised live (30 days); unit-tested. Reconcile script: dry-run on a fake id shows
+   the refusal path.
+9. Mainnet proof, last: flip `X402_NETWORK` to `eip155:8453`, Secret present, probe again, one $1
+   transcribe (owner's wallet), then flip back or leave per the owner.
+10. Rollback: `apisix-configure` with the route file removed re-converges etcd (delete the route by
+    name through the Admin API is also fine); `X402_ENABLED: "false"` makes the middleware inert
+    without a route change; image rollback tag `api-service:pre-t3`.
+
+### OpenAPI change list (for the lead; mirrors from code when P4 is handed to review)
+
+1. **Security schemes:** add `x402Payment` (described as "HTTP 402 x402 v2: `PAYMENT-REQUIRED` /
+   `PAYMENT-SIGNATURE` / `PAYMENT-RESPONSE` headers; payer identity is the verified payment") and
+   `collectionToken` (bearer `ct_…`, read-only, one collection) beside `apiKey`.
+2. **`POST /v1/transcribe` and `POST /v1/collections/{id}/query`:** security `[apiKey] | [x402Payment]`;
+   new **402** response documented with the `PAYMENT-REQUIRED` header (base64 `PaymentRequired`) and the
+   same JSON body (schema `X402PaymentRequired`: `x402Version`, `resource`, `accepts[]` with
+   `scheme, network, amount, asset, payTo, maxTimeoutSeconds, extra { name, version, quote_id?, quote_expires_at? }`,
+   `error`, `extensions?`); **409** (replay / consumed quote, problem+json with `payment_id`, `status`,
+   `tx_hash`, `job_id`, `collection_id` extensions); **502** (settlement unknown, problem+json with the
+   facts); **503** (facilitator unavailable / not configured, `Retry-After`); response header
+   `PAYMENT-RESPONSE` on 202/200; response body gains `payment { id, network, tx_hash, amount_atomic, payer }`
+   when paid by x402.
+3. **`collection_token`** on the 202 of `transcribe` and `createCollection` (returned once; P1).
+4. **Read endpoints by token** (`GET /v1/jobs/{id}`, `GET /v1/collections/{id}`, `GET /v1/collections/{id}/sources`,
+   `GET /v1/videos/{youtubeId}/transcript`): security `[apiKey] | [collectionToken]`; transcript
+   `collection_id` becomes optional when a token is presented; remove the two "added in T3" notes
+   (`:590-591`, `:650`).
+5. **`GET /.well-known/x402`** (outside the `/v1` servers block, or documented as a separate server):
+   200 `{ version, resources[] }`.
+6. **Problem types:** new `type` URIs for `payment-replayed`, `settlement-unknown`,
+   `facilitator-unavailable`, `x402-not-configured`, `not-owner`.
+7. `IngestJob` schema: `x402_payment_id` (nullable); `Usage` unchanged in T3.
+
+### Tests
+
+1. Route JSON: a unit test loads the four route files and asserts: `v1-x402` has `priority` > the keyed
+   route's, the `vars` absence rule, no `forward-auth`, `proxy-rewrite` sets both headers and removes the
+   eight, CORS lists exactly the three request / two response names, `limit-count` on `remote_addr` with
+   `real-ip` present; `v1-api.json` and `mcp-shim.json` unchanged byte-for-byte from the P3 head
+   (fixture copies); placeholders `__GATEWAY_SECRET__` and `__INGRESS_CIDR__` appear only where expected;
+   `apply-config.sh` applies four routes.
+2. `apply-config.sh` `--dry-run` (add a flag if absent) renders valid JSON for all four files with the
+   placeholders substituted (run under `sh` in jest via `child_process`, no network).
+3. Bazaar extension: present on the plain 402 (both routes), absent on failure 402s, validates against
+   the extension's JSON schema (the package exports it), `serviceName` ≤ 32.
+4. `/.well-known/x402`: 200 shape when configured, `resources: []` when not, cache header, 404 for
+   other methods; SPA fallback still serves `/settings` etc. (regression).
+5. Buyer script: compiles; a unit test over its request builder (no network) asserts the headers it
+   sets and that the key never appears in its log formatter output.
+6. Overlay: `kustomize build kubernetes/overlays/k3s` succeeds (if `kustomize`/`kubectl kustomize` is
+   on the builder's machine; otherwise say so) and the rendered api-service env contains the `X402_*`
+   keys and the optional `x402-cdp` refs; both ingress files contain `/.well-known/x402` before `/`.
+7. Full suite at the §1 bar; guardrails green.
+
+### Done criteria / not verified
+
+Manifests committed, never applied. Not verified: anything on the cluster (route application, CIDR,
+real client IP), the live Sepolia sequence, mainnet — all on the checklist above. Review artifacts
+`docs/review/t3-p4/`. Handoff lists the two placeholders the lead must fill and the exact
+`kubectl` sequence (copied from the checklist, for the lead's doc).
+
+### Stop-and-escalate triggers
+
+- APISIX's `vars` operator for "header absent" differs from `["http_x_api_key", "!", "~~", ".+"]` in
+  the deployed version (check `apisix.yml`'s image tag against the APISIX docs for that version; if
+  unsure, escalate with the exact version).
+- `real-ip` is not bundled in the APISIX image in use.
+- `@x402/extensions` pulls a dependency that conflicts with `@x402/core` 2.28.0.
