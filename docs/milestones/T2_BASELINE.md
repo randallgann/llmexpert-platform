@@ -1122,3 +1122,10 @@ adequate against the v2.13.0 source. Lead's independent run in a throwaway workt
 67 passed, four modules compile, Dockerfile COPY lines present. Final head with the two re-review
 artifacts committed: `4342ebf` (docs only on top of `8f56f05`, verified by the lead).
 Deploy checklist: `T2_P1_DEPLOY_CHECKLIST.md`. Builder continues P2.
+
+## 17. P2 handed to review (2026-10-17 15:35Z)
+
+Builder: rag-widget `feat/t2-cache-schema-import` @ `37a222a` off `main` `0863726` (unpushed). jest 1221
+passed / 0 failed (baseline 1168 passed), lint 0 / 1168, build ok, `validate-migration-017.sh` 40 PASS.
+Handoff note `docs/review/t2-p2/00-builder-handoff.md`. Lead spot-check: 017 is in the R5 shape
+(UNIQUE on `youtube_id, quality, language`). P3 queues on this head.
