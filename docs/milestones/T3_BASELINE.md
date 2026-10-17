@@ -1296,3 +1296,19 @@ the no-`X-API-Key` vars rule works, 22/22 route checks). Placeholder for the lea
 rejection as `{error_msg}` text/plain without `Retry-After` (same as the keyed route today; not
 changed — recorded as an open item); `fast-uri` bumped within range to 3.1.8 (prod audit unchanged at 27).
 Handoff `docs/review/t3-p4/00-builder-handoff.md` (kubectl sequence, OpenAPI list). Last T3 phase.
+
+## 22. OpenAPI mirrored for T3 (lead, 2026-10-17 21:25Z, commit `13fef86` on `docs/t3-in-progress`)
+
+From the P4 code at `4d5e3e9` (shapes read from `x402Protocol.ts`, `x402PaidRequest.ts`,
+`x402Payment.ts`, `x402WellKnownController.ts`, `v1CollectionController.ts`, `problemDetails.ts`):
+security schemes `X402Payment` (apiKey-in-header `PAYMENT-SIGNATURE`, documented 402 flow) and
+`CollectionToken` (http bearer `ct_…`); `POST /transcribe` and `POST /collections/{id}/query` accept
+`X402Payment`, document `PAYMENT-RESPONSE` + a `payment` block on 202/200, and the 402
+(`PaymentRequiredKeyedOrX402`: problem+json for keyed callers, `X402PaymentRequired` + `PAYMENT-REQUIRED`
+header for x402), 409 (`X402Replayed`), 502 (`X402SettlementUnknown`), 503 (`X402Unavailable`);
+`collection_token` on the transcribe 202 and createCollection 201; `CollectionToken` on the six reads
+(getChannel, listSources, getSource, getCollection, getJob, getVideoTranscript; transcript
+`collection_id` optional with a token); `GET /.well-known/x402` with its own server; schemas
+`X402PaymentRequired`, `X402PaymentRequirements`, `X402PaymentReceipt`, `WellKnownX402`; the T3 problem
+slugs listed on `Problem`. Not mirrored: `IngestJob.x402_payment_id` (not emitted by `mapJob`). Parses;
+16 paths, 45 schemas, no dangling refs; token/x402 placements verified programmatically.
