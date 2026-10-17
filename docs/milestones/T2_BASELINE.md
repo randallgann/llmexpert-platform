@@ -927,3 +927,12 @@ The rest of this section is written for option 1; the words `quality` and `sourc
   validation script follow.
 
 **P3 cleared**, to be queued to the builder once P2 has a head.
+
+## 14a. P1 handed to review (2026-10-17 15:21Z)
+
+Builder: `youtube-video-transcriptor` `feat/t2-captions-worker` @ `5e0b600` (unpushed), 55 pytest passing
+(from a baseline of none). Carried to the lead's P1 deploy checklist, unverified in the phase: real caption
+download through the proxy (the json3 fixture is synthetic), a possible PO-token skip on the android client,
+the image build (`Dockerfile.optimized`), live Whisper fallback, SIGTERM drain on a real pod (relies on
+`subscribe(await_callbacks_on_shutdown=True)`, present in google-cloud-pubsub 2.43 which the pinned
+requirements provide). Builder moved on to P2 (amended packet).
