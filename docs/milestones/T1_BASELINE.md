@@ -921,5 +921,5 @@ both deactivated afterwards; plaintexts not stored.
 | 10 | Existing surface unchanged | pass | `GET /channels` lists the 2 `kind=channel` rows only; `POST /query` on `cc29b8c3` billed by tokens (1976 actual × 5 = 9880, `openai-gpt4o`) |
 | 11 | Logs | pass | no stack traces in 745 lines; one-time warn at the first v1 request: rate limiter failed OPEN while the lazy Redis connection opened (same second); all `v1:rl/spend/quote/idem` keys present afterwards |
 
-Spend during checks: 16685 trial tokens (wallet 30017 → 13332). Nothing pushed or merged; `release/t1` and
-`docs/t1-in-progress` remain local.
+Spend during checks: 16685 trial tokens (wallet 30017 → 13332). 2026-10-17: owner authorized merge; `release/t1` fast-forwarded into rag-widget `main` (`0863726`) and pushed
+to origin. T1 complete.
