@@ -1194,3 +1194,17 @@ Accepted the planner's proposal: `v1-x402.json` becomes two routes — a **pay**
 `POST /v1/collections/*/query`, 10/min per client address) and a **read** route (the six `ct_` token
 GETs, 60/min). Both real-ip, no forward-auth, same header hygiene. R14's caps and quote cache still
 apply on the pay route.
+
+### 17b. Facilitator probe run by the lead (2026-10-17 20:06Z)
+
+`scripts/x402/facilitator-probe.ts` at `909b51a`, Base Sepolia, `https://x402.org/facilitator`, no key,
+pay-to from §14: USDC domain "USDC" v2 matches the on-chain `DOMAIN_SEPARATOR`; `exact` on
+`eip155:84532` listed for x402 v2; unpaid verify answered HTTP 200 with an explicit invalid
+(reason kind: signature), so the facilitator accepts requirements carrying `extra.quote_id` /
+`quote_expires_at`. **PASS, exit 0.** P3's "quote_id as a resource.url parameter" fallback is not
+needed. CDP (mainnet) probe waits on the owner's `x402-cdp` secret.
+
+P2 review found two MUST-FIX defects at `909b51a` (reviewer): the SDK's `initialize()` prints a raw
+facilitator body via `console.warn` before our sanitiser; and `TX_HASH` accepted 1–128 hex digits so a
+malformed hash classified as `settled`. Rulings: sanitise at the client boundary; exactly 64 hex or
+the outcome is `unknown` with the hash withheld. Rework packet to the builder.
