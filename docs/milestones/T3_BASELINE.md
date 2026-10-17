@@ -1118,3 +1118,23 @@ real client IP), the live Sepolia sequence, mainnet — all on the checklist abo
   unsure, escalate with the exact version).
 - `real-ip` is not bundled in the APISIX image in use.
 - `@x402/extensions` pulls a dependency that conflicts with `@x402/core` 2.28.0.
+
+## 13. P4 cleared; lead inputs (2026-10-17, intake-lead)
+
+Section 12 accepted as written: route `v1-x402.json` (priority 10, POST only, `no X-API-Key` var,
+real-ip + `limit-count` 30/min on `remote_addr`, proxy-rewrite sets the gateway secret and
+`X-LLM-Auth-Mode: x402` and strips every client `X-LLM-*`, no forward-auth, CORS for the three payment
+headers), ConfigMap `X402_*` public values, optional `x402-cdp` `secretKeyRef`s so a Sepolia-only
+deploy starts without the CDP key, Bazaar on the plain 402, `/.well-known/x402`, the `@x402/fetch`
+buyer script and the probe. Deploy-checklist inputs and the 7-item OpenAPI list noted; the lead
+mirrors OpenAPI from the P4 code at handoff.
+
+- **`APISIX_TRUSTED_INGRESS_CIDR`:** the lead sets it to the k3s node's pod CIDR (see the deploy
+  checklist; `kubectl get node -o jsonpath='{.items[0].spec.podCIDR}'`). Rationale: ingress-nginx pod
+  IPs change on restart; every workload in that CIDR is ours on this single-node cluster.
+- **Sepolia first, mainnet last** — as planned; `X402_NETWORK` flips only after the Sepolia sequence
+  passes and the owner says so.
+- **Finding, recorded in the plan's open items, not a T3 change:** `mcp-shim.json`'s per-IP
+  `limit-count` on `remote_addr` sees the ingress IP today, so it rate-limits all clients as one.
+
+**P4 cleared**, to queue on the P3 handoff head. T3 planning complete.

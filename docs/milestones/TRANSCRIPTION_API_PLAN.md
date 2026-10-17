@@ -252,6 +252,7 @@ Exploration also found two bugs that must be fixed first (T0), because they affe
 - **Verify:** MCP Inspector against https://llmexpert.io/mcp; an x402 MCP client test on Sepolia.
 
 ## Risks and open items (flagged, not solved here)
+- (T3-P4, 2026-10-17) APISIX `mcp-shim.json` rate-limits on `remote_addr`, which is the ingress-nginx IP, so all MCP clients share one bucket. T3 adds `real-ip` for the x402 route only; apply the same to the MCP route in T4.
 - (T2 live, 2026-10-17) **Captions-first does not work through the Webshare pool**: every subtitle fetch gets HTTP 429 or the bot check on all 10 proxies; a residential IP succeeds. Until a residential proxy plan is in place every standard ingest is Whisper (correct, but no bandwidth/cost saving).
 - (T2 live, 2026-10-17) **chat-copilot persists `citations: []`** on assistant messages even when the answer quotes the transcript; rag-widget's T2 citation reader is correct but has nothing to read. Fix is in chat-copilot (`LastCitationMap` path).
 - (T2 live, 2026-10-17) Transcript-import WebSocket broadcasts reach dashboard clients of other users (observed as a 403 on auto-select). Pre-existing; decide whether to scope by user.
