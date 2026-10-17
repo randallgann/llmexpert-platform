@@ -5,8 +5,8 @@ Nothing pushed, merged or deployed. Every step is the human's.
 
 ## What ships
 
-One image: `youtube-video-transcriptor` from branch `feat/t2-captions-worker`, code head `8f56f05`
-(final head with the review artifacts committed: see §16). Independent lead run at `8f56f05`:
+One image: `youtube-video-transcriptor` from branch `feat/t2-captions-worker`, code head `8f56f05`,
+final head **`4342ebf`** (review artifacts only on top). Independent lead run at `8f56f05`:
 67 pytest passed, all four modules compile, `Dockerfile.optimized` copies `ytdlp_opts.py` and `captions.py`.
 
 Backward compatible: the request fields `quality`/`language` are optional (absent = `standard`/`en`,
@@ -24,7 +24,7 @@ No rag-widget, migration, APISIX, ingress or ConfigMap change. New optional env 
 ```bash
 export KUBECONFIG=~/.kube/llmexpert-k3s
 cd /Users/rgann/source/llmexpert-platform/youtube-video-transcriptor
-git checkout feat/t2-captions-worker && git log --oneline -1      # expect the §16 head
+git checkout feat/t2-captions-worker && git log --oneline -1      # expect 4342ebf
 
 # 1. Keep a rollback tag of the running image on the node (tag today: :optimized)
 ssh root@64.177.115.211 'k3s ctr -n k8s.io images tag llmexpert.local/youtube-video-transcriptor:optimized llmexpert.local/youtube-video-transcriptor:pre-t2p1'

@@ -1120,5 +1120,5 @@ duration — MUST-FIX; chained rolling-caption repeat — HIGH). Reviewer eviden
 `repro-fixed-result.txt`; independent 67 pytest + the 3 repros pass; Pub/Sub floor `>=2.13.0` verified
 adequate against the v2.13.0 source. Lead's independent run in a throwaway worktree at `8f56f05`:
 67 passed, four modules compile, Dockerfile COPY lines present. Final head with the two re-review
-artifacts committed: _(builder to report; docs-only commit on top of `8f56f05`)_.
+artifacts committed: `4342ebf` (docs only on top of `8f56f05`, verified by the lead).
 Deploy checklist: `T2_P1_DEPLOY_CHECKLIST.md`. Builder continues P2.
