@@ -724,3 +724,21 @@ records the exact package versions resolved.
 - `extra` rejects custom keys (`quote_id`) at the SDK or facilitator level (then `quote_id` moves into
   `resource.url` as a query parameter and the binding is on the URL; escalate first).
 - Anything that would require settling in P2, or any outbound call in a test.
+
+## 9. Lead rulings on the P2 plan; P2 cleared (2026-10-17, intake-lead)
+
+- **R10 accepted (deviation D1 to R1):** at 402 time there is no payer, so x402 quotes are cached
+  under the `x402` sentinel with `userId null` and an unguessable `quote_id`; `readQuote` relaxes the
+  owner check only for `authMode === 'x402'`. Conditions: the quote id carries ≥128 bits of entropy
+  (the existing `qt_` ids do); the binding at pay time is the signed amount == the quote's
+  `price_usd_micros` **and** the presented `extra.quote_id` resolving to a live quote **and** the
+  nonce unused; a quote is consumed on first successful settle (second presentation = replay → 409,
+  nothing created). `quote_id` in `extra` is not signed by EIP-3009 (pineywoodsweb's resource note
+  applies), which is fine because the buyer can only ever obtain the job the presented quote priced.
+- **R11 accepted:** x402-eligible routes are `POST /v1/transcribe` and `POST /v1/collections/{id}/query`
+  only. Transcript, status and list reads stay free under ownership or a `ct_` token (plan: "the token
+  gives free reads"). No paid transcript in T3.
+- 503 "not configured" before any outbound call, signed requests → 501 in P2, `v1EdgeAuth`
+  passthrough when a principal is already set — accepted as written.
+
+**P2 cleared**, to queue on the P1 handoff head.
