@@ -915,3 +915,10 @@ test that asserts it at every persistence point. Reviewer: the money-path bar is
 plus "no row created when settle refuses or is unknown" and "never two settles for one nonce".
 
 **P3 cleared**, to queue on the P2 handoff head.
+
+### 11a. P1 deviation D2 (builder, lead-approved 19:24Z)
+
+Shadow-user identity is per (network, address): `auth0_id = x402|eip155:<chain>:<addr>` as planned,
+and the synthetic email becomes `x402+<chainId>.<addr>@x402.invalid` so `users.email UNIQUE` holds
+when one wallet pays on Sepolia and on mainnet against the same DB. Rationale: different chains are
+different balances and must not share a shadow wallet.
