@@ -1129,3 +1129,29 @@ Builder: rag-widget `feat/t2-cache-schema-import` @ `37a222a` off `main` `086372
 passed / 0 failed (baseline 1168 passed), lint 0 / 1168, build ok, `validate-migration-017.sh` 40 PASS.
 Handoff note `docs/review/t2-p2/00-builder-handoff.md`. Lead spot-check: 017 is in the R5 shape
 (UNIQUE on `youtube_id, quality, language`). P3 queues on this head.
+
+## 18. Ruling R7 — cache row identity is the requested key, not the completion language (2026-10-17, intake-lead)
+
+Reviewer repro (P2 @ `37a222a`, `docs/review/t2-p2/repro-language.test.ts.txt`): creator video points to a
+`processing` row `(ytId, standard, en)`; the P1 worker reports `language = en-US`; `recordCompletion`
+creates and completes `(ytId, standard, en-us)` and re-points the creator, leaving the original row
+`processing` with P3's waiters attached to it. §10's "language = completion.language" contradicts the
+stable claim/fan-out key of §12/§13. Ruling:
+
+1. **The row the video points to is the row that completes.** `recordCompletion` never creates a
+   different row when `video.transcript_cache_id` is set. The key `(youtube_id, quality, language)` is
+   the *requested* tier and *requested* language (normalised by the one function, §11), fixed at claim
+   time; the canonical path uses that key.
+2. **Actual track language is a separate attribute.** 017 gains `track_language VARCHAR(16) NULL` on
+   `transcript_cache`, set at completion from the worker's `language` (nullable when unknown). `source`
+   stays the actual source. `.down.sql`, `init.sql` mirror and the validation script follow.
+3. **No pointer (legacy/dashboard video completed without a claim):** `findOrCreate` on
+   `(ytId, quality ?? 'standard', requested = ingestJob.language ?? video.language ?? 'en')`, never on
+   the completion language, then complete that row.
+4. **`videos.language`** is stamped with the actual track language when the worker reports one,
+   otherwise left unchanged; `videos.transcript_source` with the actual source. P3's accept-time lookup
+   uses the *requested* language from the job (dashboard: `video.language ?? 'en'`), so a video
+   re-requested in `en` still hits the `(standard, en)` row even if its track was `en-US`.
+
+MUST-FIX on P2 (`feat/t2-cache-schema-import`); P3 (`feat/t2-cache-hit-dedupe`, already started on
+`37a222a`) merges the rework forward. §10 and §12 are to be read with this ruling.
