@@ -1285,3 +1285,14 @@ Postgres. Lead's independent runs in a throwaway worktree at `9320fd5`: first fu
 second full run 1737 passed / 0 failed; lint 0 / 1168, `tsc --noEmit` clean. Recorded as the known
 load-sensitive timeouts (T2 §1, T3 §16), not a P3 failure; the reviewer's independent run was 1737 / 0.
 P4 in progress on top.
+
+## 21. P4 handed to review (2026-10-17 21:17Z)
+
+Builder: `feat/t3-edge-discovery` @ `4d5e3e9` on P3 `9320fd5` (+ docs `e52c84d`), unpushed, nothing
+applied. jest 1788 / 0, lint 0 / 1168, build clean, kustomize k3s render asserted, mutation checks
+14/14; both §12 stop triggers cleared against a local `apache/apisix:3.13.0-debian` (real-ip bundled,
+the no-`X-API-Key` vars rule works, 22/22 route checks). Placeholder for the lead at deploy:
+`APISIX_TRUSTED_INGRESS_CIDR` = `10.42.0.0/24` (§13). Findings: APISIX 3.13 answers a limit-count
+rejection as `{error_msg}` text/plain without `Retry-After` (same as the keyed route today; not
+changed — recorded as an open item); `fast-uri` bumped within range to 3.1.8 (prod audit unchanged at 27).
+Handoff `docs/review/t3-p4/00-builder-handoff.md` (kubectl sequence, OpenAPI list). Last T3 phase.
