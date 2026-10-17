@@ -1312,3 +1312,15 @@ header for x402), 409 (`X402Replayed`), 502 (`X402SettlementUnknown`), 503 (`X40
 `X402PaymentRequired`, `X402PaymentRequirements`, `X402PaymentReceipt`, `WellKnownX402`; the T3 problem
 slugs listed on `Problem`. Not mirrored: `IngestJob.x402_payment_id` (not emitted by `mapJob`). Parses;
 16 paths, 45 schemas, no dangling refs; token/x402 placements verified programmatically.
+
+## 23. P4 closed; T3 code complete (2026-10-17 21:25Z)
+
+Reviewer cleared `feat/t3-edge-discovery` @ `b230b21` after one rework (unified-source R14 caps; buyer
+token printed once). 1807 / 0, lint 0 / 1168, build 0; alias repros 2/2; reviewer's own local APISIX
+3.13 run 22/22. Final head **`1236748`** = `b230b21` + review docs (verified docs-only). Lead's
+independent run in a throwaway worktree at `b230b21`: 1807 passed / 0 failed, lint 0 / 1168,
+`tsc --noEmit` clean; fast-forward from `main` `2496ba8` (15 commits: P1 `9bf9daf`, P2 `5d2d67a`,
+P3 `9320fd5`, P4 `b230b21` + the interleaved review-doc commits). Five APISIX route files on the branch
+(`v1-api`, `mcp-shim`, `v1-x402-pay`, `v1-x402-read`, `well-known`). `release/t3` = a branch at
+`1236748`. Deploy checklist next (`T3_DEPLOY_CHECKLIST.md`), blocked on the owner's `x402-cdp` secret
+only for the mainnet step; Sepolia can go first.
