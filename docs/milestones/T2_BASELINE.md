@@ -1212,3 +1212,10 @@ Reviewer reproduced two money bugs at `667f075`; both MUST-FIX on `feat/t2-cache
    applies to the completion side (`WHERE status='processing'`), so the two cannot both win.
 
 P4 (already started on `667f075`) merges the rework forward.
+
+### 21a. P3 rework back with review (15:58Z)
+
+`feat/t2-cache-hit-dedupe` @ `1522511`: cache imports retry before refunding; failed and completed
+transitions on the cache row are conditional; jest 1299 / 0, lint 0 / 1168; reviewer fixtures 2/2. New
+defaulted env: `CACHE_IMPORT_ATTEMPTS`, `CACHE_IMPORT_BACKOFF_MS` (seven P3 env vars in total, all
+defaulted). Merged forward into P4.
