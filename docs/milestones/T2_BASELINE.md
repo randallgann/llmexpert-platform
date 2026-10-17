@@ -1247,3 +1247,11 @@ path `/videos/{youtubeId}/transcript`, `Transcript` + `TranscriptSegment` schema
 `locator` descriptions, `VideoSource.transcript_source`/`language`, `QueryResponse.citations` description,
 Collections tag. §14.7 item 4 (quote/job line `transcript_source`) was not implemented in code and is not
 mirrored. Parses; 15 paths, 41 schemas, no dangling refs.
+
+## 25. `release/t2` cut; T2 awaiting deploy (2026-10-17 16:10Z)
+
+Builder created rag-widget `release/t2` at `e85073b` (fast-forward from `main`, 8 commits, no merge
+commit), checked out, clean, unpushed. Builder's run on it: 93 suites passed / 1 skipped, 1338 tests /
+13 skipped, exit 0; lint 0 / 1168; build exit 0 (3 webpack warnings, pre-existing). Matches the lead's
+independent result at the same sha. Checklists: `T2_P1_DEPLOY_CHECKLIST.md` (transcriptor, first) then
+`T2_DEPLOY_CHECKLIST.md` (rag-widget, blocked on the bucket IAM fix). Rig idle.
