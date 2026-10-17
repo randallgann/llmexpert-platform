@@ -465,7 +465,7 @@ gets it after the builder's handoff, same flow as T1.
 
 ---
 
-## 10. Phase-2 plan: `feat/t2-cache-schema-import` (rag-widget; drafted 2026-10-17 against `main` @ `0863726`; hand off only when intake-lead clears it)
+## 10. Phase-2 plan: `feat/t2-cache-schema-import` (rag-widget; drafted 2026-10-17 against `main` @ `0863726`; cleared §11; **amended 2026-10-17 per R5/§13: the cache is keyed on the requested tier `quality`, `source` is nullable and set at completion**)
 
 ### Objective
 
@@ -502,8 +502,9 @@ except that the Pub/Sub request carries two more fields and completed videos get
   CREATE TABLE IF NOT EXISTS transcript_cache (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       youtube_id VARCHAR(32) NOT NULL,
-      source VARCHAR(16) NOT NULL CONSTRAINT transcript_cache_source_check CHECK (source IN ('captions','whisper')),
+      quality VARCHAR(16) NOT NULL CONSTRAINT transcript_cache_quality_check CHECK (quality IN ('standard','whisper')),
       language VARCHAR(16) NOT NULL,
+      source VARCHAR(16) CONSTRAINT transcript_cache_source_check CHECK (source IS NULL OR source IN ('captions','whisper')),
       status VARCHAR(16) NOT NULL DEFAULT 'processing' CONSTRAINT transcript_cache_status_check CHECK (status IN ('processing','completed','failed')),
       gcs_path TEXT,
       duration_seconds INTEGER,
@@ -513,7 +514,7 @@ except that the Pub/Sub request carries two more fields and completed videos get
       created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
       completed_at TIMESTAMP WITH TIME ZONE,
-      CONSTRAINT transcript_cache_unique_key UNIQUE (youtube_id, source, language)
+      CONSTRAINT transcript_cache_unique_key UNIQUE (youtube_id, quality, language)
   );
   CREATE INDEX IF NOT EXISTS idx_transcript_cache_status ON transcript_cache(status);
   -- FK deferred from 015
@@ -524,7 +525,7 @@ except that the Pub/Sub request carries two more fields and completed videos get
     END IF;
   END $$;
   CREATE INDEX IF NOT EXISTS idx_videos_transcript_cache_id ON videos(transcript_cache_id);
-  COMMENT ON TABLE transcript_cache IS '...';  -- one line: shared per-public-video transcript, keyed by (youtube_id, source, language); gcs_path is the canonical copy
+  COMMENT ON TABLE transcript_cache IS '...';  -- one line: shared per-public-video transcript, keyed by (youtube_id, quality, language) = the requested tier; source = what was actually produced, set at completion; gcs_path is the canonical copy
   ```
   Use the timestamp type the surrounding schema uses (check `ingest_jobs` in 015 and match it; do not
   mix `TIMESTAMP` and `TIMESTAMPTZ` within T1/T2 tables). `gen_random_uuid()` requires `pgcrypto` or PG13+;
@@ -545,14 +546,14 @@ except that the Pub/Sub request carries two more fields and completed videos get
   NOT contain `transcript_cache (`, otherwise refuse as contaminated); order A fresh working-tree
   `init.sql`; order B main `init.sql` + 017 via psql; order R main `init.sql` + the compiled runner
   (`npm run build` first) applying 017 and recording it in `schema_migrations`; idempotency (apply 017
-  twice); down then up; assertions: table exists, UNIQUE on `(youtube_id, source, language)`,
-  `fk_videos_transcript_cache` present, the two CHECKs reject bad values, an insert of a duplicate key fails,
+  twice); down then up; assertions: table exists, UNIQUE on `(youtube_id, quality, language)`,
+  `fk_videos_transcript_cache` present, the three CHECKs reject bad values (and `source` accepts NULL), an insert of a duplicate `(youtube_id, quality, language)` fails while the same video under the other quality succeeds,
   `ON DELETE SET NULL` nulls `videos.transcript_cache_id` when the cache row is deleted, and the pre-FK
   `UPDATE` cleans a planted dangling id. The script output goes into the review artifact verbatim.
 
 **Models** (`src/db/models/`)
 
-- New `TranscriptCache.ts`: fields as above (`youtubeId`, `source: 'captions'|'whisper'`, `language`,
+- New `TranscriptCache.ts`: fields as above (`youtubeId`, `quality: 'standard'|'whisper'`, `language`, `source: 'captions'|'whisper'|null`,
   `status: 'processing'|'completed'|'failed'`, `gcsPath`, `durationSeconds`, `title`, `channelTitle`,
   `error`, `completedAt`), `tableName: 'transcript_cache'`, underscored field mapping like `IngestJob.ts`,
   VARCHAR columns typed as `DataTypes.STRING` (not ENUM; the CHECK lives in SQL, same as `IngestJob`
@@ -586,21 +587,23 @@ except that the Pub/Sub request carries two more fields and completed videos get
 - New `src/services/transcription/transcriptCacheService.ts` (class + singleton like the others; logger,
   relative imports):
   - `cacheBucket()` → `process.env.TRANSCRIPT_CACHE_BUCKET || 'rag-widget-transcription-outputs'`.
-  - `canonicalPath(youtubeId, source, language)` → `transcript-cache/${youtubeId}/${source}-${language}.json`;
+  - `canonicalPath(youtubeId, quality, language)` → `transcript-cache/${youtubeId}/${quality}-${language}.json`;
     `canonicalGcsUri(...)` → `gs://${bucket}/${path}`. `language` is lower-cased and validated against
     `/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i`, else `'en'` (worker sends BCP-47-ish track codes like `en-US`).
-  - `findOrCreate(youtubeId, source, language, { transaction? })`: `sequelize.query` with
-    `INSERT INTO transcript_cache (youtube_id, source, language, status) VALUES (...) ON CONFLICT (youtube_id, source, language) DO NOTHING RETURNING id`
+  - `findOrCreate(youtubeId, quality, language, { transaction? })`: `sequelize.query` with
+    `INSERT INTO transcript_cache (youtube_id, quality, language, status) VALUES (...) ON CONFLICT (youtube_id, quality, language) DO NOTHING RETURNING id`
     then `TranscriptCache.findOne` on the key; returns `{ row, created: boolean }`. (Written here because the
     row creation must be one statement; P3 uses `created` to decide who publishes.)
-  - `copyToCache(fromGcsUri, youtubeId, source, language)`: parse `gs://bucket/path` the way
+  - `copyToCache(fromGcsUri, youtubeId, quality, language)`: parse `gs://bucket/path` the way
     `downloadTranscriptFromGCS` does, `storage.bucket(src).file(path).copy(storage.bucket(cacheBucket()).file(canonicalPath(...)))`
     (server-side copy, no download; overwrites: the canonical object for a key is always the latest
     completion). Returns the canonical URI.
   - `recordCompletion({ video, transcriptLocation, completion })`: derive
-    `source = completion.transcript_source ?? 'whisper'`, `language = completion.language ?? video.language ?? 'en'`,
-    `durationSeconds = completion.duration_seconds ?? video.durationSeconds ?? null`; `findOrCreate`; `copyToCache`;
-    `TranscriptCache.update({ status: 'completed', gcsPath, durationSeconds, title: completion.title ?? video.title, channelTitle: completion.channel_title ?? video.sourceYoutubeChannelTitle ?? null, error: null, completedAt: now }, { where: { id } })`;
+    `quality` = the row `video.transcriptCacheId` points to when set (P3 sets it at claim time), else the
+    video's ingest job `quality` (`video.ingestJobId` → `IngestJob.quality`), else `'standard'`;
+    `source = completion.transcript_source ?? 'whisper'`, `language = normalizeLanguage(completion.language ?? video.language)`,
+    `durationSeconds = completion.duration_seconds ?? video.durationSeconds ?? null`; `findOrCreate(youtubeId, quality, language)`; `copyToCache`;
+    `TranscriptCache.update({ status: 'completed', source, gcsPath, durationSeconds, title: completion.title ?? video.title, channelTitle: completion.channel_title ?? video.sourceYoutubeChannelTitle ?? null, error: null, completedAt: now }, { where: { id } })`;
     then `Video.update({ transcriptCacheId: id, transcriptSource: source, language }, { where: { id: video.id } })`.
     Any throw is caught by the caller's guard; log at error level with the key.
   - `markFailed(id, error)` (used by P3 when the creator's job fails; defined here so the status set is
@@ -618,11 +621,12 @@ except that the Pub/Sub request carries two more fields and completed videos get
 
 ### Tests (jest; `tests/unit/...` node project; mocks as in the neighbouring tests)
 
-1. `tests/unit/services/transcription/transcriptCacheService.test.ts`: `canonicalPath`/URI formatting and
-   language normalisation table; `findOrCreate` returns `created: true` on the first call and `false` when
+1. `tests/unit/services/transcription/transcriptCacheService.test.ts`: `canonicalPath`/URI formatting (by
+   quality) and the exported `normalizeLanguage` table; `findOrCreate` returns `created: true` on the first call and `false` when
    the mocked `sequelize.query` returns no row; `copyToCache` calls `file.copy` with the canonical
    destination (mock `@google-cloud/storage`) and returns the URI; `recordCompletion` with and without the
-   P1 fields (defaults `whisper` / video.language / `'en'`), stamps the video, and tolerates a storage throw
+   P1 fields (defaults: `source` `whisper`, `language` video.language then `'en'`, `quality` from the pointed
+   row, else the job, else `standard`), sets `source` on the row, stamps the video, and tolerates a storage throw
    by rethrowing (the caller guards).
 2. `tests/unit/services/transcription/transcriptMemoryService.split.test.ts`: `resolveVideoForCompletion`
    ladder (correlation id → UUID → unambiguous YouTube id → widget-content sentinel) with the same mocks as
@@ -694,7 +698,7 @@ note "start after the P1 handoff to review" so the builder finishes the worker f
 
 ---
 
-## 12. Phase-3 plan: `feat/t2-cache-hit-dedupe` (rag-widget; drafted 2026-10-17 against the P2 head-to-be; hand off only when intake-lead clears it and P2 has a head)
+## 12. Phase-3 plan: `feat/t2-cache-hit-dedupe` (rag-widget; drafted 2026-10-17 against the P2 head-to-be; cleared §13 with one lookup refinement; queue to the builder once P2 has a head)
 
 ### Objective
 
@@ -715,8 +719,9 @@ provisional value that may turn out wrong or a second column. Three ways out:
 1. **Recommended: key on the requested tier.** 017 gets `quality VARCHAR(16) NOT NULL CHECK (quality IN ('standard','whisper'))`,
    the UNIQUE key becomes `(youtube_id, quality, language)`, and `source` becomes **nullable**, filled at
    completion with what was actually produced (the CHECK stays). Canonical path:
-   `transcript-cache/<ytId>/<quality>-<lang>.json`. Lookup rule: a `whisper` request is served only by a
-   completed `whisper` row; a `standard` request is served by a completed `standard` row, else by a completed
+   `transcript-cache/<ytId>/<quality>-<lang>.json`. Lookup rule: a `whisper` request is served by a
+   completed `whisper` row, or (§13 refinement) by a completed `standard` row whose `source = 'whisper'` (same
+   artefact); a `standard` request is served by a completed `standard` row, else by a completed
    `whisper` row (strictly better, same price); in-flight: `standard` waits on a processing `standard` or
    `whisper` row, `whisper` waits only on a processing `whisper` row. This is the P2 amendment: 017's
    column list, UNIQUE, `TranscriptCache` model, `findOrCreate` signature (`quality` instead of `source`),
@@ -758,9 +763,10 @@ The rest of this section is written for option 1; the words `quality` and `sourc
   `async claim(video: Video, quality: IngestQuality, language: string): Promise<ClaimResult>` where
   `ClaimResult = { kind: 'hit', row } | { kind: 'wait', row } | { kind: 'create', row }`:
   1. `lang = normalizeLanguage(language)`;
-  2. `completed = TranscriptCache.findOne({ where: { youtubeId, language: lang, status: 'completed', quality: quality === 'whisper' ? 'whisper' : ['standard','whisper'] }, order: [['quality','DESC']] })`
-     → `hit` (prefers `whisper` for a standard request when both exist; `'whisper' > 'standard'` lexically,
-     say so in a comment or sort explicitly);
+  2. `completed` = for `standard`: `findOne({ youtubeId, language: lang, status: 'completed', quality: ['standard','whisper'] })`
+     preferring `whisper` when both exist (sort explicitly); for `whisper`:
+     `findOne({ youtubeId, language: lang, status: 'completed', [Op.or]: [{ quality: 'whisper' }, { quality: 'standard', source: 'whisper' }] })`
+     (§13 refinement) → `hit`;
   3. else `inflight = findOne({ ... status: 'processing', same quality filter })` → `wait`;
   4. else `findOrCreate(youtubeId, quality, lang)`; `created` → `create`; not created (lost the race) →
      re-run steps 2–3 once (the winner is either completed already or processing) and return that; if
