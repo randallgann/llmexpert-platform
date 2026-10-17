@@ -691,3 +691,211 @@ except that the Pub/Sub request carries two more fields and completed videos get
 
 **P2 cleared.** Planner queues `feat/t2-cache-schema-import` to the builder now, routine priority, with the
 note "start after the P1 handoff to review" so the builder finishes the worker first.
+
+---
+
+## 12. Phase-3 plan: `feat/t2-cache-hit-dedupe` (rag-widget; drafted 2026-10-17 against the P2 head-to-be; hand off only when intake-lead clears it and P2 has a head)
+
+### Objective
+
+Make the cache do its job: a video that is already cached is imported from the canonical object in
+seconds with no Pub/Sub message and no Replicate spend; a video that is being transcribed right now is
+not transcribed twice; a video nobody has is transcribed exactly once by the first request and shared
+with the rest. Plus the stale-job sweep so nothing can sit in `processing`/`waiting_cache` forever.
+No new `/v1` routes (P4). The money model is untouched: every buyer is charged at accept time as in T1,
+hits and fresh cost the same, failures refund through `onVideoTerminal` exactly as today.
+
+### One ruling P3 needs before P2 builds its migration (R5, see §13 for the lead's answer)
+
+The plan keys the cache on `(youtube_id, source, language)` with `source ∈ {captions, whisper}`. A
+`standard` request does not know its source until the worker finishes (captions, or Whisper fallback,
+F3/R4). So the in-flight dedupe row for a standard request cannot be keyed on `source` without either a
+provisional value that may turn out wrong or a second column. Three ways out:
+
+1. **Recommended: key on the requested tier.** 017 gets `quality VARCHAR(16) NOT NULL CHECK (quality IN ('standard','whisper'))`,
+   the UNIQUE key becomes `(youtube_id, quality, language)`, and `source` becomes **nullable**, filled at
+   completion with what was actually produced (the CHECK stays). Canonical path:
+   `transcript-cache/<ytId>/<quality>-<lang>.json`. Lookup rule: a `whisper` request is served only by a
+   completed `whisper` row; a `standard` request is served by a completed `standard` row, else by a completed
+   `whisper` row (strictly better, same price); in-flight: `standard` waits on a processing `standard` or
+   `whisper` row, `whisper` waits only on a processing `whisper` row. This is the P2 amendment: 017's
+   column list, UNIQUE, `TranscriptCache` model, `findOrCreate` signature (`quality` instead of `source`),
+   `canonicalPath`, and `recordCompletion` (sets `source` from the completion, defaulting to `'whisper'`).
+   Nothing else in §10 moves. P2 is queued but not started, so this is cheap now and expensive later.
+2. Provisional row under `source='captions'` for standard requests; when the completion reports
+   `whisper`, mark the provisional row failed, create/complete the `whisper` row and re-point every waiter
+   before importing them. Schema untouched; two rows per fallback; `source` is a lie for the life of the
+   in-flight row.
+3. Keep the key as written and simply do not dedupe standard requests in flight (only hits and whisper
+   dedupe). Loses most of the "transcribed once" benefit for the default tier.
+
+The rest of this section is written for option 1; the words `quality` and `source` below follow it.
+
+### Assumptions
+
+- Branch `feat/t2-cache-hit-dedupe` off the P2 head (`feat/t2-cache-schema-import`, sha to be reported
+  by the builder). Never commit to `main`, never push.
+- R1 holds: waiting is `processing_status='pending'` + `processing_stage='waiting_cache'` +
+  `transcript_cache_id`. A cache hit in progress is `processing_status='processing'`,
+  `processing_stage='cache_import'`.
+- The single choke point for "should this video be transcribed?" is `videoProcessorService.queueVideosForProcessing`,
+  which both `/v1` (`ingestJobService.accept`) and the dashboard (`videoController`) call (F3). So the cache
+  serves both. Dashboard videos have no job → `quality='standard'`, `language = video.language ?? 'en'`
+  (normalised by the one exported function, §11 addition 2).
+- Redis down ⇒ BullMQ unavailable ⇒ **fall back to publishing to Pub/Sub** for that video (log a warning).
+  A paid video must never be stranded on a cache outage; one extra transcription is the accepted cost
+  (same spirit as the documented idempotency fail-open policy in `rag-widget/CLAUDE.md`).
+- The worker is contract-only (F3/R4): P3 never reads `correlation.cache_id`; the creator's video row
+  carries `transcript_cache_id`, which is enough.
+- Nothing here names a Qdrant collection; the import still goes through `importTranscriptForVideo` →
+  `resolveForChannel`.
+
+### Files to touch
+
+**Dispatch (the cache decision)**
+
+- `src/services/transcription/transcriptCacheService.ts` (P2 file) gains
+  `async claim(video: Video, quality: IngestQuality, language: string): Promise<ClaimResult>` where
+  `ClaimResult = { kind: 'hit', row } | { kind: 'wait', row } | { kind: 'create', row }`:
+  1. `lang = normalizeLanguage(language)`;
+  2. `completed = TranscriptCache.findOne({ where: { youtubeId, language: lang, status: 'completed', quality: quality === 'whisper' ? 'whisper' : ['standard','whisper'] }, order: [['quality','DESC']] })`
+     → `hit` (prefers `whisper` for a standard request when both exist; `'whisper' > 'standard'` lexically,
+     say so in a comment or sort explicitly);
+  3. else `inflight = findOne({ ... status: 'processing', same quality filter })` → `wait`;
+  4. else `findOrCreate(youtubeId, quality, lang)`; `created` → `create`; not created (lost the race) →
+     re-run steps 2–3 once (the winner is either completed already or processing) and return that; if
+     the row is `failed`, reset it to `processing` with `error = null` atomically
+     (`UPDATE … WHERE id = ? AND status = 'failed'` affected 1 → `create`, else loop once more).
+  All in one small Sequelize transaction per video so a `failed → processing` reset cannot double-claim.
+- `src/services/processing/videoProcessor.ts` `queueVideosForProcessing`: per video, before the existing
+  publish: `quality`/`language` as resolved in P2; `const claim = await transcriptCacheService.claim(video, quality, language)`:
+  - `hit` → `video.update({ transcriptCacheId: row.id, processingStatus: 'processing', processingProgress: 0, processingStage: 'cache_import' })`
+    then `await cacheImportQueue.enqueue({ videoId: video.id, cacheId: row.id })`; on enqueue throw →
+    log warning, fall through to the existing publish path with `processingStage` reset (Redis-down
+    fallback). Counts as queued.
+  - `wait` → `video.update({ transcriptCacheId: row.id, processingStatus: 'pending', processingProgress: 0, processingStage: 'waiting_cache' })`.
+    Counts as queued. **No Pub/Sub.**
+  - `create` → `video.update({ transcriptCacheId: row.id })` then the existing publish (with `quality`,
+    `language`) and the existing `processing` status write. On publish throw: `transcriptCacheService.markFailed(row.id, reason)`
+    + release any waiters (there are none yet, but the call is the same `onCreatorFailed`) and rethrow so the
+    existing error handling (`accept()` refunds) runs.
+  The claim happens only when the video is not already `completed` (dashboard "re-process" of a
+  completed video keeps today's behaviour: it publishes; a claim on a completed video would be a hit
+  onto itself).
+
+**Queue and worker**
+
+- New `src/services/transcription/cacheImportQueue.ts`: lazy `new Queue('cache-import', { connection: {host, port} from REDIS_HOST/REDIS_PORT (same as uspService), defaultJobOptions: { attempts: 3, backoff: { type: 'exponential', delay: 5000 }, removeOnComplete: 500, removeOnFail: 1000 } })`;
+  `enqueue({ videoId, cacheId })` with `jobId: \`cache-import:${videoId}\`` (BullMQ dedupes by jobId, so a
+  double fan-out cannot import twice); `close()`.
+- New `src/services/transcription/cacheImportWorker.ts`: `startCacheImportWorker()` / `stopCacheImportWorker()`
+  mirroring `uspWorker.ts` (`new Worker('cache-import', handler, { connection, concurrency: Number(process.env.CACHE_IMPORT_CONCURRENCY || 2) })`).
+  Handler: load `Video.findByPk(videoId)` and `TranscriptCache.findByPk(cacheId)`; if video missing or
+  already `completed` → return `{ skipped: true }`; if row not `completed` → throw (retry; after the
+  last attempt the `failed` event marks the video failed, see below); `updateVideoStatus`-equivalent write
+  `processing 90 cache_import` (use the same public path P2 exposes, or make `updateVideoStatus` public in
+  P2's split — builder picks, says which); `data = await transcriptCacheService.readTranscript(row)`
+  (new: downloads `row.gcsPath` with the array-format parser lifted from `downloadTranscriptFromGCS`,
+  which P2 kept private — move the parser into `transcriptCacheService.parseTranscriptObject(raw)` and have
+  both call it); then `await transcriptMemoryService.importTranscriptForVideo(video, data, { fromCache: true, videoUrl: \`https://www.youtube.com/watch?v=${video.youtubeId}\` })`.
+  `worker.on('failed')` after final attempt: `Video.update({ processingStatus: 'failed', processingError }, { where: { id, processingStatus: { [Op.ne]: 'completed' } } })`
+  and `ingestJobService.onVideoTerminal(videoId, 'failed', msg)` (refund) and the WebSocket broadcast the
+  other sinks emit (reuse `transcriptMemoryService`'s event if the status write is made through it).
+- `src/app.ts`: start the worker next to `startUSPWorker()` (same env guard, skipped under test), stop it
+  in both shutdown paths next to `stopUSPWorker()`.
+
+**Fan-out**
+
+- `transcriptCacheService.recordCompletion` (P2) gains, after the stamp (§11 order), step 4:
+  `waiters = Video.findAll({ where: { transcriptCacheId: row.id, processingStatus: 'pending', processingStage: 'waiting_cache' } })`;
+  for each: `update({ processingStatus: 'processing', processingStage: 'cache_import' })` then
+  `cacheImportQueue.enqueue`; an enqueue failure for a waiter logs and leaves the waiter in `waiting_cache`
+  for the sweep (never throws out of the hook). Also run this fan-out when a completion arrives for a row
+  that is *already* `completed` (late duplicate) — idempotent by `jobId`.
+- `transcriptCacheService.onVideoTerminal(videoId, status, error)` (new), called right beside
+  `ingestJobService.onVideoTerminal` in both terminal sinks (`transcriptMemoryService.updateVideoStatus`
+  and `videoProcStatusSubscriber` L475) and from the worker's final-failure handler: if `status === 'failed'`
+  and the video has `transcript_cache_id` and `processing_stage !== 'waiting_cache'` and
+  `processing_stage !== 'cache_import'` (i.e. it is the creator) and the row is `processing` →
+  `markFailed(row.id, error)` then for every waiter: `Video.update({ processingStatus: 'failed', processingStage: 'waiting_cache', processingError: \`Shared transcription failed: ${error}\` }, { where: { id, processingStatus: 'pending' } })`
+  and `ingestJobService.onVideoTerminal(waiterId, 'failed', …)` (refund each). A waiter or a cache-import
+  video failing never touches the row. Wrapped in try/catch, logged, never blocks the pipeline (same
+  posture as the T1 accounting hook).
+
+**Stale sweep**
+
+- New `src/services/transcription/staleVideoSweep.ts`, a `setInterval` singleton modelled on
+  `demoCleanupJob.ts` (`start()`/`stop()` idempotent; interval `STALE_SWEEP_INTERVAL_MINUTES` default 10;
+  registered in `app.ts` beside `demoCleanupJob.start()` and stopped on shutdown). Each run, with
+  `cutoff = now - STALE_VIDEO_TIMEOUT_MINUTES` (default 180; the worker's own cap is 4 h of *video*, but a
+  4 h video is minutes of wall-clock on captions and well under 3 h on Whisper with 5 parallel chunks —
+  the lead may prefer 360):
+  1. **Stuck processing:** `videos` with `processing_status='processing'` and
+     `processing_last_updated < cutoff` (or `NULL` and `updated_at < cutoff`) → mark `failed`,
+     `processing_error='Timed out after N minutes without a status update'`, then
+     `ingestJobService.onVideoTerminal` + `transcriptCacheService.onVideoTerminal` (so a stuck creator
+     releases and refunds its waiters). Guarded by the `processing_status <> 'completed'` predicate.
+  2. **Orphaned waiters:** `waiting_cache` videos whose row is `completed` (missed fan-out) → enqueue
+     `cache-import`; whose row is `failed` → fail them as in `onVideoTerminal`; whose row is `processing`
+     but has no creator video in `processing` and `updated_at < cutoff` → `markFailed` the row and fail the
+     waiters. (A `waiting_cache` video is charged; it must always end in `completed` or a refund.)
+  3. Log counts per bucket at info level; zero-work runs log at debug.
+  One batch of at most `STALE_SWEEP_BATCH` (default 200) rows per bucket per run.
+
+**Progress UX (small, no new strings in the UI)**
+
+- `videoProcStatusSubscriber` is untouched. The dashboard shows `processingStage` only while
+  `processing`, so `cache_import` appears as text for a few seconds and `waiting_cache` never shows (R1).
+- `/v1` mappers: unchanged (`pending → queued`, `processing → ingesting`).
+
+### Tests (jest, offline, node project)
+
+1. `tests/unit/services/transcription/transcriptCacheService.claim.test.ts`: table for
+   (quality × existing rows) → `hit|wait|create`, including standard served by a completed whisper row,
+   whisper not served by a standard row, lost race resolves to `wait`/`hit`, `failed` row is reset and
+   claimed once (two concurrent claims on a failed row: one `create`, one `wait`, via a mocked
+   `UPDATE … affected` sequence), and `normalizeLanguage` is applied to the key.
+2. `tests/unit/services/processing/videoProcessor.cache.test.ts` — **the plan's "a cache hit skips Pub/Sub"
+   test:** with `claim` mocked to `hit`, `publishVideoProcessingMessage` is never called, `enqueue` is
+   called once with the video and cache ids, status is `processing/cache_import`, return count 1; `wait` →
+   no publish, no enqueue, `pending/waiting_cache`; `create` → publish called with `quality`/`language`,
+   row id stamped; `hit` with `enqueue` throwing → publish called (fallback), warning logged;
+   `create` with publish throwing → `markFailed` called and the error propagates.
+3. `tests/unit/services/transcription/cacheImportWorker.test.ts`: handler with mocked models/services:
+   happy path calls `readTranscript` then `importTranscriptForVideo` with `fromCache: true`; already
+   completed video → skipped, no import; row not completed → throws; final-failure handler marks the video
+   failed with the `<> completed` guard and calls `onVideoTerminal`.
+4. `tests/unit/services/transcription/transcriptCacheService.fanout.test.ts`: `recordCompletion`
+   enqueues one job per waiter and flips them to `processing/cache_import`; an enqueue throw leaves that
+   waiter `waiting_cache` and the hook still resolves; `onVideoTerminal('failed')` for a creator marks the
+   row failed and fails+refunds each waiter (calls `ingestJobService.onVideoTerminal` per waiter); for a
+   waiter or a `cache_import` video it does nothing to the row.
+5. `tests/unit/services/transcription/staleVideoSweep.test.ts`: each of the three buckets with fake
+   timers; guard predicates in the `where`; batch cap; `start()` twice is one timer; `stop()` clears it.
+6. `ingestCompletionFlow.test.ts` and `ingestJobService.test.ts` stay green with assertions unchanged
+   (`videoProcessorService` is mocked there, so the accept path is unaffected).
+7. Guardrails: `nameGuardrail.test.ts`, `collectionNameRegression.test.ts` green.
+
+### Done criteria
+
+- Full `npx jest --ci` 0 failures (§1 note), lint 0 errors / ≤1168 warnings, `npm run build` clean.
+- Worker and sweep wired into `app.ts` start and both shutdown paths; neither starts under `NODE_ENV=test`.
+- Env documented in the handoff: `CACHE_IMPORT_CONCURRENCY`, `STALE_SWEEP_INTERVAL_MINUTES`,
+  `STALE_VIDEO_TIMEOUT_MINUTES`, `STALE_SWEEP_BATCH` (all defaulted; nothing required in the overlay).
+- Review artifacts under `docs/review/t2-p3/`.
+- Not verified here (lead's live checks for `release/t2`): the plan's "two keys submit the same video; the
+  second is ready in seconds with no Pub/Sub message, and both are charged" (watch the transcriptor log for
+  exactly one job; `GET /v1/jobs/{id}` for both; `/v1/usage` for both keys), a `whisper` request after a
+  `standard` hit still transcribes, a stuck video is failed and refunded by the sweep (set
+  `STALE_VIDEO_TIMEOUT_MINUTES=1` on a test pod only if the owner agrees), and a worker restart mid-import
+  resumes the BullMQ job.
+
+### Stop-and-escalate triggers
+
+- R5 not ruled before the builder reaches `claim()` (the key shape decides the lookups).
+- `Video.update` with the stage/status combinations above collides with the subscriber's `<> 'completed'`
+  guard in a way that needs the guard changed.
+- Anything that would require the worker contract to change (`correlation.cache_id` or a new request field)
+  — P1 is in build/review and must not be reopened from here.
+- Any temptation to put `collection` or channel naming into the cache path: the cache is keyed by YouTube
+  id only, by design; the resolver is not involved.
