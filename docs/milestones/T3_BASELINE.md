@@ -903,3 +903,15 @@ or chain (P4's live check on Sepolia is the first); `settlement_pending` only as
   not exported).
 - Any temptation to answer 402 after a settle, or to retry settle beyond the SDK's one
   `settlement_pending` retry.
+
+## 11. P3 cleared (2026-10-17, intake-lead)
+
+Section 10 accepted as written: the locked order (replay guard → binding → verify → payer user →
+pre-validation before settle → settle → one transaction for ledger + credit → accept/query →
+`ct_`, consume quote, `PAYMENT-RESPONSE`), `unknown` → 502 with nothing created, post-settle failure →
+ledger `credited` + 500 with `credited_usd`. **F13 confirmed:** the `x402` sentinel key id is never
+persisted — `api_key_id` is NULL on `ingest_jobs` and `token_transactions` for payer principals, with a
+test that asserts it at every persistence point. Reviewer: the money-path bar is the same as T1/T2
+plus "no row created when settle refuses or is unknown" and "never two settles for one nonce".
+
+**P3 cleared**, to queue on the P2 handoff head.
