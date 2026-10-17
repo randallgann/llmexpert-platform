@@ -1224,3 +1224,12 @@ Header-blind transport closes the redaction gates (8/8), but the error our trans
 check skips its one `settlement_pending` retry (R8). Reviewer reproduced pending→success and
 pending-twice issuing one settle instead of two. Ruling: MUST-FIX, exactly one retry layer, transport
 stays header-blind.
+
+## 18. P2 closed (2026-10-17 20:20Z)
+
+Reviewer cleared `feat/t3-x402-402-path` @ `5d2d67a` after three rework rounds (console.warn leak +
+tx-hash strictness; extension-header leak; settlement_pending retry preserved by returning pending as a
+result). All 11 reviewer gates pass; independent 1612 / 0, lint 0 / 1168, build green. Recorded
+limitation: the HTTP status of a pending settle is not kept in the classification line (outcome stays
+`unknown`, tx hash kept). Lead's independent run in a throwaway worktree at `5d2d67a`: 1612 passed /
+0 failed, lint 0 / 1168, `tsc --noEmit` clean. P3 in progress on top.
