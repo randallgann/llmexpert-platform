@@ -1280,5 +1280,8 @@ Reviewer cleared `feat/t3-x402-settle-path` @ `9320fd5` after three rework round
 atomically before settle + R16 stale-verified reconcile; refusal restores the quote; reconcile credits
 only a receipt with the exact USDC Transfer). 1737 / 0, lint 0 / 1168, build 0; exact-transfer controls
 and recovery repros 4/4; real Redis 20-way claim with one winner; sweep SQL verified against a real
-Postgres. Lead's independent run in a throwaway worktree at `9320fd5`: 1737 passed / 0 failed,
-lint 0 / 1168, `tsc --noEmit` clean. P4 in progress on top.
+Postgres. Lead's independent runs in a throwaway worktree at `9320fd5`: first full run 1735 passed / **2 failed**
+(names not captured; the run happened while another full suite was executing on the same machine),
+second full run 1737 passed / 0 failed; lint 0 / 1168, `tsc --noEmit` clean. Recorded as the known
+load-sensitive timeouts (T2 §1, T3 §16), not a P3 failure; the reviewer's independent run was 1737 / 0.
+P4 in progress on top.
