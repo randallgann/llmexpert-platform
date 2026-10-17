@@ -1143,7 +1143,7 @@ mirrors OpenAPI from the P4 code at handoff.
 
 - `X402_PAY_TO` = `0xE83376A42D248166Df738112D922fb4f9a656B30` (given by the owner 2026-10-17; valid
   EIP-55 checksum). Receive-only Base address; the same address receives on Base Sepolia.
-- `x402-cdp` Secret: pending (owner creates it from their shell; the rig never sees the values).
+- `x402-cdp` Secret: **created by the owner 2026-10-17 21:3xZ** in namespace `rag-widget` with keys `CDP_API_KEY_ID` and `CDP_API_KEY_SECRET` (lead verified the key names and non-empty lengths only).
 
 ## 15. P1 handed to review; rulings R12/R13 (2026-10-17 19:37Z)
 
