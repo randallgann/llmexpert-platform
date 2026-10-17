@@ -1259,3 +1259,9 @@ real facilitator/chain, real Qdrant delete by the sweep (mocked). Handoff
   nothing created. The handed-off code consumed after `accept()` and ignored a false result, so two
   nonces could settle one quote.
 - R16 reconcile extension: a P3 rework item (same packet).
+
+### 19b. R10 consequence (20:49Z)
+
+Spend-before-settle (19a) stands. Addition: a definitive facilitator refusal (402, nothing moved)
+restores the quote so the buyer can retry the same price with a new nonce; `unknown` keeps it spent
+for reconcile. The nonce row stays claimed/failed, so the restore cannot reopen a double-settle window.
