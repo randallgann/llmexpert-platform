@@ -552,3 +552,175 @@ artifacts `docs/review/t3-p1/`.
 **P1 cleared.** Planner hands `feat/t3-schema-tokens` (§6) to the builder off `main` `2496ba8`;
 P2–P4 are planned in full once each prior phase is handed to review, queued on the handoff head
 as in T2.
+
+---
+
+## 8. Phase-2 plan: `feat/t3-x402-402-path` (drafted 2026-10-17 against the P1 head-to-be; hand off on the P1 handoff head once intake-lead clears it)
+
+### Objective
+
+The x402 protocol layer and the **unpaid half** of the rail: an agent that calls an x402-eligible `/v1`
+endpoint without an API key gets a correct v2 402 whose price is the same quote a keyed caller would
+pay. No money moves in P2 (a signed request is answered 501 behind the flag), nothing is created, and
+the middleware is inert everywhere the APISIX x402 route (P4) is not in front of it. P2 also lands the
+facilitator client, the outcome classification and redaction rules ported from pineywoodsweb as tests,
+the ledger module, and the readiness probe, so P3 is orchestration only.
+
+### Assumptions
+
+- Branch off the P1 handoff head (`feat/t3-schema-tokens`); P1 rework merged forward. Never `main`,
+  never push.
+- R5/R6/R7 as ruled: `@x402/core` + `@x402/evm` 2.28.0 (pin exact; record what resolves),
+  `@coinbase/cdp-sdk` for `generateJwt` (pin exact), **no** `@x402/express`, v2 only on the wire,
+  `maxTimeoutSeconds` 120, `extra.quote_id` + `extra.quote_expires_at`.
+- **USDC atomic units = USD micros.** USDC has 6 decimals, so `price_usd_micros` from the T1 pricing
+  core *is* the `amount` string, with no conversion (assert in a test; this is why the plan can say
+  "x402 charges the same quote").
+- `express.json()` is global (`app.ts:284`), so the middleware can read the body for the quote.
+- `resource.url` must be the exact URL the agent hit (pineywoodsweb trap: behind a proxy `req.url` is
+  the pod address). Build it as `X402_PUBLIC_ORIGIN` (ConfigMap, e.g. `https://llmexpert.io`) +
+  `req.originalUrl`; never from client headers.
+- **Deviation D1 to R1 (quote cache key).** R1 keys x402 quotes by `x402:<payerAddress>`, but at 402
+  time there is no signature and so no payer. P2 keys x402 quotes by the sentinel `keyId 'x402'` only
+  (`v1:quote:x402:<quoteId>`; `quoteId` is 24 random bytes, unguessable) with `entry.userId = null`,
+  and P3 binds the payment to the quote by `accepted.extra.quote_id` + `amount` (both inside what the
+  buyer signed) plus the nonce. `readQuote` relaxes its `entry.userId === principal.ownerUserId` check
+  only when `principal.authMode === 'x402'` and `entry.userId === null`. Ruling R10.
+- **Paid transcript (R11).** The plan's T3 text prices transcribe and query only; the transcript
+  endpoint is a free read by ownership or `ct_` token (T2/P1). P2 therefore makes only
+  `POST /v1/transcribe` and `POST /v1/collections/{id}/query` x402-eligible; any other `/v1` path in x402
+  mode without a `ct_` token gets 401 problem "This endpoint needs an API key or a collection token".
+  If the lead wants a paid transcript read, it needs a price in `pricingService` first (owner decision).
+
+### Files to touch
+
+- **`package.json`:** add `@x402/core`, `@x402/evm`, `@coinbase/cdp-sdk` (exact versions). Run
+  `npm ci`-equivalent locally; `package-lock.json` committed. No `viem` direct dep (comes with
+  `@x402/evm`); if the builder needs `viem` for the probe, add it as a devDependency.
+- **New `src/config/x402.ts`:** `x402Config()` reads `X402_ENABLED` (`'true'`), `X402_NETWORK`
+  (`eip155:84532` default; allowed `eip155:8453`), `X402_PAY_TO` (`^0x[0-9a-fA-F]{40}$`),
+  `X402_FACILITATOR_URL` (default by network: `https://x402.org/facilitator` for 84532,
+  `https://api.cdp.coinbase.com/platform/v2/x402` for 8453; trailing slash stripped),
+  `X402_PUBLIC_ORIGIN`, `X402_MAX_TIMEOUT_SECONDS` (120), `CDP_API_KEY_ID`/`CDP_API_KEY_SECRET` (read,
+  never logged, never echoed). `x402Problem(): { code, text } | null` like pineywoodsweb's
+  `facilitatorProblem`: `no-pay-to`, `no-facilitator-url`, `auth-misconfigured` (one of the two CDP
+  vars), `bad-network`; any problem → the middleware answers **503** problem+json
+  `x402 is not configured: <fixed text>` before any outbound call and logs `x402-not-configured` once
+  per cause. Network table (test fixture + runtime): `eip155:8453` USDC
+  `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` "USD Coin"/"2"; `eip155:84532` USDC
+  `0x036CbD53842c5426634e7929541eC2318f3dCF7e` "USDC"/"2".
+- **New `src/services/x402/x402Protocol.ts`:** one `x402ResourceServer` (lazy singleton) registered with
+  `new ExactEvmScheme()` for the configured network and `initialize()`d once;
+  `buildRequirements({ resourceUrl, priceUsdMicros, description, quoteId, quoteExpiresAt })` →
+  `buildPaymentRequirements({ scheme: 'exact', network, payTo, price: { amount: String(priceUsdMicros), asset }, maxTimeoutSeconds, extra: { name, version, quote_id?, quote_expires_at? } })`
+  — if the scheme fills `extra.name/version` itself from its default asset table, assert they equal
+  the fixture; if it does not, set them. `paymentRequired({ requirements, resourceUrl, description, error })`
+  → `{ status: 402, header: encodePaymentRequiredHeader(body), body }` where `body` is the
+  `PaymentRequired` object (`x402Version: 2`, `resource: { url, description, mimeType: 'application/json' }`,
+  `accepts: [requirements]`, `error`). `decodeSignature(headerValue)` → `PaymentPayload | null`
+  (`decodePaymentSignatureHeader`, any throw → null). `findMatching(accepts, payload)` re-exported for
+  P3. `verify(payload, requirements)` / `settle(payload, requirements)` thin wrappers over the resource
+  server that return the raw SDK results **plus** the classification from `x402Outcomes` (below).
+- **New `src/services/x402/facilitatorClient.ts`:** `HTTPFacilitatorClient({ url, timeoutMs: 30000, createAuthHeaders })`
+  where `createAuthHeaders` returns `{ verify: {...}, settle: {...}, supported: {...} }` (keyed by path,
+  the SDK requires it): with CDP keys, a fresh `generateJwt({ apiKeyId, apiKeySecret, requestMethod, requestHost, requestPath, expiresIn: 120 })`
+  per call per path (never cached, never reused between verify and settle); without, empty objects
+  (x402.org). Signing failure → thrown `FacilitatorAuthError` before any network call (maps to
+  verify "auth-failed" / settle "refused"). `supported()` for the probe.
+- **New `src/services/x402/x402Outcomes.ts`** (the pineywoodsweb port, as pure functions + tests):
+  - `classifyVerify(sdkResult | thrown, httpStatus?)` → `{ answer: 'valid'|'invalid'|'malformed'|'rejected'|'unreachable'|'auth-failed', reason, payer?, reasonKind?: 'self-send'|'signature'|'funds'|'recipient'|'amount'|'authorization'|'other', concern? }`;
+    an explicit `isValid:false` + non-empty `invalidReason` on 2xx **or on 400/402/422** is `invalid`
+    (the CDP fact); 401/403/404/429/5xx stay `rejected`.
+  - `classifySettle(sdkResult | thrown, httpStatus?)` → `settled` (2xx `success: true`), `refused`
+    (2xx `success: false` with no transaction, or 4xx not 408 with no transaction), else **`unknown`**
+    (5xx, 408, thrown/timeout, any body naming a `transaction`, `settlement_pending`, non-JSON/odd
+    shapes) with `{ transaction?, network? }`.
+  - Redaction: `safeCode(value, sensitive)` admits only `/^[A-Za-z0-9_.:-]{1,80}$/` codes that contain
+    none of the sensitive values (signature, authorization fields other than the nonce, the JWT and its
+    parts, the bearer key); everything else becomes fixed text ("error detail withheld", "unreadable
+    response", "facilitator unreachable"). `nonceOf(payload)`.
+  - `logPaymentFailure({ event: 'x402-not-configured'|'x402-verify-failed'|'x402-settle-failed'|'x402-settle-unknown', cause: 'facilitator'|'buyer'|'config'|'unclear', category, network, resource, payer?, pay_to, amount_atomic, authorization_nonce, http_status, reason })`
+    — one JSON line through `logger`, takes no free text, never the payload/signature/header/JWT.
+- **New `src/services/x402/x402Ledger.ts`:** `X402Payment` row helpers for P3, written now with tests:
+  `findByNonce(network, nonce)`, `recordVerified({ payerUserId, network, payerAddress, asset, amountAtomic, payTo, resource, quoteId, nonce, rawRequirements }, t)`,
+  `markSettled(id, txHash, t)`, `markFailed(id, error, t)`, `markUnknown(id, { txHash?, error }, t)`,
+  `markCredited(id, t)`; every transition is a conditional `UPDATE … WHERE status = <expected>`
+  returning whether it won (the T2 R8 discipline).
+- **New `src/api/middlewares/x402Payment.ts`:**
+  1. Inert unless `x402Config().enabled && verifyGatewaySecret(req) && req.header('x-llm-auth-mode') === 'x402'`
+     → `next()`. (Dev without the gateway: inert. Keyed traffic: the APISIX keyed route never sets the
+     header: inert.)
+  2. Config problem → 503 as above.
+  3. Eligibility (R11): `POST /v1/transcribe` and `POST /v1/collections/:id/query` only; otherwise, if a
+     `ct_` token is present let P1's token resolution handle it (`next()`), else 401 problem.
+  4. Price: transcribe → `ingestJobService.quote(anonPrincipal, null, sourceInput(body))` where
+     `anonPrincipal = { authMode: 'x402', keyId: 'x402', publicKeyId: 'x402', ownerUserId: '', scopes: ['write'], allChannels: true, allowedChannelIds: [], rateLimitPerMinute: 30, tokenBudgetPeriod: null }`
+     (`sourceInput` exported from `v1CollectionController`); validation errors from `quote()` are the
+     normal 400 problems; `quote.price_usd_micros === 0` (everything rejected or already present is
+     impossible with `channel: null`, but zero-length input is) → 400. Collection query →
+     `queryFee(loadPricingConfig())`; the collection must exist and be `kind='collection'` (404
+     otherwise), ownership is checked in P3 after the payer is known.
+  5. No `PAYMENT-SIGNATURE` header → build requirements (amount = micros, `extra.quote_id`/`quote_expires_at`
+     for transcribe), `res.status(402).set('PAYMENT-REQUIRED', header).json(body)`. Not logged (price
+     discovery).
+  6. `PAYMENT-SIGNATURE` present → `decodeSignature`; `null` → 400 problem "PAYMENT-SIGNATURE is not a
+     valid x402 payment"; valid → **501** problem "x402 settlement is not enabled on this deployment"
+     (P3 replaces this branch). `req.x402 = { requirements, payload, quote }` typed on `Request` for P3.
+- **`src/api/routes/v1Routes.ts`:** `router.use(x402Payment)` immediately **before** `router.use(v1EdgeAuth)`.
+- **`src/api/middlewares/v1GatewayTrust.ts`:** `v1EdgeAuth` starts with `if (req.principal) return next();`
+  (both modes) so a principal set upstream (P3's payer, P1's token) passes. One line, tested.
+- **`src/services/ingest/ingestJobService.ts`:** `readQuote` D1 relaxation (one condition); `cacheQuote`
+  stores `userId: principal.ownerUserId || null`.
+- **New `scripts/x402/facilitator-probe.ts`** (ts-node, read-only, values from the shell only): step 0
+  on-chain domain check (`viem` `readContract` `DOMAIN_SEPARATOR()` vs `hashTypedData` of the configured
+  `{ name, version, chainId, verifyingContract }`; `--domain-only` needs no keys), `/supported` lists
+  `exact` on `X402_NETWORK` for `x402Version: 2`, then an unpaid verify with a throwaway payer that is
+  **never** `payTo` (CDP refuses a self-send before the signature) expecting an explicit invalid
+  (`answer === 'invalid'`; HTTP 400 on CDP, 200 on x402.org, both pass); prints categories only, never a
+  secret or raw body; exit 0/1. Listed on the lead's deploy checklist as a pre-flight.
+- **`rag-widget/CLAUDE.md`:** a short "/v1 x402 rail" section (headers, flag, 503/402/501 meanings,
+  the no-secrets rule).
+
+### Tests (jest, offline; the SDK is used for codecs and types, the facilitator is mocked)
+
+1. `x402Config`: table of env combinations → config or problem code; secrets never appear in
+   `x402Problem().text`.
+2. `x402Protocol`: `amount === String(price_usd_micros)` (6 dp identity); domain per network equals
+   the fixture (both networks); `extra.quote_id`/`quote_expires_at` present for transcribe and absent for
+   query; `PAYMENT-REQUIRED` header decodes (with the SDK's decoder) to the body; `decodeSignature`
+   returns null on garbage and a payload on a fixture built with `@x402/evm`'s client helper over a
+   throwaway viem account (unit, no network).
+3. `x402Outcomes`: classification table including the pineywoodsweb facts as named cases: CDP 400 +
+   explicit body → `invalid`; `self_send_not_allowed` → `reasonKind 'self-send'`; x402.org 200 `isValid:false`
+   → `invalid`; 200 "No facilitator registered" → `concern 'no-facilitator'`; settle 2xx `success:false`
+   → `refused`; 500 with `transaction` → `unknown`; `settlement_pending` → `unknown`; thrown timeout →
+   `unknown`. Redaction: for a fixture payload + JWT, no sensitive substring survives `safeCode`, and
+   `logPaymentFailure` output JSON contains none of them (string search over the whole line).
+4. `facilitatorClient`: `createAuthHeaders` returns per-path objects; with CDP keys `generateJwt` (mocked)
+   is called once per call with method/host/path bound and `expiresIn: 120`; without keys, empty
+   headers; signing throw → `FacilitatorAuthError` and no fetch (mock fetch asserts zero calls).
+5. `x402Ledger`: transitions win/lose on the conditional update (mocked model), `findByNonce`.
+6. `x402Payment` middleware: inert (flag off / no secret / no header / keyed route); 503 on config
+   problem with fixed text; transcribe 402 with the quote's micros and `extra.quote_id`; collection
+   query 402 with the flat fee; unknown collection 404; ineligible path 401 without token and pass-through
+   with `ct_`; malformed signature 400; valid signature 501 and `req.x402` populated; nothing logged on
+   the plain 402.
+7. `v1EdgeAuth` passthrough when `req.principal` is set (both modes); `v1GatewayAuth.test.ts` and
+   `v1ForwardAuthController.test.ts` green with assertions unchanged.
+8. `readQuote` D1: x402 entry readable by an x402 principal, not by a keyed principal; keyed entries
+   unchanged.
+9. Guardrails green; full suite at the §1 bar; `npm run build` clean (the probe compiles).
+
+### Done criteria / not verified
+
+As §4. Not verified in P2 and said so: no facilitator was called (mocked), no chain read; the probe is
+exercised by the lead/owner before P3's live check. Review artifacts `docs/review/t3-p2/`. Handoff
+records the exact package versions resolved.
+
+### Stop-and-escalate triggers
+
+- `@x402/evm`'s `ExactEvmScheme` cannot be driven without `@x402/express` (then the builder shows the
+  minimal core-only call sequence that works, or escalates before writing a parallel implementation).
+- `extra` rejects custom keys (`quote_id`) at the SDK or facilitator level (then `quote_id` moves into
+  `resource.url` as a query parameter and the binding is on the URL; escalate first).
+- Anything that would require settling in P2, or any outbound call in a test.
