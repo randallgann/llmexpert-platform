@@ -1,0 +1,518 @@
+# T3 baseline and phase split — "x402 rail"
+
+Written by plan-planner for intake-lead, 2026-10-17 (packet T3-P0, `qitem-20261017190447-e4ad02b2d1db34fb`,
+plus the lead's 19:09Z addendum on the pineywoodsweb rail). Source of truth is
+`TRANSCRIPTION_API_PLAN.md` section "T3: x402 rail" and the "Design summary" x402 identity bullets.
+Planning only; no code was edited, no package was installed, no `.env` was opened.
+
+---
+
+## 1. Baseline — rag-widget `main`
+
+| Item | Value |
+|---|---|
+| Repo | `/Users/rgann/source/llmexpert-platform/rag-widget` |
+| Commit | `2496ba8` (`main` = `origin/main` = `release/t2` = `FETCH_HEAD` after a fetch; working tree clean) |
+| Node / npm | `v22.23.3` / `10.9.9` |
+| Date | 2026-10-17 |
+
+```
+$ npx jest --ci
+Test Suites: 1 skipped, 93 passed, 93 of 94 total
+Tests:       13 skipped, 1341 passed, 1354 total
+Time:        13.074 s
+exit 0
+$ npm run lint
+✖ 1168 problems (0 errors, 1168 warnings)
+exit 0
+```
+
+**Recorded baseline: 0 failing / 13 skipped / 1341 passing; lint 0 errors / 1168 `no-explicit-any`
+warnings.** Exactly what the packet expected; nothing moved. Delta from the T2 baseline: +13 suites,
++173 passing tests, all T2. The T2 load-sensitive file (`userApiKeyController.test.ts`) did not time out
+on this run; the T2 rule stands (rerun alone and report both if it does). Skipped suites unchanged.
+Bar for every T3 phase: 0 failures, 0 lint errors, ≤1168 warnings, `npm run build` clean.
+
+Dependencies relevant to T3 that rag-widget does **not** have today: no `viem`, no `ethers`, no
+`@coinbase/cdp-sdk`, no `x402*`/`@x402/*`, no `jose` (checked `package.json`). `ioredis`, `bullmq`
+and the Redis-backed `/v1` middlewares exist (T1/T2).
+
+---
+
+## 2. Research findings — x402 libraries, protocol v2, facilitator (with sources)
+
+Research by a read-only subagent (web fetch of the npm registry, the x402 repo specs and the CDP
+docs, 2026-10-17); nothing installed or executed. Each bullet names the source it was read from.
+
+**2a. Packages.** The current line is **v2, all at 2.28.0 (published 2026-09-29)**: `@x402/core`
+(deps zod), `@x402/evm` (core, viem, zod), `@x402/express` (core, extensions; peer express ^4||^5),
+`@x402/fetch` (core); weekly releases through Aug–Sep 2026; repo now `github.com/x402-foundation/x402`
+(the `coinbase/x402` URL still resolves to the same tree; the x402 Foundation launched under the Linux
+Foundation in April 2026 per the CDP FAQ). The legacy v1 packages `x402`, `x402-express`, `x402-fetch`
+are at 1.2.0 (last published 2026-04-16); their READMEs say "Deprecated (v1) … will only receive
+security patches. Please migrate to v2". Coinbase's helper `@coinbase/x402` 2.1.0 exports
+`createFacilitatorConfig(apiKeyId?, apiKeySecret?)`; the CDP docs now steer to
+`createCdpFacilitatorClient()` from `@coinbase/cdp-sdk/x402` (`@coinbase/cdp-sdk` 1.59.0, 2026-10-16).
+Sources: `registry.npmjs.org/@x402%2F{core,evm,express,fetch}`, `registry.npmjs.org/x402-express`,
+`raw.githubusercontent.com/x402-foundation/x402/main/typescript/packages/legacy/x402-express/README.md`,
+`registry.npmjs.org/@coinbase%2Fx402`, `registry.npmjs.org/@coinbase%2Fcdp-sdk`,
+`docs.cdp.coinbase.com/x402/support/faq.md`, `docs.cdp.coinbase.com/x402/seller/production-configuration.md`.
+
+**2b. v2 wire format.** Headers: `PAYMENT-REQUIRED` (server→client, base64 JSON `PaymentRequired`),
+`PAYMENT-SIGNATURE` (client→server, base64 `PaymentPayload`), `PAYMENT-RESPONSE` (server→client,
+base64 `SettlementResponse`). "All x402 protocol information is communicated through headers"; the 402
+body is the server's choice (SDK default `{}`). v1 used a JSON 402 body plus `X-PAYMENT` /
+`X-PAYMENT-RESPONSE`. `PaymentRequired = { x402Version: 2, error?, resource: { url (required), description?, mimeType?, serviceName? (≤32 ASCII), tags? (≤5), iconUrl? }, accepts: PaymentRequirements[], extensions? }`;
+`PaymentRequirements = { scheme, network (CAIP-2, e.g. eip155:8453), amount (atomic, string; v1 called it maxAmountRequired), asset, payTo, maxTimeoutSeconds, extra? }`
+where for USDC `extra.name`/`extra.version` are the EIP-712 domain and are required, and `extra` has
+reserved keys `assetTransferMethod`, `paymentFlow`. `PaymentPayload = { x402Version, resource?, accepted (the chosen requirements echoed), payload: { signature, authorization { from, to, value, validAfter, validBefore, nonce } }, extensions? }`.
+`SettleResponse = { success, errorReason?, payer?, transaction (required; "" if nothing broadcast), network, amount?, extensions? }`.
+HTTP: 402 payment required / verification or settlement failed, 400 malformed, 500 server error.
+Sources: `…/x402/main/specs/transports-v2/http.md`, `…/specs/transports-v1/http.md`,
+`…/docs/guides/migration-v1-to-v2.mdx`, `…/specs/x402-specification-v2.md`.
+
+**2c. Dynamic pricing — yes, natively in `@x402/express` v2.** `PaymentOption.price: Price | DynamicPrice`
+with `DynamicPrice = (context: HTTPRequestContext) => Price | Promise<Price>`; the `ExpressAdapter`
+exposes `getBody()` (requires `express.json()`), `getQueryParams()`, `getHeader()`;
+`docs/sdk-features.md` lists `dynamicPrice ✅`. Consequences that matter to T3: (i) the price function
+runs on **both** the unpaid and the paid request, and on the paid one the rebuilt requirements are
+matched field-for-field against `payload.accepted` (`findMatchingRequirements`: "all server-declared
+requirements must match"), so the quote must be deterministic for the same body or be looked up by
+`quote_id`; (ii) the middleware's order is **verify → run the handler → settle**, buffering the
+response; if the handler returns ≥400 it does not settle, and **if settle fails after the handler ran it
+returns 402 with `PAYMENT-RESPONSE { success: false }` — the work was done but unpaid.** That order
+contradicts T3's locked rule "settle fails → nothing created" for transcribe (the job and the debit are
+side effects of the handler). (iii) `onProtectedRequest(hook)` can `grantAccess` (bypass payment, e.g.
+when an API key is present) or `abort`. Lower-level API for our own orchestration:
+`new x402ResourceServer(facilitatorClient).register(network, new ExactEvmScheme())`, `initialize()`,
+`buildPaymentRequirements(ResourceConfig{ scheme, payTo, price, network, maxTimeoutSeconds?, extra? })`,
+`createPaymentRequiredResponse(requirements, resourceInfo, error?, extensions?)`,
+`verifyPayment(paymentPayload, requirements, …)`, `settlePayment(paymentPayload, requirements, …)`,
+`findMatchingRequirements(accepts, payload)`; header codecs `encodePaymentRequiredHeader`,
+`decodePaymentSignatureHeader`, `encodePaymentResponseHeader` from `@x402/core/http`.
+Sources: `…/typescript/packages/core/src/http/x402HTTPResourceServer.ts`,
+`…/typescript/packages/http/express/src/adapter.ts`, `…/typescript/packages/http/express/src/index.ts`,
+`…/docs/sdk-features.md`, `…/typescript/packages/core/src/server/x402ResourceServer.ts`,
+`…/typescript/packages/core/src/server/index.ts`, `…/typescript/packages/core/src/http/index.ts`.
+
+**2d. Facilitator contract and CDP.** `POST /verify` and `POST /settle` take
+`{ x402Version, paymentPayload, paymentRequirements }`; verify → `{ isValid, invalidReason?, payer?, … }`
+(read-only); settle → `SettleResponse`; `GET /supported` → `{ kinds: [{ x402Version, scheme, network, extra? }], extensions, signers }`.
+Error codes include `insufficient_funds`, `invalid_exact_evm_payload_authorization_valid_before`,
+`…_value_mismatch`, `…_recipient_mismatch`, `invalid_network`, `settlement_pending`. **CDP:** base
+`https://api.cdp.coinbase.com` + `/platform/v2/x402` (`/verify`, `/settle`, `/supported`), OpenAPI
+`security: apiKeyAuth`; an unauthenticated `GET …/supported` answered `Unauthorized` during the
+research. Auth = CDP API key id/secret → JWT per request via `@coinbase/cdp-sdk/auth generateJwt`
+(plus a `Correlation-Context` header); env `CDP_API_KEY_ID`/`CDP_API_KEY_SECRET`. Supports
+`eip155:8453` and `eip155:84532` (exact, upto, batch-settlement) and others; first 1,000
+settlements/month free, then $0.001; verification free; KYT/OFAC on every payment. **Sepolia without a
+key:** the public `https://x402.org/facilitator` (no auth) lists `eip155:84532` exact/upto/batch
+(live `/supported` fetched) and is "testnet only, not for mainnet". **Unconfirmed:** whether CDP serves
+Sepolia keyless; plan for a key. Client wiring: `HTTPFacilitatorClient({ url, timeoutMs (default 90 s), createAuthHeaders: async () => ({ verify: {…}, settle: {…}, supported: {…} }) })`
+(keyed by path; a flat object throws), or `createCdpFacilitatorClient()`. `exact` on EVM = EIP-3009
+`transferWithAuthorization` (`assetTransferMethod: "eip3009"` default; Permit2 fallback). USDC: Base
+`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` (EIP-712 "USD Coin" v2, 6 dp); Base Sepolia
+`0x036CbD53842c5426634e7929541eC2318f3dCF7e` ("USDC" v2) — matching pineywoodsweb's on-chain-verified
+table (F11). Sources: `…/specs/x402-specification-v2.md`,
+`docs.cdp.coinbase.com/api-reference/v2/rest-api/x402-facilitator/x402-facilitator.md`,
+`…/verify-payment.md`, `docs.cdp.coinbase.com/x402/seller/facilitator`, `x402.org/facilitator/supported`,
+`…/docs/core-concepts/network-and-token-support.mdx`,
+`…/typescript/packages/core/src/http/httpFacilitatorClient.ts`, `…/specs/schemes/exact/scheme_exact_evm.md`,
+`…/typescript/packages/mechanisms/evm/src/defaultAssets.ts`.
+
+**2e. Discovery.** The `bazaar` extension travels **inside the 402** (`extensions.bazaar = { info, schema }`:
+`info.input { type: "http", method, bodyType, body example, queryParams, headers }`, `info.output`,
+JSON Schema 2020-12), plus `resource.serviceName/tags/iconUrl`; the client echoes it in
+`PaymentPayload.extensions`; **the facilitator catalogs the resource after a settled payment** and serves
+`GET /discovery/resources` and `/discovery/search`. Helper `declareDiscoveryExtension(...)` from
+`@x402/extensions/bazaar`. **`/.well-known/x402` is not an x402 convention** (0 hits in the repo); it
+appears only in an individual IETF draft (`draft-hawkins-x402-dns-discovery-03`, Aug 2026, expires Feb
+2027, mainly for facilitators). Sources: `…/specs/extensions/bazaar.md`,
+`docs.cdp.coinbase.com/x402/seller/get-discovered.md`, `ftp.kaist.ac.kr/ietf/draft-hawkins-x402-dns-discovery-03.html`.
+
+**2f. Nonce, timeouts, settle after verify.** Replay: the EIP-3009 32-byte random nonce is consumed
+on chain; re-settling the same payload must fail; an optional `payment-identifier` extension carries a
+client idempotency id. `maxTimeoutSeconds`: the client sets `validBefore = now + maxTimeoutSeconds`
+(`validAfter = 0`) and the facilitator rejects if `validBefore < now + 6 s`, so it bounds the time
+between signing and settlement. `settlement_pending` (CDP answers HTTP 500 **with a tx hash**) is
+non-terminal: the SDK retries exactly once with the identical payload; a second pending is handed back
+to reconcile on chain ("do not create another payment … can charge the buyer twice"); a facilitator
+timeout on settle (default 90 s) is likewise indeterminate. Sources: `…/specs/schemes/exact/scheme_exact.md`,
+`…/typescript/packages/extensions/src/payment-identifier/README.md`,
+`…/typescript/packages/mechanisms/evm/src/exact/client/eip3009.ts`,
+`…/typescript/packages/mechanisms/evm/src/exact/facilitator/eip3009.ts`,
+`docs.cdp.coinbase.com/x402/seller/settlement-pending.md`, `…/docs/core-concepts/facilitator.md`.
+
+---
+
+## 3. What the code says vs. the plan text (F1…)
+
+- **F1 — Migration number is 018.** `database/migrations/` ends at `017_transcript_cache.sql` (T2). The
+  plan's "Migration 017" for T3 is stale text (the packet already corrects it).
+- **F2 — `ingest_jobs.x402_payment_id` already exists** (015: `x402_payment_id UUID`, "no FK until T3
+  creates the payments table"; the model has `x402PaymentId: string | null`). 018 adds the FK only.
+- **F3 — `users.user_kind` does not exist** (checked `User.ts` and the `users` table in `init.sql`;
+  `product_surface` does). 018 adds it. Two constraints bite the shadow user: `email` is
+  `NOT NULL UNIQUE` and `auth0_id` is `NOT NULL UNIQUE`, so the synthetic email must be unique per
+  address (`x402+<lowercase addr>@x402.invalid`), and `auth0_id = 'x402|eip155:<chainId>:<addr>'` is the
+  natural key the plan names. **`trial_tokens_remaining` defaults to 10000** at the column level and in
+  the model; the plan says a payer "has no trial", so creation must pass `trialTokensRemaining: 0`
+  explicitly (and 018 should not touch the default: real users keep it).
+- **F4 — The money path is key-shaped in four places**, which a synthesized principal must satisfy or
+  bypass (the plan's "reuse `quote()`/`accept()`; do not fork the accounting" is right, these are the
+  seams):
+  1. `ProgrammaticPrincipal.keyId: string` is required (`src/types/programmaticApi.ts`) and used in 16
+     places in `ingestJobService`, mainly the quote cache key `v1:quote:<keyId>:<quoteId>` and
+     `debitUsd(..., apiKeyId, ...)`. `debitUsd` already accepts `apiKeyId: string | null`.
+  2. `checkIngestBudget(principal, price)` reads the owner's wallet and, when
+     `principal.tokenBudgetPeriod !== null`, the key's period budget; with `tokenBudgetPeriod = null`
+     the key half is skipped.
+  3. `createCollectionRow` inserts `ApiKeyChannel { apiKeyId: principal.keyId }` inside the collection
+     transaction; `recordUsageQuietly(principal.keyId, ip)` calls
+     `programmaticApiKeyService.recordUsage`, which updates a `programmatic_api_keys` row.
+  4. `accept()` debits the owner wallet via `debitUsd` and throws `InsufficientTokensError` → 402 when
+     the wallet cannot cover the price. A fresh shadow wallet holds 0, so the x402 flow must **credit the
+     shadow wallet with the settled amount first** and then let `accept()` debit it. That keeps one
+     accounting path (the plan's intent) and makes the "job creation fails after settle → credit stays in
+     the shadow wallet" rule fall out naturally (the debit never happens, or is refunded by
+     `onVideoTerminal` as today).
+  Consequence: a synthesized principal needs `keyId` = a sentinel that no `programmatic_api_keys` row
+  has, `tokenBudgetPeriod: null`, `allChannels: true` for the shadow owner (ownership is by `userId`,
+  not allowlist), and the two key-only writes (`ApiKeyChannel`, `recordUsage`) must be skipped when the
+  principal is an x402 one. Proposed: `ProgrammaticPrincipal.authMode?: 'api_key' | 'x402'` (absent =
+  api_key) and `keyId: 'x402'` plus `publicKeyId: 'x402'` for the rail; `ApiKeyChannel.create` and
+  `recordUsageQuietly` become no-ops for `authMode === 'x402'`. Ruling R1.
+- **F5 — `token_transactions.transaction_type` CHECK** (016) allows `purchase, consumption, refund,
+  trial_grant, adjustment, adjustment_shortfall, subscription_grant, subscription_renewal, ingest`. A
+  settled payment credit needs its own type (`x402_credit`) so `/v1/usage` and the dashboard can tell it
+  from a Stripe purchase; 018 drops/re-adds the CHECK (the 016 pattern, deviation 1 in T1). `addTokens`
+  exists but hard-codes `transactionType: 'purchase'` and takes a Stripe charge id; a small
+  `creditUsd(userId, usdMicros, description, x402PaymentId, transaction)` beside `debitUsd` (same
+  `usdMicrosToTokens` rounding, same row-lock) is the clean seam. Ruling R2 (credit in tokens via the
+  same conversion the debit uses, so credit − debit = 0 for a settled job).
+- **F6 — `/v1` edge today.** APISIX `routes/v1-api.json` matches `["/v1", "/v1/*"]` for GET/POST/OPTIONS,
+  has **no `priority` and no `vars`**, runs `forward-auth` on every request, `proxy-rewrite` sets
+  `X-Gateway-Secret` and strips eight `X-LLM-*`/rate headers, `limit-count` is keyed on
+  `http_x_api_key` (600/min, Redis), and CORS allows `X-API-Key,Content-Type,Idempotency-Key,X-Request-Id`
+  and exposes `X-RateLimit-Remaining,Retry-After,X-Request-Id,X-Idempotency-Replayed`. There is no
+  `real-ip` plugin and `config.yaml` has no plugin list (defaults); the access log uses `$remote_addr`,
+  which behind ingress-nginx is the ingress pod's IP. **For the plan's per-IP limit the new route needs
+  `key_type: var`, `key: http_x_forwarded_for` (or the `real-ip` plugin with
+  `trusted_addresses` = the cluster CIDR), ruling R3.** `apply-config.sh` applies exactly two routes by
+  name and substitutes one placeholder (`__GATEWAY_SECRET__`); the new route gets a third `apply` line
+  and uses the same placeholder. The `apisix-secret` has `admin-key` and `gateway-secret` only.
+  Route matching: APISIX picks the higher `priority` among routes whose `uris`/`methods`/`vars` match,
+  so `v1-x402.json` = same `uris` restricted to the x402-eligible paths, `priority: 10`,
+  `vars: [["http_x_api_key", "!", "~~", ".+"]]` (no `X-API-Key` header), no `forward-auth`. A request
+  with a key falls through to the existing route unchanged.
+- **F7 — In-process side of the edge.** `v1Routes` does `router.use(requestId); router.use(v1EdgeAuth); router.use(v1EdgeRateLimiter);`
+  then per-route `v1Idempotency`/`v1EdgeSpendPreGate`. In trust mode `v1EdgeAuth` = `v1GatewayPrincipal`:
+  it requires the gateway secret **and** the eight principal headers, else 401. So the x402 middleware
+  (`x402Payment`) must be mounted **before** `v1EdgeAuth`, must itself verify the gateway secret and
+  `X-LLM-Auth-Mode: x402`, and when it sets `req.principal` the auth middleware must pass through
+  (`if (req.principal) return next()` at the top of `v1EdgeAuth`, both modes). `v1EdgeRateLimiter` and
+  `v1EdgeSpendPreGate` already `next()` in trust mode; in dev (no gateway) the x402 middleware is simply
+  inactive (no secret), which matches the plan ("only active with a valid gateway secret plus the
+  x402 auth-mode header").
+- **F8 — `collection_token` deferral notes to resolve (packet asked for the list):**
+  rag-widget `src/api/controllers/v1/v1CollectionController.ts:253` ("No collection_token in T1 (ruling
+  1; added in T3)" on `transcribe`), `src/api/controllers/v1/v1TranscriptController.ts:13`
+  ("Ownership-gated through collection_id (T3 adds collection_token)"), and the lead's
+  `openapi/openapi-v1.yaml:590-591` (`transcribe` response: "`collection_token` … is **added in T3**")
+  and `:650` (transcript endpoint: "T3 adds a `collection_token` alternative"). No code path reads a
+  token today; `IngestJob.ts:41` only notes the missing FK (F2).
+- **F9 — Sweep pattern.** `demoCleanupJob` (hourly `setInterval`, `Widget.findAll({ isDemo, expiresAt < now })`
+  → `cleanupExpiredWidget`) and T2's `staleVideoSweep` (same singleton shape, batch cap, `NODE_ENV=test`
+  no-op, per-item guarded writes) are the same pattern; the newer one is the better template. Retention
+  needs a **last-access column on `channels`** (`last_accessed_at TIMESTAMPTZ NULL`, touched by the x402
+  read paths: status, list, transcript, query); the `channels` table has none today (`expires_at` exists
+  on `widgets`, not channels). 018 adds it, nullable, so existing channels are unaffected and the sweep
+  only ever selects `kind='collection' AND user_kind='x402_payer'` (never a keyed user's data).
+  Deletion reuses `channelService.deleteChannel(channelId, userId)`, which already drops the Qdrant
+  collection via the resolver and destroys the row. Note the hard stop "renaming a Qdrant collection or
+  re-ingesting": the sweep *drops* unclaimed, expired payer collections, which the plan prescribes;
+  ruling R4 to confirm the sweep is the one place the rig writes a Qdrant delete, and that a `ct_` read
+  counts as access.
+- **F10 — Discovery surfaces.** No `/.well-known` route exists in `app.ts`, the APISIX routes, or
+  `ingress-prod.yaml` (paths listed: `/api`, `/v1`, `/mcp`, dashboard pages, assets, `/` catch-all →
+  landing page), so `/.well-known/x402` would need an ingress path in both ingress files → APISIX → a
+  tiny unauthenticated route → an Express handler. §2e shows the x402 ecosystem's discovery is the
+  **Bazaar extension inside the 402**, cataloged by the facilitator after a settlement (CDP serves
+  `/discovery/*`); `/.well-known/x402` is only an individual IETF draft. Ruling R9: keep the well-known
+  file as a cheap static description (the plan names it) or drop it and ship Bazaar only.
+- **F11 — Existing pineywoodsweb rail (the lead's addendum).** Read-only review of
+  `~/source/pineywoodsweb.com`: `cortex/stack/x402-agent-rail.md` (design note, verified facts),
+  `apps/web/lib/x402.ts` (564 lines), `piney/scripts/x402-test-client.mjs` (87), 
+  `apps/web/scripts/x402-facilitator-probe.ts` (93). No `.env` opened. What it is:
+  - **x402 v1**, hand-rolled: `X402_VERSION = 1`; 402 body `{ x402Version: 1, error, accepts: [PaymentRequirements] }`
+    and the same JSON base64 in a `PAYMENT-REQUIRED` header; reads the payment from `X-PAYMENT`, and
+    also `PAYMENT-SIGNATURE` and `PAYMENT` ("x402 v2 renames headers, which is why three request
+    header names are accepted"); answers with `X-PAYMENT-RESPONSE`.
+  - `PaymentRequirements = { scheme: 'exact', network, maxAmountRequired (atomic USDC, 6 dp), resource, description, mimeType, payTo, maxTimeoutSeconds: 300, asset (USDC contract), outputSchema?, extra: { name, version } }`
+    where `extra` is the **token's EIP-712 domain**: Base mainnet USDC `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`
+    is `"USD Coin"` v2, Base Sepolia USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e` is `"USDC"` v2;
+    proven on chain against `DOMAIN_SEPARATOR()` and by `eth_call` (a wrong name reverts
+    `FiatTokenV2: invalid signature`).
+  - Facilitator: `POST <url>/verify` and `/settle` with `{ x402Version: 1, paymentPayload, paymentRequirements }`;
+    `GET /supported`. Auth: a fresh JWT per call from `@coinbase/cdp-sdk/auth` `generateJwt` (pinned
+    1.57.1; bound to method/host/path, 120 s), or a static bearer, or none; misconfiguration → 503 before
+    any call. Verified facilitator facts (cited from the note): **CDP answers an invalid payment with HTTP
+    400 and an explicit `isValid: false` body** (x402.org uses 200); **CDP refuses a self-send with 400
+    `self_send_not_allowed` before checking the signature**; the public `https://x402.org/facilitator`
+    has **no Base mainnet** (`/supported` lists none; mainnet verify says "No facilitator registered"),
+    so mainnet = CDP `https://api.cdp.coinbase.com/platform/v2/x402` with a key, Sepolia = x402.org
+    without one. Live proof: Sepolia settlements 2026-09-25/10-07 and a $1 mainnet settlement 2026-10-05.
+  - Settle has three outcomes (`settled` / `refused` → 402 "No money moved" / `unknown` → **502**, never
+    402, because a 402 makes an x402 client sign a new nonce = a second charge). Verify and settle
+    diagnostics are redacted to a short machine code; a failure taxonomy logs one JSON line per failure
+    with the nonce but never the payload, signature, header or JWT. `nonceOf(payload)` reads
+    `payload.authorization.nonce`.
+  - The buyer client: viem `signTypedData` over `TransferWithAuthorization { from, to, value, validAfter, validBefore, nonce }`
+    under the requirement's `extra` domain, `nonce = 32 random bytes`, resend with `X-PAYMENT` (base64
+    `{ x402Version, scheme, network, payload: { signature, authorization } }`).
+  - Deps: `viem 2.56.9`, `@coinbase/cdp-sdk 1.57.1`. No `@x402/*`. It is Next.js route code, framework-
+    agnostic at the library level (plain `fetch`, `Buffer`, env reads).
+  **Comparison — ruling R5 (three options, not two):**
+  | | (a) Copy `x402.ts` (v1, hand-rolled) | (b) `@x402/core` + `@x402/evm` v2, our orchestration | (c) `@x402/express` v2 middleware |
+  |---|---|---|---|
+  | Proven against CDP with a body-dependent price | yes, live incl. mainnet | the same facilitator, v2 contract (§2d); not yet exercised by us | same |
+  | Protocol on the wire | **v1** (`X-PAYMENT`, body `accepts`, `maxAmountRequired`); reads v2 header names but parses the v1 payload | **v2** (`PAYMENT-*`, `amount`, `accepted`) — what `@x402/fetch` 2.x clients send | v2 |
+  | Who can pay us | v1 clients only (deprecated line, security patches only since 2026-04) | current agents and SDKs | current agents and SDKs |
+  | Order of operations | ours (settle before the job) | ours | **verify → handler → settle**: contradicts "settle fails → nothing created" (§2c ii) |
+  | Per-request price | trivial | trivial (build requirements per call, `quote_id` in `extra`) | native `DynamicPrice`, but the price must be re-derivable on the paid request |
+  | Failure handling / redaction / unknown-settle 502 | written, production-tested | port pineywoodsweb's classification around the package's verify/settle results | partly inside the package (402 on settle failure after work) |
+  | Code to own | ~560 lines + client + probe | ~200 lines of glue + the ported classification/redaction | least glue, but the order problem |
+  Planner's recommendation: **(b)** — `@x402/core` 2.28.0 + `@x402/evm` (`ExactEvmScheme`) with an
+  `HTTPFacilitatorClient` whose `createAuthHeaders` signs a CDP JWT per call (the pineywoodsweb pattern,
+  via `@coinbase/cdp-sdk/auth generateJwt`, or `createCdpFacilitatorClient()`), orchestrated by our own
+  `x402Payment` middleware so that **settle precedes any side effect**, exactly as the plan's locked rules
+  require. Port from pineywoodsweb, not the wire code but what it learned: the network/domain table as
+  test fixtures (and the probe's on-chain `DOMAIN_SEPARATOR()` check), the three settle outcomes
+  (`settled` / `refused` → 402 / `unknown` → **502**, because a 402 makes an x402 client sign a new nonce),
+  the redaction and failure taxonomy (one JSON line, nonce only, never payload/signature/JWT), and the CDP
+  quirks (400 with explicit `isValid:false`; `self_send_not_allowed`). Reasons: v1 is a deprecated line
+  and current agents send v2, which (a) cannot parse; (c) cannot satisfy the settle-first rule for
+  transcribe. The plan text already named this fallback ("use `@x402/core` + `@x402/evm` …; use
+  `@x402/express` if v2 supports per-request pricing" — it does, but the ordering, not pricing, rules it
+  out). The live-check **client** is `@x402/fetch` 2.x with an `@x402/evm` signer over a viem account
+  (plan wording), modelled on pineywoodsweb's script for the step-by-step trace. **Not supporting v1
+  clients** (no `X-PAYMENT` parsing) is part of R5 unless the lead wants both.
+- **F12 — Owner-side needs (packet item 4), with the lead's `T3_WALLET_SETUP.md` as the source:**
+  (A) `X402_PAY_TO`, a receive-only Base address, public, k3s overlay plain env — the pineywoodsweb
+  Coinbase-custodied address works on both networks; (B) a **second** CDP Secret API key for llmexpert
+  → k8s Secret `x402-secret` in namespace `rag-widget` (`cdp-api-key-id`, `cdp-api-key-secret`), never in
+  the repo or a packet; (C) a Sepolia test buyer key + test USDC from `faucet.circle.com` (pineywoodsweb's
+  `X402_TEST_KEY` wallet `0x94d3…f718` is reusable, never funded with real money), in the owner's shell
+  only; (D) a mainnet buyer wallet with ~$2 USDC for the single $1 proof, last; (E) facilitator URLs:
+  `https://x402.org/facilitator` (Sepolia, no key) and `https://api.cdp.coinbase.com/platform/v2/x402`
+  (mainnet, CDP key). Neither wallet needs ETH (the facilitator pays gas on EIP-3009). Add: the probe
+  (`x402-facilitator-probe.ts` port) should be run by the lead before the first live check, with the
+  values in the shell only.
+
+Two findings amend plan text rather than contradict a decision: the plan's "use `@x402/express` if v2
+supports per-request pricing" — it does, but its verify→handler→settle order cannot honour "settle fails →
+nothing created", so `@x402/core` is the path (F11/R5); and `x402_payments.status` gains `'unknown'`
+(R8) because CDP's `settlement_pending` is a real, documented state. F4/F5/F6/F9/F10/F11 need rulings (§5).
+
+---
+
+## 4. Phase split
+
+Four phases, one repo, one branch each off `main` `2496ba8`, stacked as in T2 (each on the previous
+handoff head; rework merged forward). The packet's suggested split holds; the one adjustment is that
+the **shadow-wallet credit seam (`creditUsd`) and the `authMode` principal flag move into P1** because
+P2's 402-only path still needs the principal shape and P3 cannot start the settle path without the
+credit; both are small and schema-adjacent.
+
+| Phase | Branch | Ships | Plan verify items | Rulings |
+|---|---|---|---|---|
+| **P1** | `feat/t3-schema-tokens` | migration 018 (+down, init.sql mirror, `validate-migration-018.sh`): `x402_payments`, `collection_tokens`, `users.user_kind`, `channels.last_accessed_at`, FK `ingest_jobs.x402_payment_id`, `x402_credit` transaction type; models; `ProgrammaticPrincipal.authMode`; `tokenTrackingService.creditUsd`; `collectionTokenService` (mint `ct_…`, store sha256, verify, revoke); the **deferred token branches**: `transcribe` response gains `collection_token` for every rail (T1 note), `GET /v1/videos/{id}/transcript` accepts `collection_token` instead of ownership (T2 note), plus `GET /v1/jobs/{id}` and `GET /v1/collections/{id}` by token; `payerIdentity.ensurePayerUser` | unit: token mint/verify/revoke, credit rounding, both deferred branches | R1, R2 |
+| **P2** | `feat/t3-x402-402-path` | `@x402/core` + `@x402/evm` (R5) behind `src/services/x402/x402Protocol.ts` (resource server, requirements builder, header codecs, the ported settle-outcome classification + redaction), `facilitatorClient.ts` (`HTTPFacilitatorClient` + CDP JWT per call or `createCdpFacilitatorClient`; x402.org on Sepolia), `x402Ledger.ts` (rows in `verified|settled|failed|credited|unknown`); `x402Payment` middleware mounted before `v1EdgeAuth`, active only with gateway secret + `X-LLM-Auth-Mode: x402`; **no-signature path only**: quote → 402 with `PAYMENT-REQUIRED` + JSON body (`quote_id`/`quote_expires_at` in `extra`, `payTo`, network from `X402_NETWORK`, 120 s); with-signature path returns 501 problem "settle path lands in P3" behind `X402_ENABLED`; probe script (`scripts/x402/facilitator-probe.ts`: on-chain domain check, `/supported`, unpaid verify) | unit: header encoding, amount/quote binding, 402 shapes for transcribe/query/transcript | R5, R6 |
+| **P3** | `feat/t3-x402-settle-path` | with-signature path: amount + `quote_id` binding → `/verify` → `ensurePayerUser` → pre-validation → `/settle` → ledger `settled` → `creditUsd` → collection + `accept()` with the synthesized principal → `ct_` → `PAYMENT-RESPONSE`; nonce = idempotency key (ledger `UNIQUE(nonce)` + replay returns the original answer); settle refused → 402 nothing created; settle unknown → 502 nothing created, row `failed` with the facts; job creation fails after settle → job failed + credit stays (`credited`); paid query and paid transcript; retention sweep (`x402RetentionSweep`, 30 days after `last_accessed_at`) | unit: nonce replay, settle-fail → no job, job-fail → credit, sweep; the plan's live Sepolia sequence is P4's deliverable | R4, R7 |
+| **P4** | `feat/t3-edge-discovery` | `kubernetes/base/apisix/routes/v1-x402.json` + `apply-config.sh` line; overlay config (`X402_*` ConfigMap, `x402-secret` reference, `V1_TRUST_GATEWAY_AUTH` unchanged); Bazaar `extensions.bazaar` on the 402 (the real discovery path, §2e) and a small `/.well-known/x402` JSON (optional/unofficial per §2e — ingress ×2 + route + Express handler; R9 may drop it); `scripts/x402/test-client.ts` (`@x402/fetch` + `@x402/evm` signer over a viem account) for the live check; OpenAPI change list for the lead | live: Sepolia transcribe → poll with `ct_` → paid query → transcript, ledger rows, USDC at `payTo`; then one mainnet tx | R3, R9 |
+
+Deploy: one `release/t3` after P4, migration 018 by the init container, APISIX route via the
+`apisix-configure` Job (delete + re-apply, per `rag-widget/CLAUDE.md`), secrets by the owner first.
+Done criteria per phase as T1/T2 (tests, lint, build, migration both orders for P1, review artifacts
+under `docs/review/t3-pN/`, committed, never pushed).
+
+---
+
+## 5. Rulings needed
+
+- **R1 (P1):** synthesized principal shape — `authMode: 'x402'`, `keyId = publicKeyId = 'x402'`
+  (sentinel, no row), `ownerUserId` = shadow user, `scopes ['read','write','query']`, `allChannels: true`,
+  `tokenBudgetPeriod: null`, `rateLimitPerMinute` = the route's per-IP limit; `ApiKeyChannel.create` and
+  `recordUsage` skipped for `authMode === 'x402'`; quote cache key uses `'x402:<payerAddress>'` in place
+  of the key id so a quote is bound to the payer. Alternative: a real `programmatic_api_keys` row per
+  shadow user (heavier, pollutes the keys table).
+- **R2 (P1):** `creditUsd` credits `usdMicrosToTokens(amount)` tokens to `token_balance` as
+  `transaction_type='x402_credit'` with `x402_payment_id`, inside the settle transaction, so the ledger
+  row, the credit and (in P3) the debit are one unit; `/v1/usage` for a payer principal reads the same
+  rows. Credits never leave the shadow wallet (no on-chain refunds, as locked).
+- **R3 (P4):** real client IP for the per-IP `limit-count`: `key: http_x_forwarded_for` (first hop set by
+  ingress-nginx) vs enabling APISIX `real-ip` with `trusted_addresses` for the ingress; the planner
+  recommends `real-ip` + `remote_addr`, since `X-Forwarded-For` is client-controllable unless trimmed.
+- **R4 (P3):** retention sweep = the one Qdrant-delete the rig writes; selects only
+  `channels.kind='collection'` owned by `user_kind='x402_payer'` with `last_accessed_at < now − 30 d`;
+  every `ct_` read and paid query touches `last_accessed_at`; deletes via `channelService.deleteChannel`.
+  `X402_RETENTION_DAYS` default 30.
+- **R5 (P2):** option (b) `@x402/core` + `@x402/evm` v2 with our orchestration (recommended, F11
+  table), vs (a) vendored pineywoodsweb v1, vs (c) `@x402/express`. Includes: v2 only on the wire (no
+  v1 `X-PAYMENT` clients), and the pinned versions (`@x402/core`, `@x402/evm`, `@x402/fetch` 2.28.0,
+  `@coinbase/cdp-sdk` 1.59.0 or the exact version the builder resolves; record in the handoff).
+- **R6 (P2):** 402 wire shape — v2: `PAYMENT-REQUIRED` header (base64 `PaymentRequired` with
+  `resource.url` = the exact request URL, `accepts[0]` = exact/USDC/`X402_NETWORK`, `extra` = the USDC
+  domain + `quote_id` + `quote_expires_at`), **and** the same JSON as the response body (problem+json
+  stays for every other error); request header `PAYMENT-SIGNATURE`; response `PAYMENT-RESPONSE`.
+  CORS allows `PAYMENT-SIGNATURE`, exposes `PAYMENT-REQUIRED,PAYMENT-RESPONSE` (the plan's list).
+- **R7 (P3):** `maxTimeoutSeconds`: with settle-first the window only has to cover verify + settle
+  (seconds), so the plan's **120 s** is right (pineywoodsweb needed 300 because it settled after the
+  job). The quote TTL (`INGEST_QUOTE_TTL_SECONDS`, see `limits()`) must be ≥ 120 s + skew; the 402's
+  `extra` carries `quote_expires_at` so a client can re-quote instead of signing against a stale price.
+- **R8 (P1 schema, P3 behaviour):** `settlement_pending` / timeout is a fourth terminal-for-now state.
+  Add `'unknown'` to the `x402_payments.status` CHECK (plan lists verified|settled|failed|credited):
+  the row keeps `tx_hash` when one was returned, the client gets **502** with the facts (never 402),
+  nothing is created, and reconciliation is a lead checklist item (look up the tx / the nonce's
+  `AuthorizationUsed`; if it settled, `creditUsd` the shadow wallet by hand through a small admin
+  script in P3). The SDK's single automatic retry on `settlement_pending` is used.
+- **R9 (P4):** ship `/.well-known/x402` (plan text; unofficial per §2e; costs two ingress entries and a
+  route) or Bazaar metadata only. Planner: Bazaar is required either way; the well-known file is cheap
+  and harmless, keep it unless the lead prefers fewer ingress edits.
+
+---
+
+## 6. Phase-1 plan: `feat/t3-schema-tokens`
+
+### Objective
+
+Everything T3 needs in the schema and the two token branches T1/T2 deferred, with no x402 wire code:
+a keyed caller sees `collection_token` on `transcribe` and can read by token; a payer user can exist;
+a settled amount can be credited. No behaviour change for existing callers except the new response
+field. Done = tests green at the §1 bar, 018 validated both orders, committed.
+
+### Assumptions
+
+- Branch off `main` `2496ba8`. Never commit to `main`, never push.
+- R1/R2 as recommended unless the lead rules otherwise before the builder reaches them (the packet
+  says which step each blocks).
+- `ct_` tokens: `ct_` + 32 random bytes base64url (43 chars); only `sha256(token)` is stored; one
+  token per collection per mint, several may be live; revocation is `revoked_at`. A token grants
+  `read` on exactly its collection: status (`GET /v1/jobs/{id}` for jobs of that collection),
+  `GET /v1/collections/{id}`, `GET /v1/collections/{id}/sources`, and the transcript endpoint with
+  `collection_id` = that collection. It never grants `query` or `write` (paid query is x402 or key).
+- The shadow user is created by `payerIdentity.ensurePayerUser(network, address)` in P1 (pure DB), used
+  in P3.
+
+### Files to touch
+
+- **`database/migrations/018_x402.sql`** (+ `.down.sql`, `init.sql` mirror after the 017 block,
+  `scripts/validate-migration-018.sh` cloned from 017's, baseline = `main:init.sql` must have
+  `transcript_cache` and must not have `x402_payments`):
+  ```sql
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS user_kind VARCHAR(16) NOT NULL DEFAULT 'person'
+      CONSTRAINT users_user_kind_check CHECK (user_kind IN ('person','x402_payer'));
+  CREATE INDEX IF NOT EXISTS idx_users_user_kind ON users(user_kind);
+  ALTER TABLE channels ADD COLUMN IF NOT EXISTS last_accessed_at TIMESTAMPTZ;
+  CREATE INDEX IF NOT EXISTS idx_channels_kind_last_accessed ON channels(kind, last_accessed_at);
+  CREATE TABLE IF NOT EXISTS x402_payments (
+      id UUID PRIMARY KEY DEFAULT <same default as ingest_jobs.id>,
+      payer_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+      network VARCHAR(32) NOT NULL,            -- 'eip155:8453' | 'eip155:84532'
+      payer_address VARCHAR(42) NOT NULL,
+      asset VARCHAR(42) NOT NULL,
+      amount_atomic NUMERIC(38,0) NOT NULL,
+      pay_to VARCHAR(42) NOT NULL,
+      resource TEXT NOT NULL,
+      quote_id VARCHAR(64),
+      ingest_job_id UUID REFERENCES ingest_jobs(id) ON DELETE SET NULL,
+      scheme VARCHAR(16) NOT NULL DEFAULT 'exact',
+      status VARCHAR(16) NOT NULL CONSTRAINT x402_payments_status_check CHECK (status IN ('verified','settled','failed','credited','unknown')),  -- 'unknown' per R8
+      tx_hash VARCHAR(66) UNIQUE,
+      nonce VARCHAR(66) NOT NULL,
+      raw_requirements JSONB NOT NULL,
+      error TEXT,
+      created_at/updated_at/settled_at TIMESTAMPTZ,
+      CONSTRAINT x402_payments_nonce_unique UNIQUE (network, nonce)
+  );
+  CREATE INDEX IF NOT EXISTS idx_x402_payments_payer ON x402_payments(payer_user_id, created_at);
+  -- FK deferred from 015
+  DO $$ … ADD CONSTRAINT fk_ingest_jobs_x402_payment FOREIGN KEY (x402_payment_id) REFERENCES x402_payments(id) ON DELETE SET NULL … $$;
+  CREATE TABLE IF NOT EXISTS collection_tokens (
+      id UUID PRIMARY KEY DEFAULT …,
+      collection_id UUID NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+      token_hash CHAR(64) NOT NULL UNIQUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_used_at TIMESTAMPTZ,
+      revoked_at TIMESTAMPTZ
+  );
+  CREATE INDEX IF NOT EXISTS idx_collection_tokens_collection ON collection_tokens(collection_id);
+  -- token_transactions: add 'x402_credit' (016 pattern: drop + re-add the named CHECK)
+  ```
+  Down: drop in reverse, restore the 016 CHECK list, drop the two columns (`last_accessed_at` and
+  `user_kind` — the down must refuse if any `x402_payer` row exists, as 015's down refuses on
+  `origin='collection'`; say so in the header). Script assertions: the CHECKs, the nonce UNIQUE, the
+  FK from 015, the users default stays `'person'` for an existing row, down/up round-trip.
+- **Models:** `X402Payment.ts`, `CollectionToken.ts`; `User.ts` gains `userKind`; `Channel.ts` gains
+  `lastAccessedAt`; `IngestJob.ts` association to `X402Payment`; `app.ts` models record gains both
+  (KC-16 note).
+- **`src/types/programmaticApi.ts`:** `authMode?: 'api_key' | 'x402'` on `ProgrammaticPrincipal`
+  (optional; absent = api_key so no existing code changes).
+- **`tokenTrackingService.creditUsd(userId, usdMicros, description, x402PaymentId, transaction)`** beside
+  `debitUsd`: row lock, `tokens = usdMicrosToTokens(usdMicros)`, `token_balance += tokens`,
+  `token_transactions` row `type='x402_credit'`, returns `{ tokens }`; idempotent on
+  `(x402_payment_id, type)` like `debitUsd` is on `(ingest_job_id, type)`.
+- **`src/services/x402/payerIdentity.ts`:** `ensurePayerUser(network, address)` →
+  `User.findOrCreate({ where: { auth0Id: \`x402|${network}:${addr}\` }, defaults: { email: \`x402+${addr}@x402.invalid\`, name: \`x402 ${short}\`, role: 'user', isActive: true, userKind: 'x402_payer', trialTokensRemaining: 0 } })`
+  (address lower-cased, validated `^0x[0-9a-f]{40}$`), returns the user. Pure DB; unit-tested with
+  the model mocked.
+- **`src/services/x402/collectionTokenService.ts`:** `mint(collectionId, transaction?)` → plaintext
+  (returned once) + row; `verify(token)` → `{ collectionId } | null` (hash lookup, not revoked, touches
+  `last_used_at` and the collection's `last_accessed_at`); `revoke(id)`. Hash = sha256 hex.
+- **Token branches (the T1/T2 deferrals):**
+  - `transcribe` (`v1CollectionController.ts`): after `accept()` succeeds and the job belongs to the
+    new collection, `mint(collection.id)` and add `collection_token` to the 202 body (`mapJob` gains an
+    optional field; `createCollection` gets the same). For the idempotent-replay branch, no new token
+    (the original response carried it; the replay returns the job without a token, documented).
+  - A `collectionTokenAuth` helper in `authorization.ts`: `principalFromCollectionToken(token)` builds
+    a **token principal** `{ authMode: 'x402', keyId: 'ct', publicKeyId: 'ct', ownerUserId: collection.userId, scopes: ['read'], allChannels: false, allowedChannelIds: [collectionId], rateLimitPerMinute: …, tokenBudgetPeriod: null }`.
+    `v1EdgeAuth` (both modes): if `Authorization: Bearer ct_…` or `?collection_token=` is present and
+    there is no API key / gateway principal, resolve it; 401 if invalid. Scope `read` only, so every
+    write/query route 403s as today via `requireScope`.
+  - `v1TranscriptController`: accept `collection_token` (query or bearer) in place of ownership — the
+    helper above makes the existing `authorizeCollectionAccess(principal, collection_id, 'read')` pass
+    for exactly that collection, so the controller change is one line (resolve `collection_id` from the
+    token when omitted).
+  - `getJob`: today `ingestJobService.getJob` checks `job.userId === principal.ownerUserId`; the token
+    principal's `ownerUserId` is the collection owner, so jobs of that collection resolve; add the
+    `job.channelId ∈ allowedChannelIds` check when `!allChannels` so a token cannot read the owner's
+    other jobs.
+- **`isSpendingRoute` / `requiredScopeFor`:** unchanged (reads).
+- **OpenAPI (lead's list, P1 part):** `transcribe`/`createCollection` 202 gain `collection_token`
+  (string, returned once); a `collectionToken` security scheme (bearer `ct_…`) on the four read
+  operations; remove the two "added in T3" notes.
+
+### Tests
+
+1. Migration script both orders + the assertions above.
+2. `collectionTokenService`: mint format, hash stored not plaintext, verify/revoke, `last_used_at`.
+3. `payerIdentity`: creation defaults (`userKind`, `trialTokensRemaining: 0`, synthetic email unique
+   per address), idempotent on the same address, rejects a malformed address.
+4. `tokenTrackingService.creditUsd`: rounding equals the debit's, idempotent, row lock used.
+5. Token principal: `v1EdgeAuth` resolves a valid token in both modes, 401 on invalid/revoked, read-only
+   (POST → 403), `getJob` cross-collection 404, transcript endpoint 200 by token, 404 for another
+   collection's video.
+6. `transcribe` returns `collection_token` once; replay does not.
+7. Existing `v1CollectionController.test.ts`, `v1TranscribeFlow.test.ts`, `v1ForwardAuthController.test.ts`,
+   `authorization.test.ts` green with assertions unchanged; guardrails green.
+
+### Done criteria / not verified
+
+As §4. Not verified in P1: anything on chain or against a facilitator (none is called). Review
+artifacts `docs/review/t3-p1/`.
+
+### Stop-and-escalate triggers
+
+- `ingest_jobs.id` default differs from `gen_random_uuid()` and no equivalent exists.
+- A token principal would need `authorizeChannelAccess` semantics changed beyond `allowedChannelIds`.
+- Anything requiring a `programmatic_api_keys` row for the token or payer principal (R1 alternative).
