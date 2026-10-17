@@ -1273,3 +1273,12 @@ can spend that nonce on an authorization to another recipient. Ruling (MUST-FIX)
 when the same receipt carries a USDC `Transfer(from=payer, to=payTo, value=amount)` emitted by the
 network's USDC contract; otherwise the row stays `unknown` with reason "nonce used elsewhere". The
 `--tx` receipt check follows the same rule.
+
+## 20. P3 closed (2026-10-17 21:01Z)
+
+Reviewer cleared `feat/t3-x402-settle-path` @ `9320fd5` after three rework rounds (quote spent
+atomically before settle + R16 stale-verified reconcile; refusal restores the quote; reconcile credits
+only a receipt with the exact USDC Transfer). 1737 / 0, lint 0 / 1168, build 0; exact-transfer controls
+and recovery repros 4/4; real Redis 20-way claim with one winner; sweep SQL verified against a real
+Postgres. Lead's independent run in a throwaway worktree at `9320fd5`: 1737 passed / 0 failed,
+lint 0 / 1168, `tsc --noEmit` clean. P4 in progress on top.
