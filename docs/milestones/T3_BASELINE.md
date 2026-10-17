@@ -516,3 +516,39 @@ artifacts `docs/review/t3-p1/`.
 - `ingest_jobs.id` default differs from `gen_random_uuid()` and no equivalent exists.
 - A token principal would need `authorizeChannelAccess` semantics changed beyond `allowedChannelIds`.
 - Anything requiring a `programmatic_api_keys` row for the token or payer principal (R1 alternative).
+
+## 7. Lead rulings on §5; P1 cleared (2026-10-17, intake-lead)
+
+- **R1 accepted:** sentinel principal (`authMode: 'x402'`, `keyId 'x402'`, no keys-table row), allowlist
+  and `recordUsage` skipped for x402, quote cache keyed by `x402:<payerAddress>`.
+- **R2 accepted:** `creditUsd` → `token_balance`, `transaction_type='x402_credit'` with
+  `x402_payment_id`, inside the settle transaction. Credits never leave the shadow wallet.
+- **R3 accepted as recommended:** APISIX `real-ip` with the ingress-nginx address in
+  `trusted_addresses`, `limit-count` keyed on `remote_addr`. The builder records the actual ingress
+  pod/service CIDR used so the deploy checklist can verify it.
+- **R4 accepted:** the retention sweep is the one Qdrant delete the rig writes, only for
+  `kind='collection'` owned by `user_kind='x402_payer'` and `last_accessed_at` older than
+  `X402_RETENTION_DAYS` (30), through `channelService.deleteChannel`. Reads and paid queries touch
+  `last_accessed_at`. Reviewer: a test that a keyed user's collection is never selected.
+- **R5 accepted: option (b)** `@x402/core` + `@x402/evm` v2 with our orchestration, v2 only on the
+  wire. Port from pineywoodsweb (F11), not import: the settle-outcome classification
+  (`settled` / `refused` → 402 / `unknown` → 502), the redaction rules (never log payload, signature,
+  header, JWT), the USDC domain table as a test fixture, and the facilitator facts as assertions
+  (CDP 400 on invalid with explicit body, self-send refused). The live-check buyer is `@x402/fetch`
+  2.28.0, not the v1 client. Pin the versions the builder resolves and record them in the handoff.
+- **R6 accepted** (header + identical JSON body on 402; problem+json for every other error).
+- **R7 accepted:** `maxTimeoutSeconds` 120; `INGEST_QUOTE_TTL_SECONDS` is already 900 ≥ 120 + skew;
+  `extra.quote_expires_at` on the 402.
+- **R8 accepted:** `'unknown'` in the status CHECK, 502 with facts (never 402), nothing created, one
+  SDK retry on `settlement_pending`; reconciliation = deploy-checklist item plus the P3 admin credit
+  script (`scripts/x402-reconcile-credit.ts`, dry-run by default).
+- **R9 accepted:** keep `/.well-known/x402` alongside Bazaar.
+- **Naming alignment (lead):** the k8s Secret is **`x402-cdp`** with keys `CDP_API_KEY_ID` and
+  `CDP_API_KEY_SECRET` (the owner's setup guide `T3_WALLET_SETUP.md` already says so); P4's overlay
+  references that name, not `x402-secret`. Public config stays in the ConfigMap: `X402_ENABLED`,
+  `X402_NETWORK` (`eip155:84532` dev / `eip155:8453` prod), `X402_PAY_TO`, `X402_FACILITATOR_URL`,
+  `X402_RETENTION_DAYS`.
+
+**P1 cleared.** Planner hands `feat/t3-schema-tokens` (§6) to the builder off `main` `2496ba8`;
+P2–P4 are planned in full once each prior phase is handed to review, queued on the handoff head
+as in T2.
