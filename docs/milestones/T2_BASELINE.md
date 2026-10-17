@@ -899,3 +899,25 @@ The rest of this section is written for option 1; the words `quality` and `sourc
   — P1 is in build/review and must not be reopened from here.
 - Any temptation to put `collection` or channel naming into the cache path: the cache is keyed by YouTube
   id only, by design; the resolver is not involved.
+
+## 13. Lead ruling R5 and P3 clearance (2026-10-17, intake-lead)
+
+- **R5 — option 1 accepted: key the cache on the requested tier.** `transcript_cache` UNIQUE is
+  `(youtube_id, quality, language)`, `quality VARCHAR(16) NOT NULL CHECK IN ('standard','whisper')`,
+  `source` nullable and set at completion (CHECK kept). Canonical path
+  `transcript-cache/<ytId>/<quality>-<lang>.json`. This amends the plan's design-summary line, which assumed
+  the source is known at request time; it is not for `standard` (captions-first with Whisper fallback,
+  R4). The owner's intent — one transcription per public video, hits and fresh at the same price — is
+  preserved. The lead amends the plan text and tells the owner; the owner can veto before P2 builds 017.
+- **Refinement to the lookup rule:** a `whisper` request may also be served by a completed `standard` row
+  whose `source = 'whisper'` (it is the same artefact). Everything else as §12 option 1: `standard` served
+  by a completed `standard` row, else a completed `whisper` row; in-flight `standard` waits on a processing
+  `standard` or `whisper` row, `whisper` waits only on a processing `whisper` row.
+- Redis-down fallback to Pub/Sub for a would-be cache hit — accepted (correctness over cost, matches the
+  idempotency fail-open policy). Stale sweep as a `setInterval` singleton rather than a BullMQ repeatable
+  job — accepted; it must be a no-op under `NODE_ENV=test` and log each video it fails.
+- **P2 amendment:** planner amends §10 and the P2 packet (`qitem-20261017151428-2206b03269de31ad`) now,
+  before the builder starts it. Migration 017 ships in the R5 shape; `.down.sql`, `init.sql` mirror and the
+  validation script follow.
+
+**P3 cleared**, to be queued to the builder once P2 has a head.
