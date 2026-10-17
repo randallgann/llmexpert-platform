@@ -1233,3 +1233,18 @@ result). All 11 reviewer gates pass; independent 1612 / 0, lint 0 / 1168, build 
 limitation: the HTTP status of a pending settle is not kept in the classification line (outcome stays
 `unknown`, tx hash kept). Lead's independent run in a throwaway worktree at `5d2d67a`: 1612 passed /
 0 failed, lint 0 / 1168, `tsc --noEmit` clean. P3 in progress on top.
+
+## 19. P3 handed to review; rulings R16/R17 (2026-10-17 20:36Z)
+
+Builder: `feat/t3-x402-settle-path` @ `008da00` on P2 `5d2d67a` (+ docs `7d47dda`), unpushed. jest
+1689 / 0, lint 0 / 1168, build clean, mutation checks 26/26, 18 real-Postgres checks. Not verified:
+real facilitator/chain, real Qdrant delete by the sweep (mocked). Handoff
+`docs/review/t3-p3/00-builder-handoff.md`.
+
+- **R16 accepted + extended:** the nonce is claimed as a `verified` ledger row before settle, so
+  concurrent copies cannot double-settle. The reconcile script must handle **both** `unknown` rows and
+  `verified` rows older than `maxTimeoutSeconds` + skew (a crash mid-settle): look up the nonce's
+  `AuthorizationUsed` on chain; used → `creditUsd` and mark `settled`/`credited`; unused and the
+  authorization window has passed → mark `failed` (nothing moved). Dry-run by default.
+- **R17 accepted:** a post-settle ledger/credit failure answers 500 "do not pay again", row
+  `unknown`, reconcile item.
