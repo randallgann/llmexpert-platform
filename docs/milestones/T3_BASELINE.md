@@ -1187,3 +1187,10 @@ behind; accepted), viem 2.57.7 dev. Unverified until the probe: facilitator acce
   `max_videos_per_channel` capped at 3 and at most one `channel_url` per request (reject above with
   400), and the quote cached by sha256 of the normalised request body for the quote TTL so a repeated
   402 does not re-expand. Keyed callers are unchanged. Planner folds this into the staged P4 packet.
+
+### 17a. Ruling R15 — split the x402 route (P4)
+
+Accepted the planner's proposal: `v1-x402.json` becomes two routes — a **pay** route (`POST /v1/transcribe`,
+`POST /v1/collections/*/query`, 10/min per client address) and a **read** route (the six `ct_` token
+GETs, 60/min). Both real-ip, no forward-auth, same header hygiene. R14's caps and quote cache still
+apply on the pay route.
