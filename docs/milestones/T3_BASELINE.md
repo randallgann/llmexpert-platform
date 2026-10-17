@@ -1172,3 +1172,18 @@ re-review; independent 1441 / 0, lint 0 / 1168, build green, migration 018 56 PA
 not be used with a payer principal until P3). Lead's independent run in a throwaway worktree at
 `9bf9daf`: 1441 passed / 0 failed, lint 0 / 1168, `tsc --noEmit` clean, zero query-string token
 reads in `src/`. P2 in progress on top.
+
+## 17. P2 handed to review; ruling R14 (2026-10-17 20:04Z)
+
+Builder: `feat/t3-x402-402-path` @ `909b51a` on P1 `9bf9daf` (+ docs `5ba8182`), unpushed. jest 1567 / 0,
+lint 0 / 1168, build clean, mutation checks 25/25, no outbound call in tests. Pinned `@x402/core`
+2.28.0, `@x402/evm` 2.28.0, `@coinbase/cdp-sdk` **1.57.1** (what pineywoodsweb runs live, one release
+behind; accepted), viem 2.57.7 dev. Unverified until the probe: facilitator acceptance of
+`extra.quote_id`. Handoff `docs/review/t3-p2/00-builder-handoff.md`.
+
+- **R14 (P4) — keyless quote abuse:** an unpaid 402 on `/v1/transcribe` runs a real quote including
+  YouTube channel expansion for any caller the x402 route admits; today only the per-IP limit guards
+  the Data API quota (the plan's risk list names this). P4 adds, for `authMode === 'x402'` only:
+  `max_videos_per_channel` capped at 3 and at most one `channel_url` per request (reject above with
+  400), and the quote cached by sha256 of the normalised request body for the quote TTL so a repeated
+  402 does not re-expand. Keyed callers are unchanged. Planner folds this into the staged P4 packet.
