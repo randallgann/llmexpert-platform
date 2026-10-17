@@ -909,7 +909,7 @@ both deactivated afterwards; plaintexts not stored.
 
 | # | Check | Result | Evidence |
 |---|---|---|---|
-| 1 | Dashboard key mint on `/settings/account` | **not run** (no browser from this seat) | owner to run |
+| 1 | Dashboard key mint on `/settings/account` | pass (owner, 2026-10-17 14:45Z) | key shown once in the UI; `programmatic_api_keys` row `scopes {query,read,write}`, `all_channels=t`, active; `issue` audit row; key authenticates (`GET /v1/usage` 200). Owner to revoke it (pasted in chat) |
 | 2 | Quote free + exact | pass | 200, `billed_minutes` = ceil per video, `price_usd` = min × 0.10; wallet 30017 unchanged across 4 quotes |
 | 3 | Transcribe 1 video + `@Google` max 3; debit = quote | pass | 202, 4 accepted, 17 min, $1.70; `ingest` row −5380 tokens = ceil(1,700,000/316), job+key set; wallet 30017→24637 |
 | 4 | Idempotent replay | pass | same `job_id`/`collection_id`, `X-Idempotency-Replayed: true`, 1 job, 1 collection, 1 debit |

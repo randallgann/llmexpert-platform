@@ -107,5 +107,5 @@ not push), and the lead merges `docs/t1-in-progress` in this repo.
 ## Result (2026-10-17)
 
 Deployed by intake-lead on the owner's instruction: `release/t1` @ `0863726`, migrations 015/016 applied,
-rollback image `llmexpert.local/api-service:pre-t1` kept on the node. Checks 2–6 and 8–11 passed; check 1
-(dashboard mint) and check 7 (refund on failure) were not verified live. Full table: `T1_BASELINE.md` §16.
+rollback image `llmexpert.local/api-service:pre-t1` kept on the node. Checks 1–6 and 8–11 passed (check 1 run by the
+owner in a browser 2026-10-17); check 7 (refund on failure) was not verified live. Full table: `T1_BASELINE.md` §16.
