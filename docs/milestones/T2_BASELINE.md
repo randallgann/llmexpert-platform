@@ -1111,3 +1111,14 @@ chat-copilot's persisted message on both billing paths. Includes the OpenAPI cha
 
 **P4 cleared**, to be queued to the builder once P3 has a head. T2 planning is complete: P1 in rework,
 P2 building, P3 and P4 cleared and waiting on heads.
+
+## 16. P1 closed (2026-10-17 15:26Z)
+
+Reviewer cleared `feat/t2-captions-worker` @ `8f56f05` after one rework round (cap bypass on missing
+duration — MUST-FIX; chained rolling-caption repeat — HIGH). Reviewer evidence:
+`docs/review/t2-p1/01-review-reviewer.md`, `repro.py.txt`, `repro-result.txt`, `02-rereview-reviewer.md`,
+`repro-fixed-result.txt`; independent 67 pytest + the 3 repros pass; Pub/Sub floor `>=2.13.0` verified
+adequate against the v2.13.0 source. Lead's independent run in a throwaway worktree at `8f56f05`:
+67 passed, four modules compile, Dockerfile COPY lines present. Final head with the two re-review
+artifacts committed: _(builder to report; docs-only commit on top of `8f56f05`)_.
+Deploy checklist: `T2_P1_DEPLOY_CHECKLIST.md`. Builder continues P2.
