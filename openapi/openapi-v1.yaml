@@ -296,6 +296,10 @@ paths:
     get:
       tags: [Channels]
       operationId: getChannel
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [read]
+        - CollectionToken: []
       summary: Get a channel
       responses:
         '200':
@@ -314,6 +318,10 @@ paths:
     get:
       tags: [Sources]
       operationId: listSources
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [read]
+        - CollectionToken: []
       summary: List sources in a channel
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -400,6 +408,10 @@ paths:
     get:
       tags: [Sources]
       operationId: getSource
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [read]
+        - CollectionToken: []
       summary: Get a source and its processing status
       responses:
         '200':
@@ -443,10 +455,17 @@ paths:
             schema: { $ref: '#/components/schemas/CreateChannelRequest' }
       responses:
         '201':
-          description: Collection created.
+          description: Collection created. `collection_token` (T3) is returned once.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Collection' }
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Collection'
+                  - type: object
+                    properties:
+                      collection_token:
+                        type: string
+                        description: "`ct_…`, shown once; absent on idempotent replays."
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '402': { $ref: '#/components/responses/SpendCapExceeded' }
@@ -458,6 +477,10 @@ paths:
     get:
       tags: [Collections]
       operationId: getCollection
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [read]
+        - CollectionToken: []
       summary: Get a collection
       description: Returns `404` for an id that is a plain channel rather than a collection.
       responses:
@@ -524,9 +547,13 @@ paths:
         Billing is a flat `$0.05` per call with no token multiplier; the fee is
         charged after the answer and reported as `usage.fee_usd`. If the wallet
         cannot cover the fee the answer is still returned and `fee_usd` is `"0.00"`.
+        Payable by x402 (`X402Payment`) only by the address that paid for the
+        collection (`403` otherwise, decided before any settlement), at the same
+        flat fee settled before the answer.
       security:
         - ApiKeyAuth: []
         - OAuth2M2M: [query]
+        - X402Payment: []
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -537,15 +564,28 @@ paths:
       responses:
         '200':
           description: Generated answer with citations and usage (`usage.fee_usd` set).
+          headers:
+            PAYMENT-RESPONSE:
+              schema: { type: string }
+              description: x402 settlement receipt (base64 JSON), x402 callers only.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/QueryResponse' }
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/QueryResponse'
+                  - type: object
+                    properties:
+                      payment:
+                        $ref: '#/components/schemas/X402PaymentReceipt'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '402': { $ref: '#/components/responses/SpendCapExceeded' }
+        '402': { $ref: '#/components/responses/PaymentRequiredKeyedOrX402' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/X402Replayed' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '502': { $ref: '#/components/responses/X402SettlementUnknown' }
+        '503': { $ref: '#/components/responses/X402Unavailable' }
 
   /quote:
     post:
@@ -587,11 +627,15 @@ paths:
         One-shot: creates a collection (optionally titled), then behaves exactly
         like `POST /collections/{id}/sources`. On `402` the empty collection is
         not kept. Replaying with the same `Idempotency-Key` returns the original
-        job and collection. `collection_token` (shareable read token) is **added
-        in T3**; it is not part of the T1 response.
+        job and collection. The `202` carries `collection_token` (T3), returned
+        once and absent on an idempotent replay. Payable by API key or by x402
+        (`X402Payment`): an x402 caller is limited to one channel-like source and
+        `max_videos_per_channel` ≤ 3 (`400` above that), and its unpaid `402` is
+        cached by request body for the quote's lifetime.
       security:
         - ApiKeyAuth: []
         - OAuth2M2M: [write]
+        - X402Payment: []
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -601,14 +645,32 @@ paths:
             schema: { $ref: '#/components/schemas/TranscribeRequest' }
       responses:
         '202':
-          description: Collection created and job accepted.
+          description: >
+            Collection created and job accepted. With x402, `PAYMENT-RESPONSE`
+            (base64 settlement receipt) and a `payment` block are present.
+          headers:
+            PAYMENT-RESPONSE:
+              schema: { type: string }
+              description: x402 settlement receipt (base64 JSON), x402 callers only.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/IngestJob' }
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/IngestJob'
+                  - type: object
+                    properties:
+                      collection_token:
+                        type: string
+                        description: "`ct_…`, shown once; absent on idempotent replays."
+                      payment:
+                        $ref: '#/components/schemas/X402PaymentReceipt'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '402': { $ref: '#/components/responses/IngestPaymentRequired' }
+        '402': { $ref: '#/components/responses/PaymentRequiredKeyedOrX402' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/X402Replayed' }
+        '502': { $ref: '#/components/responses/X402SettlementUnknown' }
+        '503': { $ref: '#/components/responses/X402Unavailable' }
 
   /jobs/{jobId}:
     parameters:
@@ -620,10 +682,11 @@ paths:
       description: >
         Poll until `status` is `completed`, `partial` or `failed`. `completed`
         means every accepted video is transcribed **and indexed**, so the
-        collection is queryable.
+        collection is queryable. Readable with the collection's `ct_` token (T3).
       security:
         - ApiKeyAuth: []
         - OAuth2M2M: [read]
+        - CollectionToken: []
       responses:
         '200':
           description: The job.
@@ -647,18 +710,21 @@ paths:
       description: >
         The transcript of a video that is `completed` in one of the caller's
         collections, served from the transcript cache (T2). `collection_id` is
-        required in T2 (T3 adds a `collection_token` alternative). A read, not a
-        spending route. Videos imported before the transcript cache existed
+        required with an API key; with a `ct_` token (T3) it defaults to the
+        token's collection. A read, not a spending route. Videos imported before the transcript cache existed
         return 404 with a `detail` saying the transcript predates the cache.
       security:
         - ApiKeyAuth: []
         - OAuth2M2M: [read]
+        - CollectionToken: []
       parameters:
         - name: collection_id
           in: query
-          required: true
+          required: false
           schema: { type: string, format: uuid }
-          description: A collection owned by the caller in which the video is completed.
+          description: >
+            A collection owned by the caller in which the video is completed.
+            Required with an API key; optional with a collection token.
         - name: format
           in: query
           required: false
@@ -687,6 +753,25 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
         '429': { $ref: '#/components/responses/RateLimited' }
+
+  /.well-known/x402:
+    servers:
+      - url: https://llmexpert.io
+        description: Site root (not under /v1).
+    get:
+      tags: [Collections]
+      operationId: getWellKnownX402
+      summary: x402 discovery (free, no auth)
+      description: >
+        Static description of the x402-payable resources of this deployment (T3).
+        `resources` is empty when x402 is disabled or not configured. Cached 300 s.
+      security: []
+      responses:
+        '200':
+          description: The discovery document.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WellKnownX402' }
 
   /usage:
     get:
@@ -735,6 +820,30 @@ components:
             query: Run queries against accessible channels.
             read: Read channels and sources.
             write: Create channels and add sources.
+    X402Payment:
+      type: apiKey
+      in: header
+      name: PAYMENT-SIGNATURE
+      description: >
+        x402 v2 (T3): pay per call in USDC on Base without an account. A request
+        without `X-API-Key` on a paid route answers `402` with a `PAYMENT-REQUIRED`
+        header (base64 of the same JSON body, schema `X402PaymentRequired`). The
+        client signs an EIP-3009 authorization for `accepts[0]` and resends with
+        `PAYMENT-SIGNATURE` (base64 `PaymentPayload`). A settled call answers with
+        `PAYMENT-RESPONSE` and a `payment` block in the body. The payer's identity
+        is the address recovered from the verified payment; ownership of what a
+        payment created follows that address. Replayed nonces answer `409`;
+        an uncertain settlement answers `502` and must not be paid again.
+    CollectionToken:
+      type: http
+      scheme: bearer
+      bearerFormat: ct_<43 base64url>
+      description: >
+        Read-only token for exactly one collection, returned once in the `202` of
+        `POST /transcribe` and the `201` of `POST /collections` as
+        `collection_token`. Sent only as `Authorization: Bearer ct_…` (never in the
+        query string). Grants the six read operations marked with it; `401`
+        "Invalid or revoked collection token." otherwise, `403` on any other operation.
 
   parameters:
     ChannelId:
@@ -849,6 +958,60 @@ components:
                   price_usd: { type: string, example: "1.20" }
                   price_usd_micros: { type: integer, example: 1200000 }
                   billed_minutes: { type: integer, example: 12 }
+    PaymentRequiredKeyedOrX402:
+      description: >
+        Keyed caller: spend cap or wallet cannot cover the quote (problem+json with the
+        quote facts, as T1). x402 caller: payment required — the body is the x402
+        `PaymentRequired` document and `PAYMENT-REQUIRED` carries the same JSON base64.
+      headers:
+        PAYMENT-REQUIRED:
+          schema: { type: string }
+          description: base64 of the JSON body (x402 callers only).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+        application/json:
+          schema: { $ref: '#/components/schemas/X402PaymentRequired' }
+    X402Replayed:
+      description: >
+        The payment nonce was already presented (`x402-replay`) or the quote was
+        already paid (`x402-quote-replay`). Nothing was created or charged.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - type: object
+                properties:
+                  payment_id: { type: string, format: uuid }
+                  status: { type: string }
+                  tx_hash: { type: string }
+                  job_id: { type: string, format: uuid }
+                  collection_id: { type: string, format: uuid }
+    X402SettlementUnknown:
+      description: >
+        The facilitator could not confirm settlement (`x402-settle-unknown`).
+        Nothing was created. Do **not** sign a new payment: the first one may have
+        settled; it is reconciled on chain and credited to the payer's wallet.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - type: object
+                properties:
+                  payment_id: { type: string, format: uuid }
+                  tx_hash: { type: string }
+    X402Unavailable:
+      description: >
+        x402 is not configured on this deployment, or the facilitator did not
+        answer (`x402-unavailable`). Nothing was charged. Retry after `Retry-After`.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     RateLimited:
       description: Too many requests.
       headers:
@@ -1391,6 +1554,73 @@ components:
           type: string
           description: Spoken words of the segment (~60 s windows), without any embedding prefix.
 
+    X402PaymentRequired:
+      type: object
+      description: x402 v2 `PaymentRequired` (also sent base64 in `PAYMENT-REQUIRED`).
+      required: [x402Version, resource, accepts]
+      properties:
+        x402Version: { type: integer, enum: [2] }
+        error: { type: string }
+        resource:
+          type: object
+          properties:
+            url: { type: string, format: uri, description: The exact request URL. }
+            description: { type: string }
+            mimeType: { type: string, example: application/json }
+            serviceName: { type: string, maxLength: 32 }
+            tags: { type: array, items: { type: string }, maxItems: 5 }
+        accepts:
+          type: array
+          items: { $ref: '#/components/schemas/X402PaymentRequirements' }
+        extensions:
+          type: object
+          description: Bazaar discovery metadata on the plain (unpaid) 402.
+    X402PaymentRequirements:
+      type: object
+      required: [scheme, network, amount, asset, payTo, maxTimeoutSeconds]
+      properties:
+        scheme: { type: string, enum: [exact] }
+        network: { type: string, description: "CAIP-2: `eip155:8453` (Base) or `eip155:84532` (Base Sepolia)." }
+        amount:
+          type: string
+          description: USDC atomic units (6 decimals) == the quote's `price_usd_micros`.
+        asset: { type: string, description: The USDC contract on that network. }
+        payTo: { type: string, description: Receive-only address. }
+        maxTimeoutSeconds: { type: integer, example: 120 }
+        extra:
+          type: object
+          properties:
+            name: { type: string, description: "USDC EIP-712 domain name (`USD Coin` on Base, `USDC` on Base Sepolia)." }
+            version: { type: string, example: "2" }
+            quote_id: { type: string }
+            quote_expires_at: { type: string, format: date-time }
+    X402PaymentReceipt:
+      type: object
+      description: Present on a settled x402 call.
+      required: [id, network, amount_atomic, payer]
+      properties:
+        id: { type: string, format: uuid }
+        network: { type: string }
+        tx_hash: { type: string, description: "`0x` + 64 hex; absent only if the facilitator returned none." }
+        amount_atomic: { type: string }
+        payer: { type: string, description: The address recovered from the verified payment. }
+    WellKnownX402:
+      type: object
+      required: [version, resources]
+      properties:
+        version: { type: integer, enum: [2] }
+        resources:
+          type: array
+          items:
+            type: object
+            properties:
+              url: { type: string, format: uri }
+              method: { type: string, enum: [POST] }
+              network: { type: string }
+              asset: { type: string }
+              payTo: { type: string }
+              description: { type: string }
+
     IngestQuoteLine:
       type: object
       required: [youtubeId, minutes, usdMicros, free]
@@ -1514,7 +1744,11 @@ components:
 
     Problem:
       type: object
-      description: RFC 9457 problem detail.
+      description: >
+        RFC 9457 problem detail. `type` is `https://api.llmexpert.io/errors/<slug>`;
+        T3 adds the slugs `x402-replay`, `x402-quote-replay` (409),
+        `x402-settle-unknown` (502), `x402-unavailable` (503), `x402-unrecorded`
+        and `x402-credited` (500, money kept in the payer's wallet).
       properties:
         type:
           type: string
