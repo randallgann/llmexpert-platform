@@ -895,3 +895,31 @@ Reviewer evidence: `rag-widget/docs/review/t1-p3/01-*.md`, `02-rereview-reviewer
 13 skip / 0 fail; lint baseline; build pass; repro exit 0. No wire-shape change, OpenAPI stands.
 
 Merge chain (all unpushed): P1 `f4e0a97` → P2 `8a40ba4` → P3 `9d81600`; P4 `334acb5` branches from P2.
+
+## 16. T1 deployed; live-check results (2026-10-17, by intake-lead on the owner's instruction)
+
+Deployed `release/t1` @ `0863726`: `docker build --platform linux/amd64` → image index `sha256:97986273…`,
+`k3s-push-image.sh … api-service`; new pod `api-service-bffd67f9f-44b7v` (config digest `…bd6ff8efa50943a`).
+Previous image retained on the node as `llmexpert.local/api-service:pre-t1` (`sha256:5fb79049…`) for rollback.
+`run-migrations` applied 015 and 016 (`schema_migrations` 03:49:40Z); `\d ingest_jobs` matches the migration.
+Health 200; `/v1/channels` without key 401.
+
+Test keys seeded directly for user `42e73aa9` (`t1-live` write/all_channels; `t1-budget` period budget 10),
+both deactivated afterwards; plaintexts not stored.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Dashboard key mint on `/settings/account` | **not run** (no browser from this seat) | owner to run |
+| 2 | Quote free + exact | pass | 200, `billed_minutes` = ceil per video, `price_usd` = min × 0.10; wallet 30017 unchanged across 4 quotes |
+| 3 | Transcribe 1 video + `@Google` max 3; debit = quote | pass | 202, 4 accepted, 17 min, $1.70; `ingest` row −5380 tokens = ceil(1,700,000/316), job+key set; wallet 30017→24637 |
+| 4 | Idempotent replay | pass | same `job_id`/`collection_id`, `X-Idempotency-Replayed: true`, 1 job, 1 collection, 1 debit |
+| 5 | Completes only when queryable | pass | `processing` through 1/2/3 of 4 done, `completed` at 03:54:08Z; `GET /jobs` free |
+| 6 | Cross-channel collection query | pass | 200, answer cites "Me at the zoo" and a Google video; `fee_usd` "0.05"; `consumption` −159 tokens, no multiplier. Observation: `citations: []` — same on the legacy channel query (pre-existing, not T1) |
+| 7 | Forced failure credits back | **not exercised** | both candidate videos (`HgzGwKwLmgM`, second job 896c2b54) completed; `credited_usd` 0.00. Unit/review evidence only (P2) |
+| 8 | 402 leaves nothing behind | pass | `t1-budget` key: 402 `application/problem+json` with `price_usd`, `price_usd_micros`, `billed_minutes` (`quote_id` null, no quote supplied); channels/jobs/transactions/wallet counts identical before and after |
+| 9 | Usage | pass | `ingest {jobs 2, billed_minutes 21, price_usd 2.10, credited_usd 0.00}`, `queries 2`, `tokens_consumed` 16685 = 5380+1266+159+9880 |
+| 10 | Existing surface unchanged | pass | `GET /channels` lists the 2 `kind=channel` rows only; `POST /query` on `cc29b8c3` billed by tokens (1976 actual × 5 = 9880, `openai-gpt4o`) |
+| 11 | Logs | pass | no stack traces in 745 lines; one-time warn at the first v1 request: rate limiter failed OPEN while the lazy Redis connection opened (same second); all `v1:rl/spend/quote/idem` keys present afterwards |
+
+Spend during checks: 16685 trial tokens (wallet 30017 → 13332). Nothing pushed or merged; `release/t1` and
+`docs/t1-in-progress` remain local.

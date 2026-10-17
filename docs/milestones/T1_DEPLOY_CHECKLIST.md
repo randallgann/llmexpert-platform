@@ -103,3 +103,9 @@ psql; that drops `ingest_jobs` and any jobs created during the test.
 Tell intake-lead the result (pass/fail per check, SHA deployed). The lead records it in the plan's
 status table and `T1_BASELINE.md`. Then merge `release/t1` into `main` and push (human; the rig does
 not push), and the lead merges `docs/t1-in-progress` in this repo.
+
+## Result (2026-10-17)
+
+Deployed by intake-lead on the owner's instruction: `release/t1` @ `0863726`, migrations 015/016 applied,
+rollback image `llmexpert.local/api-service:pre-t1` kept on the node. Checks 2–6 and 8–11 passed; check 1
+(dashboard mint) and check 7 (refund on failure) were not verified live. Full table: `T1_BASELINE.md` §16.
