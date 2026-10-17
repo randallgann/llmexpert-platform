@@ -1155,3 +1155,10 @@ stable claim/fan-out key of §12/§13. Ruling:
 
 MUST-FIX on P2 (`feat/t2-cache-schema-import`); P3 (`feat/t2-cache-hit-dedupe`, already started on
 `37a222a`) merges the rework forward. §10 and §12 are to be read with this ruling.
+
+### 18a. P2 rework back with review (15:40Z)
+
+`feat/t2-cache-schema-import` @ `a1c9ae0`: completion keeps the claimed requested key; `track_language`
+added to 017 (lead spot-check: present in 017 and mirrored in `init.sql`); jest 1225 / 0, lint 0 / 1168,
+validate-017 42 PASS. Builder corrected its earlier figure: the first validation run was 39 PASS, not 40.
+Rework merged forward into `feat/t2-cache-hit-dedupe`; P3 resumed.
