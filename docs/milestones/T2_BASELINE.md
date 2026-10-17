@@ -1287,3 +1287,32 @@ independent result at the same sha. Checklists: `T2_P1_DEPLOY_CHECKLIST.md` (tra
   inside the pod that chat-copilot persists the assistant message with `citations: []` and
   `tokenUsage: {responseCompletion}` only, so rag-widget's reader is correct and the gap is in
   chat-copilot (out of T2 scope) — escalated, not a P4 rework. `input_tokens: 0` has the same cause.
+
+### 26 (cont.) T2 deploy completed (2026-10-17 17:50Z)
+
+- Worker redeployed 17:37Z from **`8b13298`** (live rework 2: permanent yt-dlp failures ack). Old pod
+  drained in <10 s. Age-gated `Tq92D6wQ1mg`: "Non-retryable failure, acknowledging"; 0 NACKs since.
+- api-service redeployed 17:46Z from **`2496ba8`** (live rework 3: cache-hit stamp). `release/t2` =
+  `2496ba8` (builder fast-forwarded; unpushed). Rollback tag `api-service:pre-t2` still on the node.
+- Remaining T2 checks: (3) in-flight dedupe **pass** — two keys, same new video within seconds: one
+  `processing/download`, the other `pending/waiting_cache` on the same row; fan-out "released 1/1
+  waiting video(s)"; both completed, both charged −317. (4) whisper after standard **pass per the R5
+  refinement**: the `standard` row had `source=whisper`, so the whisper request was a cache hit charged
+  at the whisper price (−792 tokens = $0.25); a captions-sourced standard row could not be produced on
+  this proxy pool, so the "fresh whisper after captions" branch is untested live. (7) failure refunds
+  with cache **pass**: job `failed`, −633/+633, cache row `failed` with the yt-dlp error, no waiter.
+  (8) sweep: started, logs only on work; not exercised. (9) usage **pass** (8 jobs, 22 min, $2.35,
+  credited $0.20, tokens 7126 reconcile). (9b) Redis-down fallback: **not run**. (10) existing surface
+  **pass** (channels list 2 `kind=channel`, 404/401 paths). (11) logs: no stack traces; the known
+  one-time Redis lazy-connect warning; one `403 PUT /api/videos/{id}/select` from the owner's open
+  dashboard reacting to a WebSocket transcript-import broadcast for the *test user's* video — the
+  broadcast reached a client of another user (pre-existing; owner to decide if the broadcast should be
+  user-scoped). Stamp fix verified on a post-fix cache hit (`completed whisper en`).
+- Spend: test user 42e73aa9 13332 → 6206 tokens; owner user 88707cd5 2750 → 2116 trial (two −317).
+  Test keys `t2-live`, `t2-live-b` deactivated; plaintexts deleted.
+
+**Open after T2 (owner):** residential proxy plan (captions-first cannot succeed through the current
+pool); chat-copilot persists empty `citations` (no `/v1` citations until fixed there); `transcript_cache`
+backfill for pre-017 videos; Replicate balance alert; whether transcript-import broadcasts should be
+user-scoped. Branches to merge and push (human): rag-widget `release/t2` @ `2496ba8` → `main`;
+transcriptor `feat/t2-captions-worker` @ `8b13298` → `main`.

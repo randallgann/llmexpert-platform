@@ -81,3 +81,7 @@ image). No schema involved. Force-delete the Terminating pod again when rolling 
 Tell intake-lead the result per check and the deployed digest. The lead records it in `T2_BASELINE.md`
 and the plan. Merge `feat/t2-captions-worker` into the transcriptor's `main` and push when the checks
 pass (human; the rig does not push).
+
+## Result (2026-10-17)
+
+Deployed by intake-lead on the owner's instruction, three times: `4342ebf` (16:49Z), `221a2c0` (17:28Z, live rework 1), `8b13298` (17:37Z, live rework 2; final). Checks: 1 captions path **fail on this proxy pool** (429/bot check on all 10 attempts; residential IP works) — ops item; 2 Whisper fallback pass; 3 whisper tier pass (via release/t2); 4 cap not reachable from `/v1`, dashboard not run; 5 SIGTERM drain pass; 6 proxy on caption path pass; 7 no `/metrics` server (log-only). Full record `T2_BASELINE.md` §26.

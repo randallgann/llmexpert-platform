@@ -121,3 +121,7 @@ Tell intake-lead the result per check and the deployed digest. The lead records 
 `release/t2` into rag-widget `main` and push, and merge `feat/t2-captions-worker` into the transcriptor's
 `main` and push (human). Ops items left open: `transcript_cache` backfill for pre-017 videos; Replicate
 balance alert in the Replicate dashboard.
+
+## Result (2026-10-17)
+
+Bucket IAM fixed by intake-lead first (0 public bindings). Deployed `e85073b` (17:27Z) then `2496ba8` (17:46Z, live rework: cache-hit stamp). Checks 1, 2, 3, 4 (per R5 refinement), 5, 7, 9, 10, 11 pass; 6 citations empty — chat-copilot persists none (out of scope, escalated); 8 sweep started but not exercised; 9b Redis-down not run. Full record `T2_BASELINE.md` §26.
