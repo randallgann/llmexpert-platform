@@ -1208,3 +1208,11 @@ P2 review found two MUST-FIX defects at `909b51a` (reviewer): the SDK's `initial
 facilitator body via `console.warn` before our sanitiser; and `TX_HASH` accepted 1–128 hex digits so a
 malformed hash classified as `settled`. Rulings: sanitise at the client boundary; exactly 64 hex or
 the outcome is `unknown` with the hash withheld. Rework packet to the builder.
+
+### 17c. P2 rework round 1 at `7016825`; round 2 requested (20:10Z)
+
+`7016825`: `/supported` errors sanitised before the SDK logs them; tx hash exactly `0x`+64 hex else
+`unknown`; jest 1581 / 0. Reviewer then reproduced a residual leak: an unsolicited facilitator
+extension-response header on verify/settle is printed verbatim by the SDK's `console.log`. Ruling:
+MUST-FIX under the same no-raw-diagnostics invariant — filter/sanitise response headers inside our
+client transport wrapper, no global console or fetch patch. Rework addendum to the builder.
