@@ -1248,3 +1248,14 @@ real facilitator/chain, real Qdrant delete by the sweep (mocked). Handoff
   authorization window has passed → mark `failed` (nothing moved). Dry-run by default.
 - **R17 accepted:** a post-settle ledger/credit failure answers 500 "do not pay again", row
   `unknown`, reconcile item.
+
+### 19a. Clarifications for the P3 review (20:37Z)
+
+- Transaction boundary: §10 is authoritative — ledger `settled` + `creditUsd` in one transaction;
+  `accept()` / query in their own, failure there = R17. The lead's "one transaction" wording in the
+  reviewer brief was loose; not a blocker.
+- **R10 condition 4, MUST-FIX:** `consumeQuote` moves into the same atomic pre-settle step that claims
+  the nonce (`verified` row) and its result is honoured: already consumed → 409 before any settle,
+  nothing created. The handed-off code consumed after `accept()` and ignored a false result, so two
+  nonces could settle one quote.
+- R16 reconcile extension: a P3 rework item (same packet).
