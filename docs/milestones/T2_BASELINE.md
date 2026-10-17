@@ -1162,3 +1162,19 @@ MUST-FIX on P2 (`feat/t2-cache-schema-import`); P3 (`feat/t2-cache-hit-dedupe`, 
 added to 017 (lead spot-check: present in 017 and mirrored in `init.sql`); jest 1225 / 0, lint 0 / 1168,
 validate-017 42 PASS. Builder corrected its earlier figure: the first validation run was 39 PASS, not 40.
 Rework merged forward into `feat/t2-cache-hit-dedupe`; P3 resumed.
+
+### 14.8 R7 adjustments to the P4 plan (planner, 2026-10-17, after §18)
+
+Read §14 with ruling R7 (§18):
+
+- **14.1 step 5 (fallback lookup when the video has no cache pointer):** look up by the *requested*
+  language, never the track language: `normalizeLanguage(ingestJob?.language ?? video.language ?? 'en')`
+  via the one exported function, matching R7 point 3. (`videos.language` may now hold the actual track
+  language, so it is only the last resort.)
+- **14.1 step 7 (json shape):** expose both attributes: `language` = the row's requested key language,
+  `track_language` = `row.trackLanguage` (nullable). `transcript_source` = `row.source` as before.
+- **`mapVideoSource`:** `language` is `videos.language` (actual track language when the worker reported
+  one, else the requested one); no `track_language` on the source item.
+- **14.7 OpenAPI item 1:** `Transcript` gains `track_language` (string, nullable) with the description
+  "caption track actually used; may differ from the requested `language`".
+- R6 (`start_seconds` from the cache object) is unaffected: it reads the row the video points to.
