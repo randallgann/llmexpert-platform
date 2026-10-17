@@ -1255,3 +1255,35 @@ commit), checked out, clean, unpushed. Builder's run on it: 93 suites passed / 1
 13 skipped, exit 0; lint 0 / 1168; build exit 0 (3 webpack warnings, pre-existing). Matches the lead's
 independent result at the same sha. Checklists: `T2_P1_DEPLOY_CHECKLIST.md` (transcriptor, first) then
 `T2_DEPLOY_CHECKLIST.md` (rag-widget, blocked on the bucket IAM fix). Rig idle.
+
+## 26. T2 deployed by intake-lead on the owner's instruction (2026-10-17, in progress)
+
+- **Bucket IAM:** `allUsers` `objectAdmin` removed from `rag-widget-transcription-outputs` (0 public
+  bindings after). Note: the worker's real output bucket is `rag-widget-prod-transcriptions`
+  (ConfigMap `TRANSCRIPTION_OUTPUT_BUCKET`), not the bucket F11 named; the cache default
+  `rag-widget-transcription-outputs` is a separate, now-private bucket and works (project-level SA roles).
+- **P1 transcriptor:** deployed 16:49Z from `4342ebf` (Python 3.10.12, google-cloud-pubsub 2.43.0),
+  old pod force-deleted (last time). Redeployed 17:28Z from `221a2c0` (live rework 1: fetch only the
+  picked caption track) — the old pod drained on its own in <10 s.
+  Live: (1) captions path **never succeeded**: every caption fetch through the Webshare pool got
+  HTTP 429 on the subtitle endpoint or the bot check on all 10 proxy attempts (full budget confirmed
+  at `221a2c0`); the same fetch from a residential IP succeeds. Falls back to Whisper correctly every
+  time. **Ops finding, escalated: captions-first needs a residential proxy plan.** (2) Whisper fallback
+  pass ×3. (3) whisper tier: see §26 T2 check 4. (4) duration cap: not reachable via `/v1` (quote rejects
+  `too_long` first); dashboard path not run. (5) SIGTERM drain **pass**: 14-min job in flight, rollout
+  restart, old pod finished the job (completed 17:19:34Z) and exited at 17:19:35Z, new pod never saw the
+  video, one debit, no refund. (6) proxy/cookies on caption path: yes (same opts). (7) `/metrics` on
+  9090: connection refused — no metrics server in the worker; throttle is log-only.
+  Live rework 2 (`b050815`, in review): age-gated/private/removed videos were NACKed and redelivered
+  forever (a T1-era message looped; no double refund). Redeploy pending.
+- **release/t2 api-service:** deployed 17:27Z from `e85073b`; migration 017 applied by the init
+  container; sweep and cache-import worker started; health 200. Rollback tag `api-service:pre-t2`.
+  Live so far: (1) fresh ingest writes the cache **pass** (row `standard/en`, `source=whisper`,
+  `track_language=en`, canonical object present, video stamped). (2) cross-tenant cache hit **pass**:
+  second key, same video, `completed` in 4 s, zero worker messages, `ingest` −317 charged. Defect:
+  cache-hit video not stamped with `transcript_source`/`language` (rework 3 queued). (5) transcript
+  endpoint **pass**: json + text, Cache-Control private, other tenant's collection → 404, pre-017 video
+  → 404 "predates the transcript cache". (6) citations **empty on both collections**: verified from
+  inside the pod that chat-copilot persists the assistant message with `citations: []` and
+  `tokenUsage: {responseCompletion}` only, so rag-widget's reader is correct and the gap is in
+  chat-copilot (out of T2 scope) — escalated, not a P4 rework. `input_tokens: 0` has the same cause.
