@@ -1178,3 +1178,13 @@ Read §14 with ruling R7 (§18):
 - **14.7 OpenAPI item 1:** `Transcript` gains `track_language` (string, nullable) with the description
   "caption track actually used; may differ from the requested `language`".
 - R6 (`start_seconds` from the cache object) is unaffected: it reads the row the video points to.
+
+## 19. P2 closed (2026-10-17 15:43Z)
+
+Reviewer cleared `feat/t2-cache-schema-import` @ `a1c9ae0` after the R7 rework. Evidence: independent
+jest 1225 / 0, lint 0 errors, build green, migration 017 script 42 PASS; artifacts
+`docs/review/t2-p2/01..03-*`, `repro-language*.txt`, `03-reviewer-migration-output.txt`. The re-review
+artifacts are committed on the forward branch `feat/t2-cache-hit-dedupe` @ `b2f45e9` (docs only), not on
+the P2 branch — accepted, since `release/t2` is cut from P4's head which contains them. P2 head stays
+`a1c9ae0`. Lead's independent run in a throwaway worktree at `a1c9ae0`: 84 suites / 1225 passed /
+0 failed, lint 0 / 1168, `tsc --noEmit` clean. P3 in progress on top.
