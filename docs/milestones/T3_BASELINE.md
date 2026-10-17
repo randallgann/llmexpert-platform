@@ -1138,3 +1138,9 @@ mirrors OpenAPI from the P4 code at handoff.
   `limit-count` on `remote_addr` sees the ingress IP today, so it rate-limits all clients as one.
 
 **P4 cleared**, to queue on the P3 handoff head. T3 planning complete.
+
+## 14. Owner inputs (public values only)
+
+- `X402_PAY_TO` = `0xE83376A42D248166Df738112D922fb4f9a656B30` (given by the owner 2026-10-17; valid
+  EIP-55 checksum). Receive-only Base address; the same address receives on Base Sepolia.
+- `x402-cdp` Secret: pending (owner creates it from their shell; the rig never sees the values).
