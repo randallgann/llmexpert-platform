@@ -1265,3 +1265,11 @@ real facilitator/chain, real Qdrant delete by the sweep (mocked). Handoff
 Spend-before-settle (19a) stands. Addition: a definitive facilitator refusal (402, nothing moved)
 restores the quote so the buyer can retry the same price with a new nonce; `unknown` keeps it spent
 for reconcile. The nonce row stays claimed/failed, so the restore cannot reopen a double-settle window.
+
+### 19c. R16 proof requirement (20:57Z)
+
+Reviewer finding: the reconcile receipt reader matched only `AuthorizationUsed(payer, nonce)`; a payer
+can spend that nonce on an authorization to another recipient. Ruling (MUST-FIX): reconcile credits only
+when the same receipt carries a USDC `Transfer(from=payer, to=payTo, value=amount)` emitted by the
+network's USDC contract; otherwise the row stays `unknown` with reason "nonce used elsewhere". The
+`--tx` receipt check follows the same rule.
