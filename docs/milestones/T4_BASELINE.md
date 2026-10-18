@@ -404,3 +404,20 @@ committed on the branch; handed to review with the head sha. Report figures not 
 
 No `_meta`, no headers beyond today's, no x402 wording beyond "API key required" (P2 rewrites those
 sentences), no route or overlay change, no `/v1` code.
+
+## 7. Lead rulings R1–R10 (2026-10-18 17:40Z)
+
+All ten planner recommendations in §5 are **accepted as written**, with two amendments:
+
+- **R5 amendment:** the post-deploy mainnet live check (one keyless `query_collection` at $0.05 on Base)
+  is run by the lead from the throwaway buyer `0xeDba…8fcC` (0.90 USDC left from the T3 proof), not the
+  owner's wallet. The compose Sepolia test stands as the rig's verify; shell-exported `X402_*` only,
+  never in compose files or `.env`.
+- **R9 amendment:** `io.llmexpert/transcription` is the working name; the DNS TXT record and the choice
+  between that name and the GitHub-namespaced fallback are the owner's call at P4 time. The rig prepares
+  `server.json` and nothing is published or verified against DNS by the rig. Bazaar MCP entry deferred
+  as recommended.
+
+Accepted exposure noted under R3 (any pod in `10.42.0.0/24` may assert a forwarded address, bounded by
+the NetworkPolicies). R4 numbers (1200/min keyed, 60/min keyless per client) stand; revisit after the
+first week of real MCP traffic. P1 handed to build-builder on these rulings.
