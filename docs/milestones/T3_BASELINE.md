@@ -1499,3 +1499,15 @@ the §27 follow-up lands. Rework queued to the builder (`qitem-20261018164120-1b
 the follow-up onto `1f6bf39`, pin `eip155:8453`, full suite. The lead also switched the shared
 rag-widget tree off the builder's branch during a failed `checkout main` for the push; nothing lost;
 lead pushes by refspec only from now on.
+
+### 27.3 Follow-up closed (2026-10-18 16:46Z)
+
+`fix/t3-followup-buyer-reconcile` @ `f46bc5c` (code `a201fb6` on `release/t3` @ `1f6bf39`): buyer spend cap
+via `setSpendControls` (`X402_BUYER_MAX_USD` / `--max-usd`, default $1, printed once, asset allow-list
+kept), reconcile CLI at `src/scripts/x402-reconcile-credit.ts` compiled to `dist/scripts/` (viem promoted
+to `dependencies`, no version change), `x402Edge.test.ts:208` pinned to `eip155:8453`. Reviewer cleared
+(1820/13/0, lint 0/1168, build 0, SDK cap boundaries proven offline, prod-only `npm ci` closure). Lead's
+independent run in a throwaway worktree at `a201fb6`: jest 1820 passed / 13 skipped / 0 failed, lint 0
+errors / 1168 warnings, build exit 0, compiled CLI prints usage and exits 2. Closed. Merging it to `main`
+restores the suite to green there. Unmerged/unpushed pending the owner. Ships with the next api-service
+image.
