@@ -57,3 +57,9 @@ routes: re-apply the previous `apisix-config` ConfigMap from `main` and re-run t
 ## After
 
 Record results in `T4_BASELINE.md` §15 and the plan; merge `feat/t4-discovery` → `main` and push on the owner's "push"; the owner decides on the registry listing (README "Listing" section) and the name/DNS.
+
+## Result (2026-10-18 22:50Z)
+
+Deployed; all nine live checks pass (paid MCP on Base mainnet: $0.10 + $0.05 settled, replay 409).
+The owner added the dashboard reskin (`feat/dashboard-reskin` @ `5b9d6c8`, lead ingress fix for
+`/fonts` and `/llmexpert-brain.svg`) to the api-service ride-along. Full record: `T4_BASELINE.md` §15.

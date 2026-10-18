@@ -780,3 +780,66 @@ carries the §3g erratum ("Never `npx mcp-publisher`"). **Closed.**
 **T4 code complete:** `feat/t4-discovery` @ `4f9cd70` contains P1–P4 (13 tools, paid MCP, keyed/keyless
 routes, registry manifest). Deploy per `T4_DEPLOY_CHECKLIST.md` on the owner's word. Owner decisions
 after deploy: list in the registry or not; name/DNS.
+
+## 15. T4 deployed (lead, 2026-10-18 22:50Z)
+
+Run per `T4_DEPLOY_CHECKLIST.md` on the owner's "deploy" (chat). The owner added in the same turn:
+"there is dashboard reskin work that needs to be deployed as well" — the reskin rode along in the
+api-service image (§15.3).
+
+### 15.1 What shipped
+
+| item | source | live |
+|---|---|---|
+| mcp-shim | `feat/t4-discovery` @ `a53e4f2` (code `4f9cd70`), built in a throwaway worktree | `llmexpert.local/mcp-shim:latest` index `1f50b403…`, running image `sha256:5aed6ade…`, pod `mcp-shim-7fcfcc74fc-wxxnl` |
+| APISIX routes | same branch, `kubectl apply -k kubernetes/overlays/k3s` | only the `apisix-config` ConfigMap differed (`kubectl diff -k`); configure Job applied six routes (`v1-api`, `mcp-shim`, `mcp-shim-keyed`, `v1-x402-pay`, `v1-x402-read`, `well-known-x402`); **no gateway restart** (apisix-gateway pod age 23h before and after) |
+| api-service (§27 follow-up + reskin) | `feat/dashboard-reskin` @ `5b9d6c8` = `main` `f46bc5c` + 5 reskin commits + lead ingress commit | running image `sha256:e3ef71f2…`, pod `api-service-f58d49477-pzpff`; init `run-migrations`: "Migrations complete." (none new) |
+| Ingress | `rag-widget-ingress` | two paths added: `/fonts` (Prefix) and `/llmexpert-brain.svg` (Exact) → api-service; applied as a rendered single-object diff (the rest of the overlay from that branch would have reverted the T4 routes) |
+
+Rollback tags on the node before anything moved: `mcp-shim:pre-t4` (= the M4 image
+`sha256:01393ac3…`), `api-service:pre-t4` (= the T3 image, `sha256:b4201e86…` index / `8c48cfb2…` running).
+
+### 15.2 Live checks
+
+| # | check | result |
+|---|---|---|
+| 1 | keyless `initialize` + `tools/list` | **pass** — `serverInfo.version 0.2.0`, 13 tools (`query_channel … query_collection`) |
+| 2 | keyed `quote` (fresh key `t4-live` on the fixture user, deactivated after; plaintext deleted) | **pass** — result with `quote_id`, price 0.10 |
+| 3 | keyless `transcribe` → PaymentRequired | **pass** — `isError`, no `_meta`, `accepts[0]`: `eip155:8453`, 100000 atomic, USDC `0x8335…2913`, pay-to `0xE833…6B30` |
+| 4a | paid `transcribe --poll` from the throwaway buyer (mainnet, $0.10) | **pass** — `x402/payment-response` `success:true`, tx `0xe9271350a545f9b64838da234389ad4a197c352cae96727c67c9b91fe4e88a04` (block 52786737, USDC Transfer 100000 buyer → pay-to, verified by `eth_getTransactionReceipt` on `mainnet.base.org`); job `75b4c854` completed; collection `d7a35b6c`; transcript read back |
+| 4b | paid `query_collection` ($0.05) | **pass** — tx `0x8d784f83cc4baf82e3a6b6d18c830d082533939d596bd05c50c82a48f9ce9c87` (block 52786750, Transfer 50000); answer + citations returned |
+| 4c | replay of the paid query payload (recorded through a local proxy, re-POSTed verbatim) | **pass** — `isError` result, text "HTTP 409 Conflict. This payment authorization was already presented", `structuredContent.payment_status: settled`, `payment_id a3491382…`, no `accepts`, no `_meta`; no second Transfer |
+| 4d | balances (USDC `balanceOf`) | buyer 0.90 → **0.75**; pay-to 1.10 → **1.25** (+0.15 exactly) |
+| 5 | `ct_` reads through the shim | **pass** — the `--poll` leg reconnected with the collection token as bearer: `get_status` 200, `get_transcript` 200 (proxy record: `authz=present`, keyless route) |
+| 6 | rate limit, 61 keyless `tools/list` in one minute | **pass** — 60 × 200, request 61 → 429 (body wrapped in `error_msg`, known); keyed `tools/list` in the same minute 200 |
+| 7 | keyed MCP unchanged | **pass** — `list_channels` 200 (data), `get_usage` 200 (period, ingest block) |
+| 8 | logs | **pass with a caveat** — shim and api-service logs (15 min): 0 hits for signatures, `ct_` tokens or `llm_live_` secrets. The shim writes **no per-request access log** (only its startup line), so "X-Forwarded-For seen by the shim" was verified at the gateway instead: 22 `/mcp` access-log lines carry the lead's public address `47.222.199.62` as the client (real-ip resolved), not the ingress pod IP; check 6 is the functional proof the limit keys on that address |
+| 9 | reconcile CLI in the image | **pass** — `node dist/scripts/x402-reconcile-credit.js` prints usage (exit 2); dry-run `--payment a3491382…` resolved the live DB row (settled, nonce, tx, window) and refused: "status is settled; only an unknown or a stale verified payment is reconciled" (exit 1). This closes T3 §25c #10 as far as a real row allows; the `unknown`/stale branch is still unexercised (no such row exists) |
+| post-rollout | keyless `transcribe` after the api-service restart | PaymentRequired on `eip155:8453`; `/.well-known/x402` 200 |
+
+### 15.3 Dashboard reskin ride-along (owner instruction, outside T4 scope)
+
+`feat/dashboard-reskin` (owner's worktree `rag-widget-reskin/`, 5 commits `d5de6e4..10910bb`, 34 files,
+`src/components`, `src/views`, `public/`), 0 behind `main`. Lead verification in that worktree: lint
+0 errors / 1168 warnings (baseline), jest 116 suites / 1820 passed / 0 failed / 13 skipped. Gap found
+before shipping: the branch self-hosts Geist/PT Mono under `/fonts/` and uses `/llmexpert-brain.svg`,
+both under the ingress `/` catch-all → frontend (404 at the edge). Lead commit `5b9d6c8` adds the two
+paths to both ingress files (`kubernetes/ingress.yml`, `kubernetes/overlays/production/ingress-prod.yaml`,
+CRLF preserved); applied live. Live after rollout: `/fonts/geist-latin-400-normal.woff2` 200 `font/woff2`,
+`/llmexpert-brain.svg` 200, `/css/main.css` 200, `/dashboard` 200 with the font preload and favicon
+markers. Not verified: the rendered dashboard in a browser (no Auth0 session in the rig).
+
+Build note: the first api-service build from the owner's worktree failed at `COPY . .` ("cannot replace
+to directory /app/node_modules with file") because that worktree's `node_modules` is a symlink to the
+shared tree; `k3s-push-image.sh` then re-imported the unchanged T3 image and restarted api-service once
+(same digest `8c48cfb2…`, no effect). Rebuilt from a throwaway worktree at `5b9d6c8` and pushed.
+
+### 15.4 Open after this deploy
+
+- Merge/push on the owner's "push": `feat/t4-discovery` → `main`; `feat/dashboard-reskin` (incl.
+  `5b9d6c8`) → `main`; platform docs.
+- Owner decisions: registry listing (README "Listing"), name/DNS. Rig publishes nothing.
+- Artifacts left: mainnet collection `d7a35b6c` / job `75b4c854` on the shadow user `x402+8453.0xedba…`;
+  key `t4-live` (inactive) on the fixture user.
+- Shim has no access log: if per-request client-address evidence is wanted at the shim, that is a
+  small P-follow-up (not planned).
