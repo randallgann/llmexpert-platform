@@ -547,3 +547,17 @@ rig never runs with a funded key, `buyer.ts` header). So:
   post-deploy mainnet $0.05 check (R5) is the settled-path evidence instead, and §8 says so.
 
 Everything else in §8.1–8.3 stands. Queue P2 on the P1 handoff head when P1 clears review.
+
+## 9. T4-P1 closed (lead, 2026-10-18 18:05Z)
+
+`feat/t4-tools` @ `d9c3cbc` (code `bd9a72f`, one commit on `main` @ `f46bc5c`; review docs on top).
+Seven new tools (`transcribe`, `create_collection`, `add_sources`, `quote`, `get_status`,
+`get_transcript`, `query_collection`) beside the six M4 tools = 13; `ct_` bearer forwarded as
+`Authorization: Bearer` (R10); descriptions carry default prices and polling guidance; `mcp-shim/` only,
+root diff empty. Reviewer: fresh isolated install, jest 27/0, lint 0/0, build 0, compiled-consumer probe
+of all seven mappings against a local upstream stub, `ct_` client reaches upstream with bearer only.
+Lead's independent run (throwaway worktree at `bd9a72f`): jest 4 suites / 27 passed / 0 failed, lint
+exit 0, build exit 0; no changes outside `mcp-shim/`. **Closed.**
+
+Not verified yet (post-deploy, T4 deploy checklist): keyed `tools/call` against the live api-service and
+a `ct_` read through the live `v1-x402-read` route. P2 proceeds on `d9c3cbc`.
