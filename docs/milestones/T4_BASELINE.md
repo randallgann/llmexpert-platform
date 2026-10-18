@@ -264,7 +264,10 @@ Path: client → ingress-nginx → APISIX (`/mcp` route) → shim → APISIX (`/
   A remote-only `server.json` (schema `2025-12-11`): `name` (`io.github.<user>/<x>` or reverse-DNS
   `io.llmexpert/<x>`), `title`, `description`, `version`, `remotes: [{type: "streamable-http", url}]`,
   optional `remotes[].headers[]` with `isRequired`/`isSecret`; no `packages`. Publishing needs an
-  account: `mcp-publisher` CLI 0.4.2 (`init`, `login github` device flow / `login dns --domain
+  account: the official `mcp-publisher` CLI, distributed as a binary from the
+  modelcontextprotocol/registry GitHub releases (Homebrew `mcp-publisher`), **not** the npm package
+  of the same name, which is an unrelated project (checked 2026-10-18: `npm view mcp-publisher`
+  describes a browser auto-posting tool; never `npx mcp-publisher`) (`init`, `login github` device flow / `login dns --domain
   llmexpert.io` with an apex TXT `v=MCPv1; k=ed25519; p=…` / `login http`, then `publish`). The
   registry does not verify control of the remote URL; one remote URL per server name. **No paid /
   x402 / pricing field** in the schema (grepped `draft/server.schema.json`). → The rig prepares the
@@ -636,3 +639,64 @@ catch-all is the right way to avoid a stale etcd route; the keyed route's bearer
 difference between the two, so the disjointness test mirrors the pay/read one; the `kustomization.yaml`
 touch is the route's delivery path and is in scope. Deploy per §10.4 is routes-only (no gateway restart,
 no images). Queue P3 on the P2 handoff head when P2 clears review.
+
+## 12. T4-P4 plan: discovery (planner draft; branch `feat/t4-discovery` on the P3 handoff head)
+
+Rulings applied: R9 as amended in §7 (the rig prepares `server.json`, publishes nothing, verifies
+nothing against DNS; the name `io.llmexpert/transcription` is tentative and the owner decides name
+and DNS at P4 time; the MCP-type Bazaar entry is deferred). Facts: the registry schema
+`https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json` is served (HTTP 200,
+GitHub Pages); `SERVER_VERSION` is `0.1.0` in `mcp-shim/src/mcpServer.ts:16` and `package.json`;
+§3g erratum: the official publisher is the GitHub-released `mcp-publisher` binary, not the npm
+package of that name.
+
+### 12.1 Changes
+
+1. **`mcp-shim/registry/server.json`**: `$schema` = the 2025-12-11 schema URL; `name:
+   "io.llmexpert/transcription"` (tentative, with a comment line in the README, not in the JSON,
+   naming the GitHub-namespaced fallback); `title: "LLMExpert transcription"`; a one-sentence
+   `description` (YouTube transcription + collection Q&A over MCP; API key or x402 USDC payments);
+   `version` = the shim version; `websiteUrl: "https://llmexpert.io"`; `remotes: [{type:
+   "streamable-http", url: "https://llmexpert.io/mcp", headers: [{name: "Authorization",
+   description: "Bearer <llmexpert /v1 API key> or a ct_ collection token. Optional: transcribe and
+   query_collection accept x402 USDC payments without a key.", isRequired: false, isSecret: true}]}]`.
+   No `packages`, no values for secret headers, nothing else the schema does not define.
+2. **`mcp-shim/registry/server.schema.json`**: the 2025-12-11 schema vendored verbatim with a
+   `README.md` line giving the source URL, retrieval date and sha256 (so the test is offline and
+   the drift is visible). `ajv` (+ `ajv-formats` for `uri`) as mcp-shim **devDependencies**.
+3. **Version bump**: `mcp-shim/package.json` and `SERVER_VERSION` → `0.2.0` (T4 surface: 13
+   tools, paid MCP). `server.json.version` must equal `SERVER_VERSION`.
+4. **Tests** (`mcp-shim/tests/registry.test.ts`): `server.json` validates against the vendored
+   schema; `version === SERVER_VERSION`; `remotes[0].url === 'https://llmexpert.io/mcp'` and
+   `type === 'streamable-http'`; every `isSecret` header has no `value`; the `name` matches the
+   registry grammar (`^[a-z0-9.-]+/[a-z0-9._-]+$`-style per the schema's own pattern, taken from
+   the vendored file, not hand-written). `initialize` through the harness reports `0.2.0`.
+5. **`mcp-shim/README.md` "Listing" section** (owner-executed; the rig does none of it): install
+   the official `mcp-publisher` from the modelcontextprotocol/registry releases (never the npm
+   package `mcp-publisher`); `cd mcp-shim/registry`; `mcp-publisher login dns --domain llmexpert.io`
+   (prints the apex TXT record `v=MCPv1; k=ed25519; p=…` to add at the registrar; the private key it
+   generates stays with the owner) **or** `mcp-publisher login github` for the
+   `io.github.<owner>/…` fallback (then rename `name` to match); `mcp-publisher publish`. Note the
+   registry's limits: one remote URL per server name; the remote must be publicly reachable (it
+   is, through `/mcp`); no paid/x402 field exists, so the description carries that fact.
+6. **Bazaar paragraph** in the same README section: the HTTP resources (`/v1/transcribe`,
+   `/v1/collections/{id}/query`) are catalogued automatically by the CDP facilitator after a
+   settled mainnet payment carrying `extensions.bazaar` (T3), checked read-only with the CDP
+   discovery listing (`GET …/x402/discovery/resources`, cited in `T3_BASELINE.md` §2); a distinct
+   MCP-type entry for the shim's tools is **not** part of T4 (R9) because the facilitator's
+   attribution for a settle that arrives through `/v1` is unconfirmed (§3g); if wanted later it is
+   a `/v1` ruling.
+7. **No change** to `/.well-known/x402`, routes, overlay or `/v1`.
+
+### 12.2 Done
+
+mcp-shim lint 0/0, jest 0 failed with `registry.test.ts`, build 0; diff confined to `mcp-shim/`
+(`registry/`, `package.json`, `package-lock.json`, `src/mcpServer.ts` version, `README.md`); no
+network in tests; nothing published, no DNS record created, no account used; committed; handed to
+review with the head sha.
+
+### 12.3 Deploy and after
+
+Ships with the next shim image (only `serverInfo.version` changes at runtime). Owner's listing act
+happens after the shim with P2/P3 is live and the lead's Inspector check against
+`https://llmexpert.io/mcp` passes (§3d), on the owner's chat approval (hard stop).
