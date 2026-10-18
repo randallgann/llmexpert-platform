@@ -131,4 +131,4 @@ blocked by the proxy pool (T2); chat-copilot citations.
 Deployed by intake-lead on the owner's instruction: `release/t3` @ `3385433` (after the R18 header-size
 rework), migration 018 applied, 5 APISIX routes, rollback image `api-service:pre-t3` on the node.
 Sepolia live checks 1–9, 11, 12 **pass**; 10 (reconcile dry-run) **not verified** (no reconcilable row;
-script not shipped in the image). Full table: `T3_BASELINE.md` §25c. Mainnet proof not yet run.
+script not shipped in the image). Full table: `T3_BASELINE.md` §25c. **Mainnet proof passed 2026-10-18 17:00Z**: tx `0x02f162f67b0df3b4e18b374dbb8d9a53745bc60e0d8add68e169216ef650fca2` on Base, 0.10 USDC to the receive address; mainnet stays on (§25e).

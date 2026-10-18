@@ -1511,3 +1511,23 @@ independent run in a throwaway worktree at `a201fb6`: jest 1820 passed / 13 skip
 errors / 1168 warnings, build exit 0, compiled CLI prints usage and exits 2. Closed. Merging it to `main`
 restores the suite to green there. Unmerged/unpushed pending the owner. Ships with the next api-service
 image.
+
+### 25e. Mainnet proof PASSED (2026-10-18 17:00Z)
+
+Owner sent 1.00 USDC on Base to the throwaway buyer (Coinbase app). `buyer.ts --poll` on `jNQXAC9IVRw`
+(standard, 1 billed minute): 402 on `eip155:8453`, USDC `0x8335…2913`, amount 100000, quote
+`qt_1N6BEf5ZKIBYgDiCM4lzmSBn` → signed → **202** with `PAYMENT-RESPONSE success:true`, tx
+**`0x02f162f67b0df3b4e18b374dbb8d9a53745bc60e0d8add68e169216ef650fca2`** (block 52776730, status
+success). Receipt carries USDC `AuthorizationUsed(buyer, 0x18c3e4c6…)` and `Transfer(buyer → pay_to,
+0.10 USDC)`; buyer 1.00 → 0.90, pay-to `0xE833…6B30` +0.10. Job `a7d13128` completed (cache hit from the
+hotfix run; `transcript_cache` stamp path), transcript read back by collection token. Ledger: one
+`x402_payments` row on `eip155:8453`, `settled`, tx recorded; separate mainnet shadow user
+`x402+8453.0xedba…@x402.invalid` (per-network identity as designed). CDP facilitator used (first live
+call with the `x402-cdp` key). api-service image `sha256:8c48cfb278501fe11de3acdd569d4a0c35a4da8c1ffebd6a003dcd14df994844`;
+0 stack traces, 0 payload/signature/token strings in the log window.
+
+Decision: **mainnet stays on** (config `1f6bf39`, on `main`). Residual 0.90 USDC remains in the throwaway
+buyer for future proofs (the rig never moves funds; the key stays in the lead's scratchpad only).
+
+**T3 complete.** Not yet in the running image: the §27 follow-up (`main` @ `f46bc5c`: buyer cap,
+reconcile CLI); it ships with the next api-service build.
