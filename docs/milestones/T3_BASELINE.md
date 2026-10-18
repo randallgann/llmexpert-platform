@@ -1404,3 +1404,80 @@ keyed collection `b9d2edf4` plus job `b1c6a05e` under the fixture user.
 
 **T3 Sepolia stage: DEPLOYED and verified.** Remaining for T3 close: mainnet $1 proof (`X402_NETWORK`
 → `eip155:8453`, CDP probe, owner's mainnet wallet), then merge/push on the owner's word.
+
+## 27. T3 follow-up plan: buyer spend cap + reconcile script in the image (planner, 2026-10-18 16:45Z)
+
+Packet `qitem-20261018163025-e4802346c9e4f738` (lead, §25c findings (a) and check 10). One branch
+`fix/t3-followup-buyer-reconcile` off `release/t3` @ `3385433`. No migration, no edge change, no new
+dependency install. Not a deploy trigger by itself: it rides the next api-service image (mainnet
+stage or later, lead decides). Hard stops unchanged.
+
+### 27.1 Baseline facts (read on `release/t3` @ `3385433`)
+
+| fact | where | consequence |
+|---|---|---|
+| `@x402/core` 2.28.0 `SpendControls.maxAmountPerPayment` defaults to `"$1"` on default assets (USDC is one); `Money = string \| number`; `spendControls: false` also drops the asset allow-list | `node_modules/@x402/core/dist/cjs/x402Client-C7_OogbK.d.ts` ~L1359, L1896-1917; README "Spend controls" | raise the USD cap, never pass `false` |
+| `buyer.ts:117` is `new x402Client()` with no options; `parseArgs(argv, env)` already takes `env` and `BuyerArgs` is the one place options live | `scripts/x402/buyer.ts:32-48, 117` | the cap is a fourth parsed option, testable offline |
+| the buyer `main` test mocks `@x402/fetch` with a bare class `x402Client` and asserts on `console.log` lines | `tests/unit/scripts/x402Buyer.test.ts:51-90` | the cap line test extends that mock to capture the constructor options |
+| main `tsconfig.json` has `rootDir: "src"`, `include: ["src/**/*", "tests"]`; `scripts/` is never emitted. `tsconfig.migrate.json` (`rootDir: database`) is the only second emit | `tsconfig.json`, `tsconfig.migrate.json`, `package.json` `build` | a second tsconfig with `rootDir: "."` would emit a duplicate `dist/src/**` tree for the whole import graph of the reconcile service; a `src/scripts/` entry emits to `dist/scripts/` with no new tsconfig |
+| the image runs `npm ci --omit=dev`, copies `dist/` whole, and has no `ts-node` | `Dockerfile:46-52` | anything under `dist/` ships already; nothing else to copy |
+| `scripts/x402-reconcile-credit.ts` imports `../src/services/x402/x402Reconcile` and `../src/config/db`, prints usage and `process.exit(2)` synchronously when `--payment` is missing; `config/db` builds a `Sequelize` but connects only on `authenticate`/query; `environment.ts` loads `.env` from `path.resolve(__dirname, '../../.env')` (absent in the image; dotenv ignores a missing file) | `scripts/x402-reconcile-credit.ts:16-28`, `src/config/db.ts:8-30`, `src/config/environment.ts:5` | the usage path makes no DB call today and must keep that property as `main()` |
+| `x402Reconcile.ts` does `await import('viem')` at runtime (`viemChainReader`); `viem` is in `devDependencies`, but the lock resolves it as a production transitive of `@x402/evm` (`dependencies.viem ^2.48.11`, lock entry not `dev`), so it is present in the image today | `src/services/x402/x402Reconcile.ts:77-93`, `package.json`, `package-lock.json` | the script works in the image only by hoisting; move `viem` to `dependencies` (the `migrate.ts` rule: runtime imports come from `dependencies`). Same resolved version, no size change |
+| `jest.config` roots are `src/` and `tests/`; eslint runs on `.` with `*.js` ignored | `jest.config.js:4`, `.eslintrc.js` | a `src/scripts/*.ts` file is linted and may be imported by a unit test |
+
+### 27.2 Plan items
+
+1. **Buyer spend cap** (`scripts/x402/buyer.ts`). Add `maxUsd: string` to `BuyerArgs`, parsed as
+   `value('--max-usd') ?? env.X402_BUYER_MAX_USD ?? '$1'`; accept `$N`, `$N.NN`, `N`, `N.NN` (normalise to
+   a leading `$`; reject anything else with `a buyer cap must be a USD amount like $1.10`). Construct
+   `new x402Client({ spendControls: { maxAmountPerPayment: args.maxUsd } })`. Print once, right after
+   the `buyer` address line: `print('spend cap per payment', args.maxUsd)`. Never `spendControls: false`
+   and never `allowedAssets: true`. Header comment and CLAUDE.md "Buyer (live check)" bullet: name
+   `X402_BUYER_MAX_USD` (default `$1`, raise it for quotes above a dollar, e.g. a 10-minute video at
+   `$1.10`), and say that above the cap the SDK refuses client-side before signing (the §25c symptom).
+2. **Buyer tests** (`tests/unit/scripts/x402Buyer.test.ts`). (i) `parseArgs`: default `$1`, env override
+   `X402_BUYER_MAX_USD=2.50` → `$2.50`, `--max-usd` wins over env, a non-amount throws. (ii) in the
+   existing `main` test, make the mocked `x402Client` record its constructor options and assert
+   `spendControls.maxAmountPerPayment === '$1'` and that the line `spend cap per payment: $1` is printed
+   exactly once, before `1. unpaid`. No network, no signing (as today).
+3. **Reconcile entry in `src/`**. Move the CLI into `src/scripts/x402-reconcile-credit.ts` (same file
+   name, so the compiled path is `dist/scripts/x402-reconcile-credit.js` and the documented name holds).
+   Shape: `export async function main(argv: string[] = process.argv): Promise<number>`; with no
+   `--payment` it prints the usage line and returns 2 **before** touching `reconcileCredit` or
+   `sequelize` (import `sequelize` lazily inside the paid path, or keep the static import: `config/db`
+   does not connect at import either way, but the usage path must not `await` anything). Bottom:
+   `if (require.main === module) main().then((code) => process.exit(code))` with the existing
+   `sequelize.close()` in both outcomes. Keep `scripts/x402-reconcile-credit.ts` as a two-line shim
+   (`import { main } from '../src/scripts/x402-reconcile-credit'; main().then(process.exit)`) so the
+   documented `npx ts-node scripts/x402-reconcile-credit.ts …` still works locally. Usage text names both
+   forms. Relative imports, `logger` only where the service already logs (the CLI's own output stays
+   `console.log` as today: it is an operator tool's stdout, same as `buyer.ts`).
+4. **`viem` → `dependencies`** in `package.json` (and the lock's root `devDependencies`/`dependencies`
+   listing; the resolved version and the installed tree are unchanged). Note in the commit message why:
+   `x402Reconcile.ts` imports it at runtime and the image installs with `--omit=dev`.
+5. **Reconcile usage test** (`tests/unit/scripts/x402ReconcileCli.test.ts`, new). Mock
+   `../../../src/config/db` (an object with `close: jest.fn()`) and `x402Reconcile` (`reconcileCredit:
+   jest.fn()`); `main(['node', 'x'])` returns 2, prints the usage line, and neither mock was called.
+   One more case: `main(['node','x','--payment','p1','--tx','0xab','--apply'])` calls `reconcileCredit`
+   with `{ paymentId: 'p1', txHash: '0xab', apply: true }`, prints each `lines` entry, closes
+   `sequelize`, returns 0 when `ok`. No DB, no RPC.
+6. **Docs** (`CLAUDE.md`, x402 section): replace the reconcile sentence with the production form:
+   `kubectl -n rag-widget exec deploy/api-service -- node dist/scripts/x402-reconcile-credit.js
+   --payment <id> [--tx <hash>] [--apply]` (dry-run by default; the pod already carries the app's
+   `DB_*` and `X402_*` env; `X402_RPC_URL` optional), plus the local ts-node form. No Job manifest in
+   this packet (optional per the lead; if the builder adds one it goes under `kubernetes/base/` and is
+   NOT listed in `kustomization.yaml`).
+7. **Done** = `npm run build` emits `dist/scripts/x402-reconcile-credit.js`; `node
+   dist/scripts/x402-reconcile-credit.js` (no args) prints the usage line and exits 2 with no DB
+   connection attempt (run it with `DB_HOST=127.0.0.1 DB_PORT=1` to prove it: a connect attempt would
+   fail loudly); jest `--ci` at the T1 bar (0 failing, no new skips) and lint 0 errors / no new warnings;
+   buyer tests cover the cap line; committed on the branch; handed to review.
+
+### 27.3 Out of scope / not verified
+
+- Not a server change: no middleware, ledger, route or migration edits. `facilitatorProbe.ts` also
+  imports `viem` but is owner-run locally and is not touched.
+- The `kubectl exec` command is documented, not run (hard stop); the lead exercises it on the next
+  image (§25c check 10 stays "not verified" until then, and only if an `unknown`/stale `verified` row
+  exists).
+- The mainnet proof and `X402_NETWORK` flip are the lead's, independent of this packet.
