@@ -827,7 +827,7 @@ both under the ingress `/` catch-all → frontend (404 at the edge). Lead commit
 paths to both ingress files (`kubernetes/ingress.yml`, `kubernetes/overlays/production/ingress-prod.yaml`,
 CRLF preserved); applied live. Live after rollout: `/fonts/geist-latin-400-normal.woff2` 200 `font/woff2`,
 `/llmexpert-brain.svg` 200, `/css/main.css` 200, `/dashboard` 200 with the font preload and favicon
-markers. Not verified: the rendered dashboard in a browser (no Auth0 session in the rig).
+markers. Rendered dashboard checked by the owner in a browser 2026-10-18: "everything looks good there".
 
 Build note: the first api-service build from the owner's worktree failed at `COPY . .` ("cannot replace
 to directory /app/node_modules with file") because that worktree's `node_modules` is a symlink to the
