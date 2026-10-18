@@ -845,3 +845,19 @@ shared tree; `k3s-push-image.sh` then re-imported the unchanged T3 image and res
   small P-follow-up (not planned).
 
 **Pushed (owner "push", 22:58Z):** rag-widget `main` `f46bc5c` → `a53e4f2` (T4, fast-forward) → `9669699` (merge of `feat/dashboard-reskin` @ `5b9d6c8`, 36 files, clean); branches pushed too. Platform docs `main` = this commit's parent `996c82c` and this one. **T4 complete.**
+
+## 16. Listed in the official MCP Registry (owner-approved, lead-executed, 2026-10-18 23:17Z)
+
+Owner approval in chat ("ok lets do the mcp registry"), name `io.llmexpert/transcription` via DNS.
+Pre-check (read-only): no `llmexpert` entry and no other server using `https://llmexpert.io/mcp`.
+Steps: `mcp-publisher` 1.8.1 (Homebrew); Ed25519 key generated with Homebrew OpenSSL 3 into
+`~/.config/llmexpert/mcp-registry-ed25519.pem` (mode 600, outside every repo; the private key was
+never printed or logged); the owner added the apex TXT `v=MCPv1; k=ed25519; p=tOafjwqo…QfBc=` at
+Namecheap (authoritative after 40 s, public resolvers immediately after); `mcp-publisher login dns`
+(key read from the file into a shell variable, output redacted) → "Successfully logged in";
+`mcp-publisher publish` from `mcp-shim/registry` → "Server io.llmexpert/transcription version 0.2.0".
+Verified read-only: `GET /v0.1/servers?search=llmexpert` returns the entry, status `active`,
+`publishedAt 2026-10-18T23:17:17Z`, `isLatest true`, the manifest byte-equal in content. Repo
+untouched (`git status` clean); the publisher's session token lives in `~/.config/mcp-publisher`.
+Next version bumps: edit `version` in `server.json` and `SERVER_VERSION` together (test enforces),
+then the owner re-runs login + publish. Key rotation: new key → replace the apex TXT → login.
