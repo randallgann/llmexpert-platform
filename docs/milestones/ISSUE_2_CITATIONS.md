@@ -238,3 +238,18 @@ return an answer that has not read the collection at all. Each call billed `fee_
 R4 interface. R5 noted; `/v1/chat` `sources: []` stays out (track as a later issue if wanted). R6 accepted.
 **Cleared for the builder.** Live check after deploy must repeat the "Summarize this video in one
 sentence." and "Where was the video filmed?" phrasings and get citations ≥ 1 and an answer about the video.
+
+## 5. Phase closed (lead, 2026-10-18 23:58Z)
+
+chat-copilot `fix/keyed-citations` @ `497f0a5` (one commit on `main` `e4beaf7`; six files, all in
+`webapi/Agents/` and `integration-tests/`). Builder: full build 0 errors / 564 warnings (set identical),
+tests 70 passed / 1 skipped / 0 failed (7 new). Reviewer (pinned worktree): same numbers; plus an
+independent control through the real `ChatAsync` on the fake seams: a question containing conflicting
+user/context ids produced five `IKernelMemory.SearchAsync` calls, all against the trusted
+`cc-user-alice-ctx-1-*` collections, none redirected by the question text. No reviewer edits.
+Lead's independent run (throwaway worktree `/private/tmp/i2-lead-497f0a5`): `dotnet build --no-incremental`
+564 warnings / 0 errors; `dotnet test --no-build` 70 passed / 1 skipped / 0 failed. Lead read the diff:
+pre-retrieval with controller ids before agent creation, instructions byte-identical when nothing is
+retrieved, map accumulates with `TryAdd`, interface in the constructor; the `-memory` search drops the
+extension's duplicate name re-resolution only, filters unchanged. **Closed.** Not verified by anyone yet:
+a real model run (next: deploy + §3.4 live checks).
