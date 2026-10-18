@@ -65,3 +65,5 @@ no-gateway/dev use.
 
 All implementation happens in the `rag-widget` child repo (cloned separately;
 gitignored here), against the contract and decisions in this parent repo.
+
+- `../BACKLOG.md`: owner-requested items outside the current initiative (B1 proxy chain -> `PROXY_CHAIN_PLAN.md`, B2 GitHub Project, B3 Google login domain).
