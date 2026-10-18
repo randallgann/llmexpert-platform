@@ -213,3 +213,28 @@ registered through `BuildKernel` (`:46-49`); a transcript partition fixture is a
 Planner did not verify: anything live (the pod image, the logs, collection contents); the model's actual
 behaviour on the keyed runs; that `Kernel.Clone()` copies the plugin collection (the existing KbStats guard
 at `ChatCopilotAgent.cs:138` and the absence of duplicate-plugin crashes in production say it does).
+
+## 4. R1 live evidence and rulings (lead, 2026-10-18 23:46Z)
+
+Five keyed `POST /v1/collections/b9d2edf4…/query` calls (fresh key `issue2-live` on the fixture user,
+deactivated after; plaintext deleted) against the T3 keyed collection ("Me at the zoo"), then the §2.5 grep
+on `deploy/chat-copilot-webapi`:
+
+| query | citations | `SearchMemoriesAsync called` | answer |
+|---|---|---|---|
+| What is said about the elephants and their trunks? | 1 | yes, `Found 1 relevant memories` | correct, quotes the transcript |
+| Summarize this video in one sentence. | 0 | **no** | "Could you please provide me with the title or some details about the video…" |
+| Where was the video filmed? | 0 | **no** | "Could you please specify which video you are referring to?" |
+| Give me three facts from the transcript. | 1 | yes, `Found 1` | correct |
+| hello | 0 | **no** | "Hello! How can I assist you today?" |
+
+Every call logged `ChatCopilotAgent.ChatAsync started … context b9d2edf4…` with the right user and
+context ids. **Row 1 of §2.5:** the model simply does not call the tool on most phrasings; when it does,
+the ids are passed correctly and citations flow through to the keyed `/v1` response. The gap is
+run-to-run, exactly as §2.2 says, and it is worse than "no citations": a paid $0.05 keyed query can
+return an answer that has not read the collection at all. Each call billed `fee_usd 0.05`.
+
+**Rulings:** R1 confirmed, plan stands. R2 pre-retrieval with trusted ids (not `Required`). R3 accumulate.
+R4 interface. R5 noted; `/v1/chat` `sources: []` stays out (track as a later issue if wanted). R6 accepted.
+**Cleared for the builder.** Live check after deploy must repeat the "Summarize this video in one
+sentence." and "Where was the video filmed?" phrasings and get citations ≥ 1 and an answer about the video.
