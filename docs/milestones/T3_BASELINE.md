@@ -1500,7 +1500,7 @@ the follow-up onto `1f6bf39`, pin `eip155:8453`, full suite. The lead also switc
 rag-widget tree off the builder's branch during a failed `checkout main` for the push; nothing lost;
 lead pushes by refspec only from now on.
 
-### 27.3 Follow-up closed (2026-10-18 16:46Z)
+### 27.4 Follow-up closed (2026-10-18 16:46Z)
 
 `fix/t3-followup-buyer-reconcile` @ `f46bc5c` (code `a201fb6` on `release/t3` @ `1f6bf39`): buyer spend cap
 via `setSpendControls` (`X402_BUYER_MAX_USD` / `--max-usd`, default $1, printed once, asset allow-list
