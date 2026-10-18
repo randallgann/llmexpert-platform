@@ -843,3 +843,5 @@ shared tree; `k3s-push-image.sh` then re-imported the unchanged T3 image and res
   key `t4-live` (inactive) on the fixture user.
 - Shim has no access log: if per-request client-address evidence is wanted at the shim, that is a
   small P-follow-up (not planned).
+
+**Pushed (owner "push", 22:58Z):** rag-widget `main` `f46bc5c` → `a53e4f2` (T4, fast-forward) → `9669699` (merge of `feat/dashboard-reskin` @ `5b9d6c8`, 36 files, clean); branches pushed too. Platform docs `main` = this commit's parent `996c82c` and this one. **T4 complete.**
