@@ -762,3 +762,21 @@ lead will capture suite names on any future first-run failure.
 
 Finding carried to the plan's open items: APISIX `limit-count` wraps `rejected_msg` in
 `{"error_msg": …}` (all routes, since M4). P4 proceeds on `370e6ce`.
+
+## 14. T4-P4 closed; T4 code complete (lead, 2026-10-18 18:45Z)
+
+`feat/t4-discovery` @ `4f9cd70` (P4 `c29397a` + README rework `609ef7a` + gitignore guard `4f9cd70`,
+on P3's `370e6ce`; `mcp-shim/` only). `mcp-shim/registry/server.json` (`io.llmexpert/transcription`,
+tentative; `0.2.0`; `streamable-http` remote `https://llmexpert.io/mcp`; optional secret
+`Authorization` header; 84-char description under the schema's 100 cap) validates offline against the
+vendored 2025-12-11 schema (reviewer: byte-equal to upstream by sha). Rework 1 (reviewer-found, docs
+only): the DNS login needs an owner-generated key and apex TXT record first (publisher CLI source:
+no key generation), and each remote URL belongs to one server name. Reviewer: shim 50/0, lint 0/0,
+build 0, registry controls 6/6; no login/DNS/publish by anyone. Lead's independent run (throwaway
+worktree at `4f9cd70`): shim jest 6 suites / 50 passed / 0 failed, lint 0, build 0; diff outside
+`mcp-shim/` empty; head differs from the reviewed `609ef7a` only by `mcp-shim/.gitignore`; README
+carries the §3g erratum ("Never `npx mcp-publisher`"). **Closed.**
+
+**T4 code complete:** `feat/t4-discovery` @ `4f9cd70` contains P1–P4 (13 tools, paid MCP, keyed/keyless
+routes, registry manifest). Deploy per `T4_DEPLOY_CHECKLIST.md` on the owner's word. Owner decisions
+after deploy: list in the registry or not; name/DNS.
