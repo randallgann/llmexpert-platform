@@ -127,3 +127,280 @@ failed`; `completed` = transcribed **and indexed**. `/videos/{yt}/transcript` is
 needs `collection_id` with a key and defaults to the token's collection with `ct_`. Keyless (x402)
 transcribe: one channel-like source, `max_videos_per_channel ≤ 3` (R14). Descriptions must quote the
 defaults as defaults ("$0.10/min by default; `quote` returns the exact price").
+
+## 3. Research with sources (planner, 2026-10-18; subagent + local reads, versions pinned)
+
+### 3a. The x402-over-MCP convention
+
+- **Official package:** `@x402/mcp` **2.28.0** (published 2026-09-29; the same line as our `@x402/core`
+  2.28.0), coinbase/x402 monorepo `typescript/packages/mcp` (repo now `x402-foundation/x402`, HEAD
+  `0e6e8c55` 2026-10-15). Normative wire spec: `specs/transports-v2/mcp.md` (`b74dd052`, 2026-02-03).
+  x402 **v2** types (`PaymentRequired` / `PaymentPayload` / `SettleResponse` re-exported from
+  `@x402/core/types`).
+- **Wire shape** (spec, and `dist/esm/index.mjs` lines 97-99 of the package):
+
+  | HTTP v2 (what `/v1` speaks) | MCP (what the shim must speak) | encoding |
+  |---|---|---|
+  | `402` + `PAYMENT-REQUIRED` (base64) | tool result `isError: true`, `structuredContent` = the `PaymentRequired` object, `content[0].text` = `JSON.stringify(structuredContent)` (both REQUIRED by the spec) | plain JSON |
+  | `PAYMENT-SIGNATURE` (base64) | `params._meta["x402/payment"]` = the `PaymentPayload` object (`MCP_PAYMENT_META_KEY`) | plain JSON |
+  | `PAYMENT-RESPONSE` (base64) | `result._meta["x402/payment-response"]` = the `SettleResponse` object (`MCP_PAYMENT_RESPONSE_META_KEY`) | plain JSON |
+
+  CDP docs (`x402/buyer/mcp-payments`) state the equivalence explicitly. Payment-invalid and
+  settle-refused use the same shape (`isError: true` + a fresh `PaymentRequired`; a refused settle
+  additionally carries `_meta["x402/payment-response"]` with `success:false`). The package also
+  defines a JSON-RPC error code `-32042` that clients accept, but the tool-result form is the
+  "server generated & recommended shape" (README "MCP SDK Limitation": the TS SDK turns `McpError`
+  into `isError` results and drops `error.data`), and MCP 2026-07-28 reserves `-32020..-32099` and
+  lists `-32042` as a code implementations MUST NOT emit. **Use the tool-result shape only.**
+- **Package exports:** server `createPaymentWrapper(resourceServer, {accepts, resource, hooks,
+  extensions})` (verify → handler → settle at the MCP server, with its own facilitator client),
+  helpers `extractPaymentFromMeta`, `attachPaymentResponseToMeta`, `createPaymentRequiredError`,
+  `createToolResourceUrl` (`mcp://tool/<name>`); client `createx402MCPClient` /
+  `wrapMCPClientWithPayment` / class `x402MCPClient` (`callTool` → `{content, isError, paymentMade,
+  paymentResponse}`; on a `PaymentRequired` result it signs and retries the same `tools/call` with
+  `_meta["x402/payment"]`, raising its timeout to `accepts[].maxTimeoutSeconds`, cap 600 s). The
+  handler reads the payment at `extra._meta` (bundle line 848).
+- **Consequence for us:** the server wrapper would move verify/settle into the shim, against the
+  shim's contract (no business logic, `/v1` is the single enforcement point) and against T3's
+  settle-first orchestration in api-service. The shim therefore **translates**, it does not pay:
+  `_meta["x402/payment"]` → base64 `PAYMENT-SIGNATURE` on the `/v1` call; `/v1`'s `402` → the
+  `PaymentRequired` tool result; `/v1`'s `PAYMENT-RESPONSE` → `_meta["x402/payment-response"]`.
+  `@x402/core/http` has the codec (`encodePaymentSignatureHeader` / `decodePaymentRequiredHeader` /
+  `decodePaymentResponseHeader`, already used by `scripts/x402/buyer.ts`); `@x402/mcp` is imported
+  for the two `_meta` key constants (and nothing else) so an upstream rename fails at compile time.
+- De-facto alternatives seen and not chosen: Vercel `x402-mcp` 0.1.1 (2025-09-24), `@civic/x402-mcp`,
+  `r402-mcp` (same `_meta` keys), Cloudflare `agents` `x402.ts`.
+
+### 3b. MCP spec facts
+
+Current revision **2026-07-28** (versioning page); SDK 1.29.0's `LATEST_PROTOCOL_VERSION` is
+`2025-11-25`. Facts hold across 2025-06-18 / 2025-11-25 / 2026-07-28:
+
+- `_meta` is reserved by MCP for attaching metadata on requests and results; key grammar = optional
+  dot-labelled prefix + `/` + name; prefixes whose second label is `modelcontextprotocol` or `mcp`
+  are reserved; reverse-DNS prefixes are recommended. `x402/payment` is grammatically valid and not
+  reserved. Results carry `_meta` (SDK `ResultSchema` is a loose object with `_meta`).
+- Errors: protocol errors (unknown tool, invalid args) are JSON-RPC errors; "API failures, business
+  logic errors" are tool results with `isError: true` (SEP-1303 strengthened this in 2025-11-25).
+  A 402-class condition is a business failure → `isError: true` is the spec-aligned choice.
+- Payments: no merged SEP (SEP-2009 x402 proposal closed 2025-12-27; issue #3393 closed 2026-09-28
+  pointing at the SEP process). Nothing in the spec about HTTP 402.
+- Transport: custom HTTP response headers are not forbidden; HTTP **402 for a `tools/call` is not a
+  defined status** and clients (the Inspector included) treat it as a transport failure. The shim
+  keeps HTTP 200 with the JSON-RPC result; `PAYMENT-REQUIRED` as an extra HTTP header on the MCP
+  response is permitted but no client reads it (not added).
+
+### 3c. `@modelcontextprotocol/sdk` (TypeScript)
+
+Latest 1.32.1 (2026-10-05); shim has **1.29.0** installed (§2.1). `registerTool` callback
+`(args, extra)`: `extra._meta` = `request.params._meta` (`protocol.js:345`), `extra.requestInfo.headers`
+= the HTTP headers. Unknown `_meta` keys pass through on both sides (loose objects, no `strict()`);
+`validateToolOutput` skips when `isError` is true, so a `PaymentRequired` `structuredContent` is not
+checked against a tool's `outputSchema`. No SDK bump needed for T4.
+
+### 3d. MCP Inspector
+
+`@modelcontextprotocol/inspector` **2.11.0** (2026-10-14; Node ≥ 22.19). CLI:
+
+```bash
+npx @modelcontextprotocol/inspector --cli https://llmexpert.io/mcp --method tools/list
+npx @modelcontextprotocol/inspector --cli https://llmexpert.io/mcp --method tools/call \
+  --tool-name quote --tool-args-json '{"url":"https://youtu.be/dQw4w9WgXcQ"}' --header "Authorization: Bearer <key>"
+```
+
+`--header` repeats; `--metadata k=v` sets `_meta` on every method and `--tool-metadata k=v` on
+`tools/call` (values JSON-parsed), so a manual paid retry can carry `x402/payment=<json>`; signing
+happens elsewhere. Live verify (lead): `tools/list` shows 13 tools; keyed `quote` returns 200 content;
+keyless `transcribe` returns the `isError` `PaymentRequired` result (no HTTP error).
+
+### 3e. Keyless MCP calls and the x402 APISIX routes
+
+- Route selection needs nothing new: the shim sends `X-API-Key` only when the MCP client presented a
+  bearer; without it, `POST /v1/transcribe` and `POST /v1/collections/{id}/query` match
+  `v1-x402-pay` and the six reads match `v1-x402-read` (§2.4). Both set `X-LLM-Auth-Mode: x402`.
+- Round-trip: inbound `_meta["x402/payment"]` → `PAYMENT-SIGNATURE`; `/v1` 402 → the body IS the
+  `PaymentRequired` JSON (T3 R6: header and body identical), so the shim can use the body and
+  needs the header only as a cross-check; `/v1` `PAYMENT-RESPONSE` → `_meta`. The retry is the same
+  `tools/call` with the same arguments: for `transcribe` the R14 body-hash quote cache returns the
+  same `quote_id` within the quote TTL, so the signed amount binds (R10). The shim must not alter
+  the body between the unpaid and the paid call (same key order, same normalisation: it already
+  re-serialises `args` deterministically from the validated object).
+- Never-pay-twice: `x402MCPClient` re-pays only on a `PaymentRequired`-shaped result. The `/v1`
+  409 (replay), 502 (settle unknown) and 503 (unavailable) must surface as `isError` results whose
+  `structuredContent` is the problem body (`payment_id`, `tx_hash`, nonce, `pay_to`, `amount_atomic`
+  survive) and **never** contain `accepts`, so no client treats them as a new price. The shim
+  recognises `PaymentRequired` by `status === 402 && body.x402Version === 2 && Array.isArray(body.accepts)`.
+- Timeouts: the paid retry raises the MCP client's timeout to `maxTimeoutSeconds` (120 s). The shim's
+  `V1_TIMEOUT_MS` (60 s) and the `/mcp` route read timeout (65 s) bound the settle + job-create path;
+  T3 live settles took seconds. Keep as is; a 60 s abort surfaces as a transport error result
+  (not `PaymentRequired`), so the client does not re-pay.
+
+### 3f. Real client IP across the hops
+
+Path: client → ingress-nginx → APISIX (`/mcp` route) → shim → APISIX (`/v1` routes) → api-service.
+
+- Hop 1 (ingress → APISIX): ingress-nginx sets `X-Forwarded-For` to the client address (§25c check
+  9 proved the x402 route rate-limits per client through it).
+- Hop 2 (APISIX → shim): APISIX forwards `X-Forwarded-For` as the inbound chain plus `remote_addr`
+  (its nginx template sets `X-Forwarded-For` from `$var_x_forwarded_for`; it also sets `X-Real-IP`
+  to `remote_addr`). **To confirm by the builder in compose**: log the shim's inbound headers once
+  (not committed) and record the exact chain in the P2 handoff note.
+- Hop 3 (shim → APISIX `/v1`): the shim's `remote_addr` is its pod address, inside the trusted
+  `10.42.0.0/24` (§2.4), so `real-ip` (`recursive: true`) walks the forwarded chain right-to-left,
+  skips trusted addresses and lands on the client. The shim therefore forwards the inbound
+  `X-Forwarded-For` **verbatim** (never a client-supplied value from elsewhere: only the header it
+  received from the gateway). `v1-x402-pay` (10/min) and `v1-x402-read` (60/min) then key by caller.
+- Hop 1 again for `/mcp` itself: today `mcp-shim.json` has no `real-ip`, so its 1200/min backstop
+  keys on the ingress pod address (the T3 finding). P3 adds `real-ip` with the same
+  `__INGRESS_CIDR__` placeholder and splits keyed/keyless (§4, R4).
+- Where per-IP limits apply (decision, R3/R4): keyless callers get their own bucket at **both**
+  layers (the `/mcp` keyless route for protocol chatter and unpaid 402s; the `/v1` x402 routes for
+  the paid work), keyed callers keep the per-key limits downstream and a per-IP backstop on `/mcp`.
+  The shim's own address is never the key because every hop resolves the forwarded chain.
+
+### 3g. Discovery: registries and Bazaar
+
+- **Official MCP Registry** (modelcontextprotocol/registry, preview; HEAD `11b7b0e2` 2026-10-11).
+  A remote-only `server.json` (schema `2025-12-11`): `name` (`io.github.<user>/<x>` or reverse-DNS
+  `io.llmexpert/<x>`), `title`, `description`, `version`, `remotes: [{type: "streamable-http", url}]`,
+  optional `remotes[].headers[]` with `isRequired`/`isSecret`; no `packages`. Publishing needs an
+  account: `mcp-publisher` CLI 0.4.2 (`init`, `login github` device flow / `login dns --domain
+  llmexpert.io` with an apex TXT `v=MCPv1; k=ed25519; p=…` / `login http`, then `publish`). The
+  registry does not verify control of the remote URL; one remote URL per server name. **No paid /
+  x402 / pricing field** in the schema (grepped `draft/server.schema.json`). → The rig prepares the
+  file and the DNS/GitHub steps; the owner executes the login and publish (hard stop: account/token,
+  outward-facing).
+- **x402 Bazaar** (`specs/extensions/bazaar.md`; CDP `x402/bazaar`): automatic, "no registration form";
+  the CDP facilitator indexes a resource after a **settled payment whose `PaymentRequired` carried
+  `extensions.bazaar`** (T3 already sends it on the HTTP routes, so `/v1/transcribe` and the
+  collection query are catalogued as HTTP resources once a mainnet settle happened: §25 proof). MCP
+  tools are a distinct `info.input.type: "mcp"` entry (`toolName`, `inputSchema`, `transport`
+  `streamable-http`, `example`), keyed by (`resource.url`, `toolName`); CDP's own Bazaar MCP server
+  is `https://api.cdp.coinbase.com/platform/v2/x402/discovery/mcp`. **Not confirmed:** whether a
+  settle that reaches the facilitator through `/v1` (HTTP `resource.url`, HTTP bazaar entry) can
+  carry an MCP-type entry for the shim's tool; the echo path runs client → `_meta` → shim →
+  `PAYMENT-SIGNATURE` → api-service → facilitator, and api-service builds its own requirements. A
+  distinct MCP-type Bazaar listing therefore needs either an api-service change (a `/v1` ruling) or
+  confirmation from CDP; P4 treats it as a decision, not a deliverable (R9).
+
+## 4. Phase split (planner recommendation)
+
+Four phases, each one branch off rag-widget `main` @ `f46bc5c`, stacked on the previous phase's
+handed-off head (T2 ruling). Three would be possible (P3 is small) but the edge change deploys
+differently (configure Job + gateway restart) from the shim image, so it stays its own review unit.
+
+| phase | branch | scope | done when |
+|---|---|---|---|
+| **T4-P1 tools** | `feat/t4-tools` | `mcp-shim/src/tools.ts`, `v1Client.ts` (GET query params only), tests, README. Seven tools: `transcribe`, `create_collection`, `add_sources`, `quote`, `get_status`, `get_transcript`, `query_collection`, keyed path only. Descriptions carry the default prices and polling guidance. Six existing tools unchanged. | mcp-shim lint 0/0, jest 0 failed (new tests: each tool's mapping + the description text contains the price and polling lines), build 0; Inspector CLI `tools/list` against the compose stack shows 13 tools (builder, local); root suite untouched |
+| **T4-P2 paid MCP** | `feat/t4-paid-mcp` | `v1Client.ts` (request header `PAYMENT-SIGNATURE`, `X-Forwarded-For`; response headers exposed), `mcpServer.ts` (`extra._meta`, inbound forwarded chain), `result.ts` (`PaymentRequired` result, `_meta` receipt, never-`accepts` on 409/502/503), deps `@x402/core` + `@x402/mcp` 2.28.0 exact, tests; `scripts/x402/mcp-buyer.ts` (R6) | shim bar; harness tests for the full table in §3e; the buyer script run on the compose stack on Sepolia (R5) by the builder with a throwaway key, output in the handoff note with secrets redacted |
+| **T4-P3 edge** | `feat/t4-edge` | `routes/mcp-shim.json` → keyed + keyless routes with `real-ip` (R3/R4), `apply-config.sh` route list, `tests/unit/kubernetes/x402Edge.test.ts` extension (R8), compose edge unchanged (already forwards), CLAUDE.md MCP section | root suite at the T1 bar (edge test only); `apply-config.sh --dry-run` renders six routes; the shim's 402 through the full compose path (edge → apisix → shim → apisix → api) keyed by the client address |
+| **T4-P4 discovery** | `feat/t4-discovery` | `mcp-shim/registry/server.json` + `mcp-shim/README.md` listing section (registry steps, DNS TXT, what the owner runs), the shim's `instructions` string naming x402 and the paid tools, `/.well-known/x402` unchanged | shim bar; `server.json` validates against the `2025-12-11` schema offline (`mcp-publisher validate` or ajv in a test); no publish, no DNS change |
+
+Deploy (lead's checklist, after P2 or P3 as the lead decides): build + `k3s-push-image.sh` for
+`llmexpert.local/mcp-shim`, rollout; after P3 the configure Job re-run and the gateway unaffected
+(routes only, no static config). Live verify: Inspector `tools/list` and a keyed `quote` against
+`https://llmexpert.io/mcp`; one keyless $0.05 `query_collection` on mainnet (R5).
+
+## 5. Rulings needed from the lead (planner recommendations)
+
+1. **R1 Shim never pays.** The shim translates `_meta["x402/payment"]` ⇄ `PAYMENT-SIGNATURE` and the
+   402/receipt back, and does no verify/settle (`@x402/mcp`'s `createPaymentWrapper` is not used).
+   Recommend: yes. Keeps `/v1` the single enforcement point and T3's settle-first flow.
+2. **R2 Wire shape** = `specs/transports-v2/mcp.md`: `PaymentRequired` as `isError:true` +
+   `structuredContent` + `content[0].text`; receipt in `result._meta["x402/payment-response"]`;
+   `/v1` 409/502/503 as `isError` with the problem body as `structuredContent`, never with `accepts`;
+   HTTP status stays 200; no JSON-RPC `-32042`. Recommend: yes.
+3. **R3 Client address.** The shim forwards the `X-Forwarded-For` it received from the gateway,
+   verbatim, on every `/v1` call; trust stays the existing `APISIX_TRUSTED_INGRESS_CIDR`
+   (`10.42.0.0/24`, which contains the shim). Recommend: yes; no new CIDR variable. Note the
+   accepted exposure: any pod in that CIDR can assert a forwarded address, bounded by the
+   NetworkPolicies (only ingress, the shim and chat-copilot reach the gateway).
+4. **R4 `/mcp` routes.** Split `mcp-shim.json` into `mcp-shim-keyed.json` (`http_authorization`
+   matches `^Bearer `, priority 10, `real-ip`, 1200/min per client) and `mcp-shim-keyless.json`
+   (no `Authorization`, `real-ip`, **60/min per client**; the x402 routes' 10/min and 60/min still
+   apply downstream per client). Recommend those numbers; the keyless bucket also covers
+   `initialize`/`tools/list`, which paid clients send unauthenticated.
+5. **R5 Sepolia test without touching prod.** Recommend: the x402 MCP client test runs against the
+   **compose stack** (`edge:8080/mcp` → apisix → shim → apisix → api-service) with the api-service
+   container given `X402_ENABLED=true`, `X402_NETWORK=eip155:84532`, `X402_PAY_TO` (the public
+   receive address), `X402_PUBLIC_ORIGIN=http://localhost:8080` and the x402.org facilitator (no
+   CDP secret), exported in the builder's shell, never written to compose files or `.env`. The
+   production config stays mainnet; the live check after deploy is one keyless `query_collection`
+   at $0.05 on Base mainnet from the owner's wallet (lead). No staging flag, no second network in
+   prod.
+6. **R6 Client script.** `scripts/x402/mcp-buyer.ts` in the rag-widget root (beside `buyer.ts`,
+   same redaction rules, key from `X402_BUYER_KEY` only, cap from `X402_BUYER_MAX_USD`), using
+   `@x402/mcp` `createx402MCPClient` + `ExactEvmScheme` over `StreamableHTTPClientTransport`. Adds
+   `@x402/mcp` 2.28.0 and `@modelcontextprotocol/sdk` to the root **devDependencies** (scripts
+   only; not shipped). Recommend: yes, root `package.json` devDeps are not `/v1` code.
+7. **R7 Versions.** mcp-shim: `@x402/core` and `@x402/mcp` pinned exact `2.28.0`;
+   `@modelcontextprotocol/sdk` stays `^1.29.0` (resolved 1.29.0). Recommend: yes; no SDK bump in T4.
+8. **R8 Root-suite touch.** P3 extends `tests/unit/kubernetes/x402Edge.test.ts` (route files, real-ip,
+   limits). It is a kubernetes render test, not `/v1` code. Recommend: allowed under the T1 bar.
+9. **R9 Discovery scope.** P4 prepares the registry `server.json` under the name
+   `io.llmexpert/transcription` (DNS verification by the owner: one apex TXT record) with
+   `io.github.<owner>/llmexpert-transcription` as the fallback if DNS is not wanted; the MCP-type
+   Bazaar entry is **deferred** until the facilitator attribution question in §3g is confirmed
+   (the HTTP resources are already catalogued). Recommend: yes; nothing is published by the rig.
+10. **R10 Keyless reads through the shim.** `get_status` / `get_transcript` / `create_collection`
+    reads with a `ct_` token: the MCP client presents `Authorization: Bearer ct_…`; the shim must
+    forward a `ct_` bearer as `Authorization: Bearer` (not `X-API-Key`) so the x402 read route
+    matches and api-service sees the token (R13 bearer-only). Recommend: the shim detects the `ct_`
+    prefix and forwards accordingly (P1, since it is needed as soon as `get_status` exists).
+
+## 6. T4-P1 plan: tools (branch `feat/t4-tools` off `main` @ `f46bc5c`)
+
+### 6.1 Changes (all under `mcp-shim/`)
+
+1. `src/tools.ts`: add seven `ToolDefinition`s after the existing six (shared zod shapes for the
+   ingest input mirror `IngestSourceInput`):
+   - `quote` → `POST /quote` (scope read, readOnly true): `url?`, `urls?`, `channel_url?`,
+     `channel_urls?`, `max_videos_per_channel?` (1–200), `quality?` (`standard|whisper`),
+     `language?`, `collection_id?`. Description: free; prices default $0.10/min standard, $0.25/min
+     whisper, 1-minute minimum per video; `quote_id` valid 15 minutes; pass it to `transcribe` or
+     `add_sources` to be charged exactly this price.
+   - `transcribe` → `POST /transcribe` (write, readOnly false): the quote fields plus `title?`,
+     `quote_id?`, `idempotency_key?`. Description: charged; creates a collection and starts an
+     ingest job; returns `job_id`, `collection_id`, `collection_token` (shown once: store it); poll
+     with `get_status` until `completed|partial|failed`; `completed` means queryable; keyless (x402)
+     callers: one channel-like source, ≤ 3 videos, paid in USDC per the returned requirements
+     (P2 wording lands in P2; P1 says "API key required").
+   - `create_collection` → `POST /collections` (write): `title`, `idempotency_key?`.
+   - `add_sources` → `POST /collections/{id}/sources` (write): `collection_id` + the quote fields +
+     `quote_id?`, `idempotency_key?`. Description: charged like `transcribe`; videos already in the
+     collection are free.
+   - `get_status` → `GET /jobs/{id}` (read, readOnly): `job_id`. Description: free; poll every
+     10–30 s; terminal statuses; `videos.completed/failed`, `credited_usd` on partial.
+   - `get_transcript` → `GET /videos/{yt}/transcript` (read, readOnly): `youtube_id` (11 chars,
+     `^[A-Za-z0-9_-]{11}$`), `collection_id?` (required with an API key), `format?` (`json|text`).
+     Description: free; 404 when not completed in the collection or pre-cache.
+   - `query_collection` → `POST /collections/{id}/query` (query, readOnly): `collection_id`,
+     `query` (1–4000), `session_id?`, `idempotency_key?`. Description: $0.05 flat per call by
+     default, no token multiplier; answer + citations.
+   Every description names the `/v1` operation it maps to (as the six do) and states "prices are
+   the service defaults; `quote` returns the exact price".
+2. `src/v1Client.ts`: `text/plain` responses (transcript `format=text`) already fall through as raw
+   text; no change except exposing the `Accept` for text when `format=text` (send `Accept:
+   text/plain, application/json`). The `ct_` bearer (R10): `V1Request.apiKey` becomes
+   `credential: {kind: 'api_key'|'collection_token', value}`; `X-API-Key` for keys, `Authorization:
+   Bearer` for `ct_`; `httpServer.ts` classifies by the `ct_` prefix. Nothing is logged.
+3. `src/mcpServer.ts`: no structural change; `instructions` gains one sentence on the paid tools and
+   polling.
+4. `tests/toolCalls.test.ts` (extend) or `tests/t4Tools.test.ts` (new): for each new tool, a call
+   through the harness asserts method, path, query/body forwarded, the credential header used
+   (`X-API-Key` vs `Bearer ct_`), and a scripted `/v1` response mapped to content/structuredContent;
+   one test asserts every description contains its price line and `get_status` contains the polling
+   line; one test asserts `tools/list` returns 13 tools with `readOnlyHint` right.
+5. `README.md`: tool table updated; the price defaults named as defaults.
+
+### 6.2 Done
+
+mcp-shim lint 0/0, jest 0 failed (10 + new), build 0; `npx @modelcontextprotocol/inspector --cli
+http://localhost:8080/mcp --method tools/list` against the compose stack lists 13 tools (builder,
+output in the handoff note); root suite untouched (`git diff --stat main -- . ':!mcp-shim'` empty);
+committed on the branch; handed to review with the head sha. Report figures not verified.
+
+### 6.3 Out of scope for P1
+
+No `_meta`, no headers beyond today's, no x402 wording beyond "API key required" (P2 rewrites those
+sentences), no route or overlay change, no `/v1` code.
