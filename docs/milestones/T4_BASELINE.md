@@ -710,3 +710,14 @@ unrelated; use the modelcontextprotocol/registry release binary) must stay in th
 Owner decisions deferred to listing time: name (`io.llmexpert/transcription` with an apex TXT record,
 or the GitHub-namespaced fallback) and whether to list at all. Queue P4 on the P3 handoff head when P3
 clears review.
+
+### 8.5 §8.4 amended on the builder's evidence (2026-10-18 18:20Z)
+
+An unfunded key is refused by the facilitator at **verify**, so `/v1` answers a fresh 402 with no
+`PAYMENT-RESPONSE` (T3 §25c check 8 showed the same), and the correct MCP result is a fresh
+PaymentRequired with **no** `_meta` receipt. §8.4's "refused-settle shape" is not reachable without
+funds; that translation is harness-tested (§8.1 item 8) and that is the accepted evidence. The compose
+keyless `transcribe` needs `YOUTUBE_API_KEY` from `.env`, which the lead does not read, so the lead's
+funded compose run is withdrawn; the settled-path evidence for paid MCP is the post-deploy mainnet
+check (R5): one keyless `query_collection` at $0.05 and, if the owner wants the full path, one keyless
+`transcribe` at $0.10 from the throwaway buyer.
