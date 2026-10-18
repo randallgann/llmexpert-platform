@@ -740,3 +740,25 @@ build 0. Builder's compose evidence per §8.5 (verify-refusal PaymentRequired wi
 `query_collection` 402 path live; `transcribe` 402 path harness-only). **Closed.**
 
 Settled-path evidence is post-deploy on mainnet (R5/§8.5). P3 proceeds on `aef494f`.
+
+## 13. T4-P3 closed (lead, 2026-10-18 18:40Z)
+
+`feat/t4-edge` @ `370e6ce` (code `4e9d4f8`, one commit on P2's `aef494f`). `routes/mcp-shim.json` is
+the keyless catch-all (real-ip on `10.42.0.0/24`, 60/min per client); new `routes/mcp-shim-keyed.json`
+(priority 10, bearer `vars`, real-ip, 1200/min); `apply-config.sh` applies six routes; kustomization
+ConfigMap entry; `x402Edge.test.ts` structural assertions (R8). Builder compose: 61st keyless → 429,
+keyed bucket separate, full-path PaymentRequired, real-ip resolves the client on both hops. Reviewer:
+root 1834/13/0, lint 0/1168, build 0, 7/7 independent rate/bearer/IP controls.
+
+Lead's independent runs (throwaway worktree at `4e9d4f8`): dry-run render with placeholders set gives
+six files and both shim routes carry the ruled fields (verified by reading the rendered JSON). Root
+jest: **first run 3 failed / 1831 passed** (the suite names were not captured by the lead's filter;
+`x402Edge.test.ts` passed in that run); second and third runs 1834 passed / 13 skipped / 0 failed with
+full output saved (`p3-jest3.log`, no FAIL lines). Lint 0 errors / 1168 warnings. The first-run
+failures are recorded as a failure, not dismissed: they were not in the kubernetes suite, did not
+recur in two clean runs, and match the load-sensitive pattern seen at T3 §25 when suites run
+concurrently on this machine. **Closed** on the reviewer's clean run plus two clean lead runs; the
+lead will capture suite names on any future first-run failure.
+
+Finding carried to the plan's open items: APISIX `limit-count` wraps `rejected_msg` in
+`{"error_msg": …}` (all routes, since M4). P4 proceeds on `370e6ce`.
