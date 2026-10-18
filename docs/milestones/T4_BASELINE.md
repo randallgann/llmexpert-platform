@@ -628,3 +628,11 @@ Routes only: re-apply the overlay (ConfigMap `apisix-config` changes), `kubectl 
 job apisix-configure --ignore-not-found`, re-apply; **no** gateway pod restart (static `config.yaml`
 unchanged) and no api-service or shim image. Live check: `tools/list` keyless and keyed through
 `https://llmexpert.io/mcp`; 61 keyless calls → 429 from the 61st; the keyed call unaffected.
+
+### 10.5 Lead clearance of the P3 plan (2026-10-18 18:10Z)
+
+§10 **cleared as written**. Notes for the record: keeping route id `routes/mcp-shim` as the keyless
+catch-all is the right way to avoid a stale etcd route; the keyed route's bearer regex is the only
+difference between the two, so the disjointness test mirrors the pay/read one; the `kustomization.yaml`
+touch is the route's delivery path and is in scope. Deploy per §10.4 is routes-only (no gateway restart,
+no images). Queue P3 on the P2 handoff head when P2 clears review.
