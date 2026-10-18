@@ -529,3 +529,21 @@ No route or overlay change (P3). No `/v1` code: if the paid retry's body does no
 cache (different `quote_id` on the retry) or the 402 body is not the `PaymentRequired` object, stop
 and escalate to the lead rather than patching api-service. The MCP-type Bazaar entry stays deferred
 (R9); the HTTP `extensions.bazaar` passes through untouched inside `structuredContent`.
+
+### 8.4 Lead clearance of the P2 plan (2026-10-18 17:58Z)
+
+§8 is **cleared** with one amendment to item 10. The funded buyer key is held by the lead only (the
+rig never runs with a funded key, `buyer.ts` header). So:
+
+- **Builder's bar for item 10:** the compose Sepolia stack brought up as written, and `mcp-buyer.ts`
+  run with a **fresh unfunded** throwaway key. Required evidence: the keyless `transcribe` returns the
+  PaymentRequired result (`isError`, `accepts[0].network eip155:84532`), the client signs and the paid
+  retry comes back as the refused-settle shape (402 + `_meta['x402/payment-response'] success:false`,
+  insufficient balance), the `/v1` call carried `PAYMENT-SIGNATURE` and a body identical to the unpaid
+  call, and the `X-Forwarded-For` chain the shim saw (§3f). No funds needed; nothing settles.
+- **Lead's independent check at close:** the same compose run with the funded throwaway buyer
+  (settled `transcribe` + `query_collection` on Sepolia, replay `payment_status`), recorded in the
+  phase-close section. If the lead's compose run cannot be brought up on the lead's machine, the
+  post-deploy mainnet $0.05 check (R5) is the settled-path evidence instead, and §8 says so.
+
+Everything else in §8.1–8.3 stands. Queue P2 on the P1 handoff head when P1 clears review.
