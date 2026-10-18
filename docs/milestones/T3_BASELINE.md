@@ -1481,3 +1481,21 @@ stage or later, lead decides). Hard stops unchanged.
   image (§25c check 10 stays "not verified" until then, and only if an `unknown`/stale `verified` row
   exists).
 - The mainnet proof and `X402_NETWORK` flip are the lead's, independent of this packet.
+
+### 25d. Mainnet config live; branches merged and pushed (2026-10-18 16:32–16:41Z)
+
+Owner: "lets do both 1 and 2". Lead flipped `X402_NETWORK` to `eip155:8453` in the k3s overlay
+(rag-widget `1f6bf39`), applied, api-service restarted. Live: `/.well-known/x402` and the unpaid 402 now
+advertise Base mainnet, USDC `0x8335…2913` ("USD Coin"), pay-to `0xE833…6B30`, $0.10 quote; CDP secret
+wired into the pod (names/lengths only checked). **Mainnet paid proof pending** the owner funding the
+buyer address with real USDC.
+
+Pushed on the owner's instruction: rag-widget `main` = `release/t3` = `1f6bf39`; transcriptor `main` =
+`fix/captions-fail-fast` = `79143f9`; platform `main` = `docs/t3-in-progress` (through `c173588`, §27).
+
+**Lead-owned breakage:** `1f6bf39` fails `tests/unit/kubernetes/x402Edge.test.ts:208`, which pinned the
+overlay to Sepolia (lead reproduced: 1 failed / 25 passed). `main` is red on that one assertion until
+the §27 follow-up lands. Rework queued to the builder (`qitem-20261018164120-1b57048b6af2e090`): rebase
+the follow-up onto `1f6bf39`, pin `eip155:8453`, full suite. The lead also switched the shared
+rag-widget tree off the builder's branch during a failed `checkout main` for the push; nothing lost;
+lead pushes by refspec only from now on.
