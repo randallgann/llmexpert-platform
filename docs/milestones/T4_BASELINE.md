@@ -721,3 +721,22 @@ keyless `transcribe` needs `YOUTUBE_API_KEY` from `.env`, which the lead does no
 funded compose run is withdrawn; the settled-path evidence for paid MCP is the post-deploy mainnet
 check (R5): one keyless `query_collection` at $0.05 and, if the owner wants the full path, one keyless
 `transcribe` at $0.10 from the throwaway buyer.
+
+## 11. T4-P2 closed (lead, 2026-10-18 18:25Z)
+
+`feat/t4-paid-mcp` @ `aef494f` (code `1dfdc3d` = P2 `054d6d0` + two reworks on P1's `d9c3cbc`).
+Paid MCP per R1–R7: `_meta['x402/payment']` → `PAYMENT-SIGNATURE`, 402 PaymentRequired → `isError` +
+`structuredContent`, receipts in `_meta['x402/payment-response']`, 409/502/503 problem bodies never
+carry `accepts`, `X-Forwarded-For` forwarded verbatim, `payable` only on `transcribe` and
+`query_collection`; `scripts/x402/mcp-buyer.ts` added; `@x402/core`/`@x402/mcp` 2.28.0 exact.
+
+Reworks (both reviewer-found, redaction bar): 1) `247716b` buyer failure lines through the scoped
+redactor (both scripts; the T3 `buyer.ts` had the same outer-catch pattern); 2) `1dfdc3d` the encoded
+`PAYMENT-SIGNATURE` header form is redacted too, and earlier signatures are kept across payment
+callbacks. Reviewer: 3/3 leak controls pass, root 1829/13/0, lint 0/1168, shim 44/0, build 0, clean
+installs, production lock unchanged. Lead's independent run (throwaway worktree at `1dfdc3d`): root
+jest 1829 passed / 13 skipped / 0 failed, lint 0 errors / 1168 warnings; shim jest 44/0, lint 0,
+build 0. Builder's compose evidence per §8.5 (verify-refusal PaymentRequired without receipt;
+`query_collection` 402 path live; `transcribe` 402 path harness-only). **Closed.**
+
+Settled-path evidence is post-deploy on mainnet (R5/§8.5). P3 proceeds on `aef494f`.
