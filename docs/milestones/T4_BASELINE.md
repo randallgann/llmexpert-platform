@@ -700,3 +700,13 @@ review with the head sha.
 Ships with the next shim image (only `serverInfo.version` changes at runtime). Owner's listing act
 happens after the shim with P2/P3 is live and the lead's Inspector check against
 `https://llmexpert.io/mcp` passes (§3d), on the owner's chat approval (hard stop).
+
+### 12.4 Lead clearance of the P4 plan (2026-10-18 18:14Z)
+
+§12 **cleared as written**. The vendored schema with recorded sha keeps the test offline and drift
+visible; `0.2.0` is the right version for the T4 surface; the README's listing section is owner-executed
+and the rig publishes nothing (hard stop in `CLAUDE.local.md`). The §3g erratum (npm `mcp-publisher` is
+unrelated; use the modelcontextprotocol/registry release binary) must stay in the README verbatim.
+Owner decisions deferred to listing time: name (`io.llmexpert/transcription` with an apex TXT record,
+or the GitHub-namespaced fallback) and whether to list at all. Queue P4 on the P3 handoff head when P3
+clears review.
