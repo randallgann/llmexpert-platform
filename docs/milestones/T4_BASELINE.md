@@ -421,3 +421,111 @@ All ten planner recommendations in §5 are **accepted as written**, with two ame
 Accepted exposure noted under R3 (any pod in `10.42.0.0/24` may assert a forwarded address, bounded by
 the NetworkPolicies). R4 numbers (1200/min keyed, 60/min keyless per client) stand; revisit after the
 first week of real MCP traffic. P1 handed to build-builder on these rulings.
+
+## 8. T4-P2 plan: paid MCP (planner draft, 2026-10-18 17:55Z; branch `feat/t4-paid-mcp` on the P1 handoff head)
+
+Rulings applied: R1 (translate, never pay), R2 (wire shape), R3 (forward `X-Forwarded-For`
+verbatim), R5 (compose Sepolia run), R6 (`scripts/x402/mcp-buyer.ts`), R7 (versions). No `/v1`
+code, no routes, no overlay. Facts: `@x402/core/http` exports
+`encodePaymentSignatureHeader` / `decodePaymentRequiredHeader` / `decodePaymentResponseHeader`
+(`dist/cjs/http/index.d.ts:51`); `@x402/mcp@2.28.0` depends on `@x402/core ~2.28.0`,
+`@modelcontextprotocol/sdk ^1.12.1` (dedupes with 1.29.0) and `zod`; SDK 1.29.0 sets
+`extra._meta = request.params._meta` (`shared/protocol.js:321`).
+
+### 8.1 Changes
+
+1. **Deps** (`mcp-shim/package.json`): `@x402/core` `2.28.0` and `@x402/mcp` `2.28.0`, exact. From
+   `@x402/mcp` import only the two key constants (`MCP_PAYMENT_META_KEY` = `x402/payment`,
+   `MCP_PAYMENT_RESPONSE_META_KEY` = `x402/payment-response`); if the package index does not export
+   them under those names, define them locally and pin both strings in a test with the spec URL in
+   the comment. Nothing else from `@x402/mcp` (no `createPaymentWrapper`, no facilitator).
+2. **`ToolDefinition.payable: boolean`** (`tools.ts`): true only for `transcribe` and
+   `query_collection` (T3 R11). All others false.
+3. **`httpServer.ts`**: read the inbound `X-Forwarded-For` (first header value, verbatim, no
+   parsing) and pass it to `buildMcpServer` as `forwardedFor`; the shim never composes an address
+   itself. Requests without `Authorization` still build the server (already so).
+4. **`mcpServer.ts`**: the handler becomes `(args, extra)`. `payment = extra._meta?.[MCP_PAYMENT_META_KEY]`.
+   - payment present on a non-payable tool → `isError` text "`<tool>` is not payable by x402; present
+     an API key" and **no `/v1` call**;
+   - payment present but not an object with `x402Version === 2` → `isError` "`_meta['x402/payment']`
+     is not an x402 v2 PaymentPayload", no `/v1` call;
+   - otherwise `paymentSignature = encodePaymentSignatureHeader(payment)` on the mapped request.
+   The request body is the same serialisation as the unpaid call (the handler re-serialises the
+   validated `args` object; the paid retry carries identical `arguments`, so the R14 body hash
+   matches). `forwardedFor` and the credential are passed on every call as today.
+5. **`v1Client.ts`**: `V1Request.paymentSignature?` → header `PAYMENT-SIGNATURE`;
+   `V1Request.forwardedFor?` → header `X-Forwarded-For`; `V1Response.paymentHeaders: {required?:
+   string; response?: string}` read with `res.headers.get('payment-required')` /
+   `('payment-response')`. Neither value is ever logged.
+6. **`result.ts`**:
+   - `isPaymentRequired(res)` = `status === 402 && isJson && body.x402Version === 2 &&
+     Array.isArray(body.accepts)` → `{ isError: true, structuredContent: body, content: [{type:
+     'text', text: JSON.stringify(body)}] }` (spec: both REQUIRED, text = stringified structured).
+     The body is the source (T3 R6: header and body identical); when the header is present and
+     decodes to a different `accepts`, keep the body and count a one-line warning (no payloads).
+     With a `PAYMENT-RESPONSE` header (refused settle) add
+     `_meta[MCP_PAYMENT_RESPONSE_META_KEY] = decodePaymentResponseHeader(header)`.
+   - 2xx with `PAYMENT-RESPONSE` → today's `ok()` plus the decoded receipt in `_meta`.
+   - every other non-2xx (keyed 402 spend cap / ingest 402 with a quote, 400 R14, 401, 403, 404,
+     409 replay, 429, 502 unknown, 503) → today's `fail()` plus `structuredContent = body` when it
+     is an object, so `payment_id`, `tx_hash`, nonce, `pay_to`, `amount_atomic`, `payment_status`
+     survive; **never** `accepts` in these (asserted), never `_meta` except the refused-settle case.
+   - transport errors unchanged (`isError`, no `accepts`), so a 60 s abort cannot trigger a re-pay.
+7. **Descriptions** (`transcribe`, `query_collection`): replace the P1 "API key required" sentence
+   with: without an API key the tool is payable in USDC via x402; the first call returns a
+   payment-required result (`isError` with the requirements in `structuredContent`); an x402-aware
+   MCP client signs and retries the same call with `_meta['x402/payment']`; the receipt returns in
+   the result's `_meta['x402/payment-response']`; never pay again on a 409 or 502 result; keyless
+   `transcribe` is one channel-like source and at most 3 videos.
+8. **Tests** (harness; the stub `V1Response` gains `paymentHeaders`; the raw SDK `Client` sends
+   `_meta` via `callTool({name, arguments, _meta})`):
+   - unpaid keyless `transcribe` → stub 402 PaymentRequired body → result `isError`,
+     `structuredContent` deep-equals the body, `content[0].text === JSON.stringify(body)`, no `_meta`,
+     no `X-API-Key`, no `PAYMENT-SIGNATURE` sent;
+   - paid retry with a canned v2 `PaymentPayload` in `_meta` → the `/v1` call carries
+     `PAYMENT-SIGNATURE === encodePaymentSignatureHeader(payload)` and a body byte-identical to the
+     unpaid call's; stub 202 + `PAYMENT-RESPONSE` → `_meta['x402/payment-response']` equals the
+     decoded receipt, `structuredContent` is the job;
+   - refused settle: stub 402 PaymentRequired + `PAYMENT-RESPONSE success:false` → PaymentRequired
+     shape plus the receipt in `_meta`;
+   - 409 / 502 / 503 problem bodies → `isError`, `structuredContent` = body, no `accepts`, no `_meta`;
+   - keyed 402 (spend cap) → unchanged `fail()` shape, no `_meta`;
+   - payment on `get_status` → `isError`, `calls.length === 0`; malformed payment → same;
+   - `X-Forwarded-For` forwarded verbatim when present, absent otherwise;
+   - a `console` spy proves no payment, signature or receipt string is printed on any path;
+   - optional (not required for done): `wrapMCPClientWithPayment` from `@x402/mcp` with a stub
+     `x402Client` whose scheme returns the canned payload, proving the auto-retry path end to end.
+9. **`scripts/x402/mcp-buyer.ts`** (rag-widget root, R6; root devDeps `@x402/mcp` `2.28.0`,
+   `@modelcontextprotocol/sdk` `^1.29.0`): `X402_BUYER_KEY=… npx ts-node scripts/x402/mcp-buyer.ts
+   --mcp <url> --tool query_collection --args '{"collection_id":"…","query":"…"}'` and `--tool
+   transcribe --args '{"url":"…"}' [--poll]`; `createx402MCPClient` + `ExactEvmScheme` over
+   `StreamableHTTPClientTransport`; cap from `X402_BUYER_MAX_USD` (default `$1`, same validation as
+   `buyer.ts`); `--poll` reconnects with `Authorization: Bearer <collection_token>` and calls
+   `get_status` until terminal, then `get_transcript`. Same redaction rules as `buyer.ts` (key never
+   printed; token once on a labelled line; signature never). Pure parts unit-tested in
+   `tests/unit/scripts/x402McpBuyer.test.ts` (args, redaction, the `_meta` key used).
+10. **Compose Sepolia run** (R5): `docker compose up` with the api-service container given
+    `X402_ENABLED=true X402_NETWORK=eip155:84532 X402_PAY_TO=<public receive address>
+    X402_PUBLIC_ORIGIN=http://localhost:8080` and the default x402.org facilitator, exported in the
+    builder's shell only; the throwaway buyer key from the shell. Run `mcp-buyer.ts` against
+    `http://localhost:8080/mcp` for a `query_collection` on a collection the buyer paid for (first a
+    `transcribe` of one short video, `--poll`). Handoff note: statuses, `paymentMade`, tx hash,
+    `payment_status` on a deliberate replay, and the inbound `X-Forwarded-For` chain the shim saw
+    (§3f confirm), with every secret redacted. If Sepolia USDC or the facilitator is unavailable,
+    say so; the harness tests remain the required bar.
+11. **Docs**: `mcp-shim/README.md` paid-MCP section; rag-widget `CLAUDE.md` MCP shim section gains
+    one paragraph (keys, shapes, never-pay-twice, `X-Forwarded-For` forwarding).
+
+### 8.2 Done
+
+mcp-shim lint 0/0, jest 0 failed with the §8.1 item 8 tests, build 0; root suite at the T1 bar
+(the buyer test is new, nothing else changes); the compose run reported per item 10 or its blocker
+named; `git diff --stat` outside `mcp-shim/`, `scripts/x402/`, `tests/unit/scripts/`, `package.json`,
+`package-lock.json`, `CLAUDE.md` is empty; committed; handed to review with the head sha.
+
+### 8.3 Out of scope / escalate
+
+No route or overlay change (P3). No `/v1` code: if the paid retry's body does not match the R14
+cache (different `quote_id` on the retry) or the 402 body is not the `PaymentRequired` object, stop
+and escalate to the lead rather than patching api-service. The MCP-type Bazaar entry stays deferred
+(R9); the HTTP `extensions.bazaar` passes through untouched inside `structuredContent`.
