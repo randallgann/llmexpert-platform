@@ -1369,3 +1369,38 @@ gateway pod restarted for the static config, api-service rolled. **Unpaid `POST 
 through the full path: `PAYMENT-REQUIRED` 1668 bytes, `x402Version 2`, `exact` on `eip155:84532`,
 `amount 100000` (= the $0.10 quote), pay-to correct, `extra` with USDC domain + `quote_id` +
 `quote_expires_at`, Bazaar present. Keyed route unaffected (401 without key).
+
+### 25c. Sepolia live checks complete (2026-10-18 16:22–16:30Z)
+
+Owner funded the throwaway buyer `0xeDba…8fcC` with 20 test USDC (Circle faucet). Buyer key in the
+lead's scratchpad only (never in the repo, never printed). Results against `release/t3` @ `3385433`:
+
+| # | check | result |
+|---|---|---|
+| 1 | unpaid 402 shape | pass (§25b) |
+| 2 | paid transcribe (`buyer.ts --poll`, `dQw4w9WgXcQ`, 4 billed min) | **pass**: 402 → signed 0.40 USDC → 202 + `PAYMENT-RESPONSE success:true`, tx `0x42898e81…`; job `f6b7d100` completed in ~60 s; `ingest_jobs.api_key_id` NULL; shadow user `x402+84532.0xedba…@x402.invalid` (`user_kind x402_payer`); ledger `x402_credit` then `ingest` debit |
+| 3 | token reads | **pass**: bearer `ct_` → `GET /jobs/{id}` polled to `completed`, `/channels/{id}/sources` 200, `/videos/{yt}/transcript?format=text` 200 with text |
+| 4 | paid query | **pass**: 402 (50000, no quote) → 200 with answer **and citations** (chat-copilot returned them on this path), tx `0xa22649b4…`; `x402_credit` then `consumption` row |
+| 5 | wrong owner | **pass**: buyer paid for a query on the keyed user's collection `b9d2edf4` → 403 "not owned by the paying address"; no `x402_payments` row, no USDC moved |
+| 6 | replay | **pass**: same `PAYMENT-SIGNATURE` re-sent → 409 `x402-replay` with `payment_id`, `payment_status settled`, `tx_hash`, nonce, `pay_to`, `amount_atomic`. Same `quote_id` with a fresh nonce after settle → 409 `x402-quote-replay` "already paid for" |
+| 7 | wrong amount | **pass**: signed `amount-1` → 402 "amount does not match the price", no `PAYMENT-RESPONSE`, nothing settled, no ledger row; the 402 carries the same `quote_id` |
+| 8 | refusal restores the quote | **pass**: unfunded random key on quote `qt_OkkZ…` → 402 `invalid_exact_evm_insufficient_balance`, nothing moved, 402 carries the same quote; funded key on the same quote → 202 (tx `0xcd3a84df…`, job `92b62da9` completed) |
+| 9 | rate limit (clean minute) | **pass**: 12 unpaid `POST /v1/transcribe` → ten 402 then 429 from the 11th; no `Retry-After` (known). Keyed calls unaffected. The earlier "429 from the 6th" was window carry-over |
+| 10 | reconcile dry-run | **not verified**: no `unknown`/stale `verified` row exists to reconcile, and the script needs `ts-node` + the app's DB settings, which the production image does not ship (`dist/scripts` absent). Follow-up: compile it into the image or run it as a one-off Job. Not a blocker for Sepolia |
+| 11 | keyed surface | **pass**: fresh key `t3-keyed` → `/channels` 200 (channel rows only, the payer's collections absent and 404 by key), `/usage` 200, `/quote` 200, keyed `/transcribe` 202 without any `PAYMENT-REQUIRED` header (job `b1c6a05e`, 1.10 USD, completed, debited the fixture user's wallet: lead's probe side effect). Key deactivated, plaintext deleted |
+| 12 | logs | **pass**: 754 api-service lines over the window, 0 stack traces, 0 payload/signature/JWT/`ct_` strings; failures logged as one-line `x402-verify-failed` events with nonce/payer only |
+
+Ledger after the run: 4 `x402_payments` rows, all `settled` with `tx_hash` (0.40 + 0.05 + 0.05 + 0.10);
+refused and replayed attempts left no row. Buyer balance 20 → 19.40 USDC, exactly the settled sum.
+
+Findings: (a) `buyer.ts` inherits the SDK's default `spendControls.maxAmountPerPayment` ($1), so any
+quote over $1.00 (e.g. the 10-minute `aqz-KE-bpKQ` at $1.10) fails client-side before signing. Not a
+server defect; the mainnet $1 proof is unaffected. Builder follow-up: pass `spendControls` or document
+it. (b) `/v1` x402 query returned citations, so the "chat-copilot persists none" T2 note is path- or
+collection-dependent, not universal; re-check the keyed path before closing that item.
+
+Test artifacts left: payer collections `8535f901`, `678a3ee5` (retention sweep removes after 30 days),
+keyed collection `b9d2edf4` plus job `b1c6a05e` under the fixture user.
+
+**T3 Sepolia stage: DEPLOYED and verified.** Remaining for T3 close: mainnet $1 proof (`X402_NETWORK`
+→ `eip155:8453`, CDP probe, owner's mainnet wallet), then merge/push on the owner's word.

@@ -125,3 +125,10 @@ Tell intake-lead the result per check, the digest and the Sepolia/mainnet tx has
 them and updates the plan. Then merge `release/t3` into `main` and push (human). Open items carried:
 `mcp-shim` per-IP limit on the ingress IP (T4); APISIX 429 without `Retry-After`; captions-first
 blocked by the proxy pool (T2); chat-copilot citations.
+
+## Result (2026-10-18)
+
+Deployed by intake-lead on the owner's instruction: `release/t3` @ `3385433` (after the R18 header-size
+rework), migration 018 applied, 5 APISIX routes, rollback image `api-service:pre-t3` on the node.
+Sepolia live checks 1–9, 11, 12 **pass**; 10 (reconcile dry-run) **not verified** (no reconcilable row;
+script not shipped in the image). Full table: `T3_BASELINE.md` §25c. Mainnet proof not yet run.
