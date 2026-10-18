@@ -561,3 +561,70 @@ exit 0, build exit 0; no changes outside `mcp-shim/`. **Closed.**
 
 Not verified yet (post-deploy, T4 deploy checklist): keyed `tools/call` against the live api-service and
 a `ct_` read through the live `v1-x402-read` route. P2 proceeds on `d9c3cbc`.
+
+## 10. T4-P3 plan: edge (planner draft; branch `feat/t4-edge` on the P2 handoff head)
+
+Rulings applied: R3 (forwarded chain, existing CIDR), R4 (keyed 1200/min, keyless 60/min per
+client), R8 (edge test extension in the root suite). Facts read at `f46bc5c`: `apply-config.sh`
+applies route ids `routes/v1-api`, `routes/mcp-shim`, `routes/v1-x402-pay`, `routes/v1-x402-read`,
+`routes/well-known-x402` (lines 103-108) and `--dry-run <dir>` renders them;
+`tests/unit/kubernetes/x402Edge.test.ts` pins `mcp-shim.json` by sha (line 26), asserts no
+`__INGRESS_CIDR__` in it (line 102), "exactly five routes" (line 114-116) and the dry-run file set
+(line 123); `kubernetes/base/kustomization.yaml` lists the route files for the `apisix-config`
+ConfigMap (lines 22-31). APISIX `vars` ops: `~~` regex (case-sensitive), `~*` case-insensitive,
+`!` negation, as already used by the x402 routes.
+
+### 10.1 Changes
+
+1. **`routes/mcp-shim.json` becomes the keyless catch-all** (route id `routes/mcp-shim` unchanged, so
+   etcd is updated in place and no stale route survives): same `uris`/`methods`/`cors`/`request-id`/
+   `prometheus`/upstream; add `real-ip` `{source: http_x_forwarded_for, trusted_addresses:
+   [__INGRESS_CIDR__], recursive: true}` (identical to the x402 routes); `limit-count` **60/min**
+   on `remote_addr` (post real-ip), same redis policy and JSON-RPC `rejected_msg`; no `vars`
+   (anything without a valid bearer, including CORS preflights and non-Bearer schemes, lands here).
+   `desc` ≤ 256 chars.
+2. **New `routes/mcp-shim-keyed.json`** (id `routes/mcp-shim-keyed`): a copy with `priority: 10`,
+   `vars: [["http_authorization", "~*", "^bearer\\s+\\S"]]`, `limit-count` **1200/min** on
+   `remote_addr` with `real-ip`; everything else identical. A `ct_` bearer is "keyed" here (per-IP
+   backstop only; the token's own limits apply downstream on `v1-x402-read`).
+3. **`apply-config.sh`**: add `apply "routes/mcp-shim-keyed" "$(route_file mcp-shim-keyed.json)"`
+   after `routes/mcp-shim` (six routes; the dry-run renders six files). **`kubernetes/base/
+   kustomization.yaml`**: add `apisix/routes/mcp-shim-keyed.json` to the `apisix-config`
+   ConfigMap (the only `kubernetes/base` file outside `apisix/` touched; it is the route's
+   delivery path, not a new resource).
+4. **`tests/unit/kubernetes/x402Edge.test.ts`** (R8): replace the `mcp-shim.json` sha pin with
+   structural assertions (keyless: no `vars`, `real-ip` present, 60/min, `rejected_msg` JSON-RPC;
+   keyed: `priority 10`, the bearer `vars`, 1200/min, `real-ip`); the placeholder count for
+   `mcp-shim*.json` becomes exactly one `__INGRESS_CIDR__` each and zero `__GATEWAY_SECRET__`
+   (the shim routes never inject the gateway secret); "exactly six routes" with the new id in
+   order; dry-run file set gains `mcp-shim-keyed.json`; the ConfigMap render (line ~210) lists
+   both shim route files; keyed and keyless shim routes are disjoint (the `vars` regex is the only
+   difference, like the pay/read test at line 80). `v1-api.json` stays byte-for-byte pinned.
+5. **Compose**: `docker/edge/nginx.conf` already forwards `X-Forwarded-For` on `/mcp`; no change.
+   `APISIX_TRUSTED_INGRESS_CIDR` default `172.16.0.0/12` covers the edge container; no change.
+6. **Docs**: `CLAUDE.md` MCP shim "Routing" paragraph (two routes, per-client real-ip, limits,
+   `apply-config.sh` applies six); `mcp-shim/README.md` one line.
+
+### 10.2 Verification (builder, compose)
+
+`apply-config.sh --dry-run <dir>` renders six files with the CIDR substituted in both shim routes.
+With the stack up: 61 keyless `tools/list` POSTs to `edge:8080/mcp` within a minute → the 61st is
+429 with the JSON-RPC body; a keyed `tools/list` (any bearer) in the same minute still 200 (separate
+bucket); a keyless `transcribe` call still reaches the shim and returns the PaymentRequired result
+through the full path (edge → apisix → shim → apisix → api-service). Paste the apisix access-log
+line showing the resolved client address for one keyless request.
+
+### 10.3 Done
+
+Root suite at the T1 bar with the updated edge test (no other root change); mcp-shim untouched
+(`git diff --stat -- mcp-shim` empty); diff confined to `kubernetes/base/apisix/routes/`,
+`kubernetes/base/apisix/apply-config.sh`, `kubernetes/base/kustomization.yaml`,
+`tests/unit/kubernetes/x402Edge.test.ts`, `CLAUDE.md`, `mcp-shim/README.md`; committed; handed to
+review with the head sha.
+
+### 10.4 Deploy inputs (lead's checklist)
+
+Routes only: re-apply the overlay (ConfigMap `apisix-config` changes), `kubectl -n rag-widget delete
+job apisix-configure --ignore-not-found`, re-apply; **no** gateway pod restart (static `config.yaml`
+unchanged) and no api-service or shim image. Live check: `tools/list` keyless and keyed through
+`https://llmexpert.io/mcp`; 61 keyless calls → 429 from the 61st; the keyed call unaffected.
