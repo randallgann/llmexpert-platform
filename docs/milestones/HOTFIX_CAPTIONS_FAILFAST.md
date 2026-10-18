@@ -84,3 +84,34 @@ qualities. If the live check still shows minutes at "download 0%" after this fix
 next budget to bound (a separate, equally small change). Also, as the packet's side note says: while
 captions never succeed through this pool, every `standard` sale costs Whisper; the plan's status table
 should say so until a residential proxy lands.
+
+## Result: deployed by intake-lead on the owner's instruction (2026-10-18 15:38Z)
+
+Owner said "deploy the hotfix" (chat, 2026-10-18). Deployed `fix/captions-fail-fast` @ `79143f9`
+(code `fade929`): `docker build --platform linux/amd64 -f Dockerfile.optimized`, pushed with
+`k3s-push-image.sh`, rollout complete, pod `youtube-video-transcriptor-bcbfc4646-89lkb`. Rollback image
+kept on the node: `llmexpert.local/youtube-video-transcriptor:pre-hotfix-captions`. No overlay change
+(defaults: `CAPTIONS_ATTEMPTS=1`, `CAPTIONS_ENABLED` unset = on); new code confirmed present in the pod.
+
+Live check (keyed `/v1/transcribe`, quality `standard`, video `jNQXAC9IVRw`, 19 s, not in `transcript_cache`;
+job `4f808f67`, collection `b9d2edf4`, test key `hotfix-live` seeded then deactivated, plaintext deleted):
+
+| event | time (UTC) |
+|---|---|
+| job accepted (202) | 15:40:05 |
+| caption fetch starts | 15:40:12 |
+| one `HTTP Error 429` on the subtitle endpoint, "falling back to Whisper" | 15:40:18 |
+| audio download done, chunk uploaded | 15:40:28 |
+| Whisper (fast) done, 4 segments | 15:40:31 |
+| job `completed` 1/1, `credited_usd` 0.00 | 15:40:46 |
+
+Captions-to-Whisper hand-off: 6 s and one subtitle request (pre-fix evidence above: ~3 min and ~20 requests
+per video). 0 bot checks, 0 tracebacks in the pod log. Captions still never succeed through the Webshare
+pool (ops item; residential proxy plan), so every `standard` sale still costs Whisper. The metadata probe
+(the "finding for the lead" above) took ~6 s here (15:40:06 to 15:40:12), so it is not the next budget to
+bound on this evidence.
+
+Not verified: the `CAPTIONS_ENABLED=false` switch live (unit-tested only); behaviour when the pool returns
+a bot check rather than a 429 (none occurred in this run).
+
+Branch not merged or pushed (hard stop); awaiting the owner's "push" with the T3 branches.
