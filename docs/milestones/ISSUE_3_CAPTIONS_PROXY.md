@@ -212,3 +212,14 @@ config is then exact: an audio download after another job's exhaustion still get
 2026-10-17 when those downloads succeeded on retry. Test required: single provider, cooled, download call →
 full budget. Builder flags (2) success clears cooldown and (3) bad chain JSON fails at job time: accepted for
 P1; (3) noted as a later startup-validation item.
+
+**R9 (lead, 00:17Z, reviewer finding, rework):** the per-provider concurrency cap is never bypassed; the
+last-resort path (R8) bypasses cooldown only. When every provider is at capacity, the call waits a bounded time
+for a slot (default 60 s, polling the state file every 2 s, overridable by env), then raises a retryable
+capacity error so the job is NACKed/redelivered like any other retryable failure. Test: `max_concurrent=1`
+with a live held slot → no second slot, waits, then capacity error.
+
+**R10 (lead, 00:17Z, reviewer finding, rework):** no proxy credential may reach a log line, a diagnostic, an
+exception message or a test fixture output. Redact the userinfo of every proxy URL (`scheme://user:pass@host`
+→ `scheme://***@host`) before it is logged, including yt-dlp `DownloadError` text, which can echo the
+proxy URL. Test with a synthetic credential-bearing URL: the redacted form appears, the secret never does.
