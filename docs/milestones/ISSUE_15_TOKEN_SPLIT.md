@@ -104,3 +104,10 @@ warnings on changed lines. Lead's independent run (throwaway worktree, `-m:1`, n
 **85 passed / 1 skipped / 0 failed**. **Closed.** Not verified: live. Deploy = chat-copilot-webapi image from `2ecad64` (scale 0 → 1),
 rollback tag `pre-issue15`; live check: a keyed collection query reports non-zero `input_tokens` and a small `output_tokens`, and the
 ledger row still debits the flat fee. Awaiting the owner's "deploy".
+
+**Reviewer (22:25Z):** cleared at 2ecad64, no blocking findings, no implementation edited; two-file diff reviewed against D1/D2 and §4.
+Reviewer's run: `dotnet build CopilotChat.sln --no-incremental -m:1` exit 0, 564 warnings / 0 errors (= baseline), warning locations
+intersected with the changed lines: zero hits; `dotnet test integration-tests/ChatCopilotIntegrationTests.csproj --no-build -m:1`
+exit 0, 85 passed / 1 skipped (the existing MetadataAuditTests skip) / 0 failed. Artifacts committed docs-only by the builder at
+a414185 on 2ecad64 (`docs/review/issue-15-p1/01-*`, three files; the 573-line build log scanned, warnings and boilerplate only),
+verified by the planner. Code head for the lead's run and deploy: 2ecad64; branch tip: a414185.
