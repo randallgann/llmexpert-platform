@@ -272,3 +272,17 @@ clean, tsc clean (sequenced, one at a time). Image from `cb521fb`, running `sha2
 Key `issue13-live` deactivated, plaintext deleted. **P1 done.** P2 (chat-copilot: structured citation fields +
 write partitions without a BOM, §4.2) is cleared to plan/build next; branch `feat/issue13-citation-locators` @
 `7dad2c1` (code `cb521fb`) unmerged/unpushed.
+
+## 11. P2 closed (lead, 2026-10-19 03:30Z)
+
+chat-copilot `feat/issue13-citation-fields` @ `d2934ef` (one commit on `main` `08d6e95`, 8 files): `CitationSource`
+gains `documentId, contentId, contentTitle, contentUrl, startSeconds, endSeconds` from the partition tags at both
+construction sites (`AgentMemoryPlugin.cs:278`, `KernelMemoryRetriever.cs:315`), additive JSON; the import writer
+uses `new UTF8Encoding(false)` (`TranscriptImportController.cs:291`) so new partitions carry no BOM (existing ones
+keep it; P1 tolerates both; no re-ingest). Builder: build 0/564, tests 84 passed / 1 skipped / 0 failed (14 new).
+Reviewer (single-node, after an interrupted first build caused by the builder killing idle MSBuild nodes — recorded,
+not a code failure): 0 errors / 563 warnings, 84/1/0, cleared. Lead's independent run (throwaway worktree,
+`-m:1`, sequenced): 564 warnings / 0 errors, 84/1/0; BOM-free writer confirmed by reading the line. **Closed.**
+Not verified: live. Deploy = chat-copilot-webapi image from `d2934ef` (scale 0 → 1), rollback tag `pre-issue13-p2`;
+live check: a fresh import's partition has no BOM and a keyed query cites with the structured fields (no fallback
+needed), dashboard still renders citations. Awaiting the owner's "deploy".
