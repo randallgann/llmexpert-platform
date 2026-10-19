@@ -152,3 +152,25 @@ and `/v1/channels` unchanged.
 - **R3 noted.** The count is charged queries; label the column "Queries (charged)" in the view so the number is honest. A
   `token_transactions.channel_id` column is a separate issue if the owner wants every query counted.
 - D1 accepted (one phase, one branch). Builder: ask for the verify slot before lint/jest.
+
+## 7. P1 handed to review (planner record, 2026-10-19 14:55Z)
+
+Builder report 14:46Z: rag-widget `feat/issue14-dashboard-collections` @ 3e4bec1; lint 0 / 1168; jest 1861 passed / 13 skipped /
+0 failed; build 0. Handed to the reviewer.
+
+**Erratum to §2.1 / §4.2 (planner).** `GET /api/channels` is `channelRoutes.ts:33` (`getAllChannels`, mounted at `/api/channels`
+in `app.ts:346`); `dashboardRoutes.ts` is mounted at `/api/dashboard` (`app.ts:345`), so `dashboardRoutes.ts:23` is
+`GET /api/dashboard/channels` (`dashboardController.getUserChannels`), a different endpoint. The plan's instruction to add the
+collections route "next to dashboardRoutes.ts:23" would have produced `/api/dashboard/collections`. The builder's deviation, its
+own `collectionRoutes.ts` mounted at `/api/collections` (`app.ts:347`), is the correct reading and is accepted.
+
+Builder's other notes: ownership-fixture rows gained `kind: 'channel'` (so the fixture still matches the filtered queries);
+with R1 the home page `videoCount` no longer includes collection videos (consistent with "separate things").
+
+Verified by the planner (read-only on 3e4bec1): descends from 7dad2c1, one commit; no path under `src/api/controllers/v1/`,
+`src/services/v1/`, `src/db/models/`, `database/` or `openapi/` in the diff; `kind: 'channel'` on all five dashboard queries
+(`channelController.ts` + four in `dashboardController.ts`); query count is `Op.in` over exact `v1 collection query <id>` strings
+with `transactionType: 'consumption'`, `ingestJobId: null`, grouped by description (§2.3 as written); `videoCountsByChannel` is
+imported from `./v1/v1ChannelController`; CR counts `src/app.ts` 655 → 657 and `ingress-prod.yaml` 406 → 413, matching the lines
+added. Not verified by the planner: the lint/jest/build numbers (builder's run; reviewer's and lead's runs follow, one at a time),
+the rendered page, and `microsToUsdString`'s import path (`services/pricing/pricingService`, builder's choice; compiles per build 0).
