@@ -223,3 +223,8 @@ with a live held slot → no second slot, waits, then capacity error.
 exception message or a test fixture output. Redact the userinfo of every proxy URL (`scheme://user:pass@host`
 → `scheme://***@host`) before it is logged, including yt-dlp `DownloadError` text, which can echo the
 proxy URL. Test with a synthetic credential-bearing URL: the redacted form appears, the secret never does.
+
+**R10a (lead, 00:21Z, reviewer boundary finding, rework):** redaction must cover every non-empty configured
+credential fragment, with no minimum length. Over-redaction of short fragments in diagnostics is accepted;
+leaking a short password is not. Test: `http://abc:xyz@host:8080` → neither `abc` nor `xyz` appears in the
+retry diagnostic, a raised error, or the yt-dlp logger output.
