@@ -310,3 +310,5 @@ Side effect: one more collection row (`issue13-p2-bom-check`) on the fixture use
 
 **#13 closed.** Unmerged/unpushed until the owner's "push": rag-widget `feat/issue13-citation-locators` @ `7dad2c1`
 (code `cb521fb`), chat-copilot `feat/issue13-citation-fields` @ `abd85ce` (code `d2934ef`).
+
+Pushed 2026-10-19: rag-widget main `7dad2c1`, chat-copilot main `abd85ce`, platform main `6f3cdd6`.
