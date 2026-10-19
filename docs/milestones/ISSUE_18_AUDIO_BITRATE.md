@@ -96,3 +96,15 @@ selectable; five assertions pass. That resolves §5's caveat on `abr`/`worstaudi
 preferred bitrate with availability fallbacks, not an absolute ceiling (D2 as designed). Artifacts committed docs-only by the builder at
 c0c762e on 65added (`docs/review/issue-18-p1/01-*`, four files, synthetic `example.invalid` URLs only), verified by the planner.
 Code head for the lead's run and deploy: 65added; branch tip: c0c762e.
+
+## 7. P1 closed (lead, 2026-10-19 23:25Z)
+
+transcriptor `feat/issue18-audio-bitrate` code `65added` (2 files: `ytdlp_opts.py` +38 adds `YTDLP_MAX_ABR` → `max_abr_kbps()` and the
+capped format `bestaudio[abr<=N]/worstaudio/bestaudio/best` with `preferredquality` = N, 0 = the old options; `tests/test_ytdlp_opts.py`
++52), branch tip `c0c762e` (reviewer artifacts, docs-only). Builder: pytest 184/0 (+10), mutation caught. Reviewer (row
+`qitem-20261019232233-883e6179`): compile, 184/0, five real yt-dlp selector cases (capped → 249, uncapped → 251, no-under-cap →
+smallest, unknown-abr and muxed fallbacks). Lead's independent run (throwaway worktree, python3.13 venv with pytest + yt-dlp):
+compile clean on the four processing files, **184 passed / 0 failed**; diff read: scope confirmed. **Closed.** Not verified: a live
+proxied download. Deploy = transcriptor image from `65added` (`Dockerfile.optimized`, linux/amd64), rollback tag
+`youtube-video-transcriptor:pre-issue18`, rollout restart (also clears the #17 stall); live: first videos download at ≤ 64 kbps
+(log "format" line / file size), queue drains, proxy GB consumption tracked. Awaiting the owner's "deploy".
