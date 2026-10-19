@@ -178,3 +178,13 @@ Example for `VideoCitation`: `{ "type": "video", "source_id": "6f1c…", "title"
 Planner did not verify: the full rag-widget jest run and the chat-copilot build/tests (recorded numbers reused);
 anything live; that every live collection was imported through `import-content` (a pre-T0 `video_` document still
 maps as before).
+
+## 7. Lead rulings and clearance (2026-10-19 01:00Z)
+
+R1 both, P1 rag-widget first then P2 chat-copilot. R2 strip the header from `/v1` `snippet` (widget `sources`
+unchanged). R3 `&t=` = `floor(start_seconds)`. R4 accepted for now: uploads keep `type: video` with no `url`;
+type derivation is a later ruling and the contract says so. R5 add `locator.end_seconds`. R6 field names as
+§4.2. The lead edits `openapi/openapi-v1.yaml` per §5 now (same docs branch). **P1 cleared for the builder.**
+rag-widget branch off `main` `0c4383b` (the shared tree is on `feat/issue3-proxy-chain-env` = main; the builder
+may switch it). Live check after deploy: keyed + x402 query each return a title, a watch URL with `&t=`, and
+`start_seconds`; the dashboard still renders citations.
