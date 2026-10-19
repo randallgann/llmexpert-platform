@@ -164,3 +164,19 @@ lead to carry to the owner: the keyed route's own 600/min backstop 429 keeps the
 Option B (a second `vars` term that distinguishes the relayed 429 by its `Retry-After`, e.g. on `sent_http_retry_after`) is unproven
 on 3.13 and is only worth doing if the owner wants the backstop shape fixed; it would need the R2 reproduction to show both cases.
 Not a separate phase unless the lead asks.
+
+## 8. P1 handed to review (planner record, 2026-10-19 23:15Z)
+
+Builder report 22:21Z: rag-widget `feat/issue4-apisix-429` @ 70f483f; lint 0 / 1168; jest 1872 passed / 13 skipped / 0 failed (11 new);
+compose reproduction (R2): the 61st `GET /.well-known/x402` → 429, `application/problem+json`, `Retry-After: 60`; the 61st keyless
+`POST /mcp` → 429 JSON-RPC error, `Retry-After: 60`; a 503 was not rewritten (the `vars` guard holds); stack brought down with `-v`.
+Handed to the reviewer; builder moved on to #15.
+
+Verified by the planner (read-only on 70f483f): one commit on b5dc2e9; six files, 101 insertions, 0 deletions: the five route JSONs
+and `x402Edge.test.ts`; `v1-api.json`, `config.yaml` and everything under `src/` untouched (R3); every one of the five routes carries
+`response-rewrite` with `vars [["status","==",429]]`, `Retry-After: "60"` (= `time_window`), `Content-Type` `application/problem+json`
+on the three problem routes and `application/json` on the two `/mcp` routes; each problem body's `detail` equals its route's
+`rejected_msg` detail; the `/mcp` bodies carry `error.code -32000`; all six route files parse as JSON. Note: the builder used a
+numeric `429` in `vars` (the plan guessed the string spelling); the reproduction shows the numeric form fires on 3.13, which resolves
+§5's caveat. Not verified by the planner: the lint/jest numbers and the reproduction itself (builder's run; the reviewer's and lead's
+follow, one slot at a time).
