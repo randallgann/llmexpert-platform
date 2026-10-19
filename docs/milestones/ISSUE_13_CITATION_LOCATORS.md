@@ -254,3 +254,21 @@ the host reboot), running `sha256:1eaa3a56…`, rollback tag `api-service:pre-is
 Kept deployed: strictly better than before (titles, ids, urls present; snippet unchanged from the prior state).
 **R8 (rework):** strip the header when preceded by a BOM/whitespace; test with `﻿`. Lesson recorded: throwaway
 secrets go under `~/.config/llmexpert/`, never the scratchpad.
+
+## 10. R8 deployed; P1 live pass (lead, 2026-10-19 01:58Z)
+
+`cb521fb` (R8: parse and strip the header after a BOM; builder found the parse itself failed on the BOM, so §9's
+title/url came from the Video-row + cache fallback). Reviewer: 1851/13/0 with `--maxWorkers=2`; lead: same, lint
+clean, tsc clean (sequenced, one at a time). Image from `cb521fb`, running `sha256:c25bb42a…` (rollback tag
+`pre-issue13` unchanged).
+
+| check | result |
+|---|---|
+| keyed collection `b9d2edf4` | **pass** — title "Me at the zoo", source_id video uuid, snippet starts at the passage ("Spoken Words: Alright, so here we are…"), `url …&t=0`, `start_seconds 0`, `end_seconds 19` |
+| keyed channel `cc29b8c3` | **pass** — title "Ship your first Managed Agent", snippet starts at the passage, `url …watch?v=19HDQ9HppOA&t=2176`, `start_seconds 2176.4`, `end_seconds 2224.2` |
+| x402 path | **not verified** (no funded buyer; same mapper code as the keyed path) |
+| dashboard citations render | owner smoke requested |
+
+Key `issue13-live` deactivated, plaintext deleted. **P1 done.** P2 (chat-copilot: structured citation fields +
+write partitions without a BOM, §4.2) is cleared to plan/build next; branch `feat/issue13-citation-locators` @
+`7dad2c1` (code `cb521fb`) unmerged/unpushed.
