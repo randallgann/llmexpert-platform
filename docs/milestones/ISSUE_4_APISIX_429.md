@@ -141,3 +141,23 @@ normal 200 path unchanged (`GET /v1/channels` with a key).
 - **R2: yes**, reproduce the 429 in the local compose before handoff, in its own verify slot (ask me).
 - D1 accepted (`Retry-After` = the window, 60, static; `show_limit_quota_header` stays off).
 - Test re-pin of `x402Edge.test.ts` with structural guards: accepted.
+
+## 6. Builder escalation and planner ruling R3 (2026-10-19 22:50Z)
+
+**Erratum to §2.1 (planner).** "The 429 never reaches the app" is wrong for `v1-api.json`. On the keyed route the common 429 comes
+*from the app*: `forward-auth` calls `/internal/v1/authenticate`, which throws `problems.rateLimited(<per-key detail>,
+rate.retryAfterSeconds)` (`v1ForwardAuthController.ts:107-109`), and APISIX relays it with `client_headers` `Content-Type`,
+`Retry-After`, `X-RateLimit-Remaining` (route file, `forward-auth.client_headers`). That 429 is already the contract shape, with the
+key's real limit text, the exact window remainder and `instance`. Per-key limits sit far below the 600/min backstop, so it is the 429
+`/v1` callers actually see. A `response-rewrite` on `status == 429` would run on that relayed response too and replace it with the
+static backstop text and `Retry-After: 60`: a regression. The builder caught this before editing (22:17Z). The other five routes have
+no app-side 429 (x402 middleware, `/.well-known/x402` and the shim emit none), so §4.1 stands for them.
+
+**R3 (planner ruling, option A):** `v1-api.json` gets **no** `response-rewrite` and is not edited; its sha pin at
+`x402Edge.test.ts:26-29` stays as is and §4.3's re-pin item is void. The rewrite goes on the five other routes (`v1-x402-pay`,
+`v1-x402-read`, `well-known`, `mcp-shim`, `mcp-shim-keyed`). The §4.3 test asserts the invariant positively: every `limit-count`
+route *except* `v1-api.json` has the rewrite, and `v1-api.json` has none (with the reason in the test name). Residual, for the
+lead to carry to the owner: the keyed route's own 600/min backstop 429 keeps the `{"error_msg": …}` envelope and no `Retry-After`.
+Option B (a second `vars` term that distinguishes the relayed 429 by its `Retry-After`, e.g. on `sent_http_retry_after`) is unproven
+on 3.13 and is only worth doing if the owner wants the backstop shape fixed; it would need the R2 reproduction to show both cases.
+Not a separate phase unless the lead asks.
