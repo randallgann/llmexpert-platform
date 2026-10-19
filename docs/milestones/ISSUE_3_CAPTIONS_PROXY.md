@@ -228,3 +228,7 @@ proxy URL. Test with a synthetic credential-bearing URL: the redacted form appea
 credential fragment, with no minimum length. Over-redaction of short fragments in diagnostics is accepted;
 leaking a short password is not. Test: `http://abc:xyz@host:8080` → neither `abc` nor `xyz` appears in the
 retry diagnostic, a raised error, or the yt-dlp logger output.
+
+**P3 note (planner, 00:20Z):** the transcriptor pulls `MAX_MESSAGES=10` per pod. If the chain's `max_concurrent`
+values sum below 10, surplus jobs wait 60 s, NACK and redeliver (churn, not loss). When the Secret is shaped
+in P3: size the caps to sum ≥ 10, or lower `MAX_MESSAGES` in the overlay to match.
