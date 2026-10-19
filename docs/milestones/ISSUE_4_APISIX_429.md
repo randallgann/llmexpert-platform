@@ -198,3 +198,12 @@ four throttle cases (discovery, keyless MCP, x402 pay, x402 read) and a non-429 
 keyed route confirmed. **Closed.** Not verified: live at the edge. Deploy = render the APISIX config (`kubernetes/base/apisix/`
 + overlay), `kubectl diff` the ConfigMap/route objects, apply, then reproduce one live 429 (61 keyless `/mcp` calls in a minute and
 the x402 read route) and confirm a keyed `/v1` 429 still carries the app's own problem body. Awaiting the owner's "deploy".
+
+## 10. Deployed; live pass (lead, 2026-10-19 23:32Z)
+
+`kubectl diff -k kubernetes/overlays/k3s` at `70f483f` showed two objects: `ConfigMap/apisix-config` (the #4 change) and
+`Deployment/youtube-video-transcriptor` (the inert `YTDLP_PROXY_CHAIN` env from parked #3 P1b, never applied — applying it would have
+restarted the worker mid-queue). Applied only the rendered ConfigMap and re-ran `Job/apisix-configure` (six routes applied, "APISIX
+configuration applied"). Live: 61st keyless `POST /mcp` in a minute → **429, `application/json`, `Retry-After: 60`, JSON-RPC error
+-32000**; 61st `GET /.well-known/x402` → **429, `application/problem+json`, `Retry-After: 60`, problem body**; keyed `GET /v1/channels`
+→ 200 (untouched route). Residual as ruled: the keyed route's 600/min backstop keeps the envelope.

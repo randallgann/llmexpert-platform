@@ -108,3 +108,12 @@ compile clean on the four processing files, **184 passed / 0 failed**; diff read
 proxied download. Deploy = transcriptor image from `65added` (`Dockerfile.optimized`, linux/amd64), rollback tag
 `youtube-video-transcriptor:pre-issue18`, rollout restart (also clears the #17 stall); live: first videos download at ≤ 64 kbps
 (log "format" line / file size), queue drains, proxy GB consumption tracked. Awaiting the owner's "deploy".
+
+## 8. Deployed (lead, 2026-10-19 23:30Z, owner "go ahead with the deploys")
+
+Image `youtube-video-transcriptor:optimized` from a throwaway worktree at `65added` (`Dockerfile.optimized`, linux/amd64), pushed,
+rolled; rollback tag `pre-issue18` (= the hotfix image). The restart also cleared the #17 stall (ten held leases). Within four minutes:
+10 videos completed, 304 processing, 0 proxy 402s, 0 bot checks — and **every completion so far came from YouTube auto captions**
+(json3 subtitle files of a few KB; no audio download, no Replicate run). The owner's rotating-residential Webshare bandwidth
+(bought 2026-10-19, same `p.webshare.io` gateway) is what unblocked the captions-first path parked under #3. Where audio is still
+needed the cap applies (reviewer-proven selector). Bandwidth is now dominated by player-API JSON and subtitle files, far under the 5 GB cap.

@@ -111,3 +111,11 @@ warnings on changed lines. Lead's independent run (throwaway worktree, `-m:1`, n
 **85 passed / 1 skipped / 0 failed**. **Closed.** Not verified: live. Deploy = chat-copilot-webapi image from `2ecad64` (scale 0 → 1),
 rollback tag `pre-issue15`; live check: a keyed collection query reports non-zero `input_tokens` and a small `output_tokens`, and the
 ledger row still debits the flat fee. Awaiting the owner's "deploy".
+
+## 8. Deployed; live pass (lead, 2026-10-19 23:34Z)
+
+chat-copilot-webapi image from a throwaway worktree at `2ecad64`, pushed, scale 0 → 1; rollback tag `pre-issue15` (= the #13 P2
+image). Live keyed collection query (`d2fd8c55`, pineywoodsweb key): `usage.input_tokens 2157, output_tokens 62` for a 258-character
+answer; ledger row `-159` tokens (flat $0.05) unchanged. **Pass.**
+
+Docker hygiene after the three deploys: 2 image tags removed, 5.4 GB build cache pruned, `docker system df` = 0 B.
