@@ -26,7 +26,9 @@ config is `tests/unit/kubernetes/x402Edge.test.ts` (20 tests). Bar: 0 / no new w
 Every route under `kubernetes/base/apisix/routes/` already sets a JSON `rejected_msg` on `limit-count` (problem+json text on
 `v1-api`, `v1-x402-pay`, `v1-x402-read`, `well-known`; a JSON-RPC error on `mcp-shim`, `mcp-shim-keyed`). The plugin itself wraps
 `rejected_msg` as `{"error_msg": <string>}` with `Content-Type: application/json` and sets no `Retry-After`. So the shape is the
-plugin's envelope, not a wrong string in our config. Nothing in Node is involved: the 429 never reaches api-service or the shim.
+plugin's envelope, not a wrong string in our config. On five routes nothing in Node is involved. **Amended (§7):** on `v1-api.json` the
+common 429 is the app's own, thrown by `/internal/v1/authenticate` behind `forward-auth` (`v1ForwardAuthController.ts:107-109`) and
+relayed with `Content-Type` and `Retry-After` already correct; only that route's 600/min backstop 429 has the plugin envelope.
 `show_limit_quota_header` is `false` on every route, deliberately: turning it on would put the gateway's backstop `X-RateLimit-*`
 on every response and clobber the per-key headers the app sets (`v1RateLimiter.ts`).
 
@@ -79,7 +81,8 @@ Branch `feat/issue4-apisix-429` off `origin/main` b5dc2e9 (fetch first; local `m
 `git branch --show-current` before each commit). Files: the six route JSONs and `tests/unit/kubernetes/x402Edge.test.ts` (or a new
 sibling test file). Nothing under `src/`, no contract edit.
 
-1. **Add `response-rewrite` to every route that has `limit-count`** (all six), placed after `limit-count` in `plugins`:
+1. **Add `response-rewrite` to every route that has `limit-count` except `v1-api.json`** (five routes; R3/§7: the keyed route's
+   429s are the app's own and must not be rewritten), placed after `limit-count` in `plugins`:
    ```json
    "response-rewrite": {
      "vars": [["status", "==", "429"]],
