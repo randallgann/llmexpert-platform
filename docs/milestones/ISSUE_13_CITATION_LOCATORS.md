@@ -228,3 +228,20 @@ builder-flagged, planner-proven). **Closed.** Not verified: live. Deploy = api-s
 
 Host note: the 2026-10-18 20:11 CDT kernel panic (verified panic report) came from overlapping jest runs across
 seats; a host resource rule is now in CLAUDE.local.md (one verify at a time, `--maxWorkers=2`).
+
+## 9. Deployed P1, partial pass; R8 rework (lead, 2026-10-19 01:50Z, owner "deploy")
+
+Image `llmexpert.local/api-service:latest` from `90fe96c` (clean worktree; Docker Desktop had to be restarted after
+the host reboot), running `sha256:1eaa3a56…`, rollback tag `api-service:pre-issue13` (= `e3ef71f2…`). Key
+`issue13-live` seeded on the fixture user (deactivated after the rework check).
+
+| check | result |
+|---|---|
+| keyed collection query `b9d2edf4` | **title** "Me at the zoo", **source_id** = video uuid `81b8b91b…`, **locator.url** `…watch?v=jNQXAC9IVRw&t=0`, `start_seconds 0` — pass; **snippet still begins with the import header** (`﻿` BOM + `Content: … URL: …`) — R2 not met live |
+| keyed channel query `cc29b8c3` | title "Ship your first Managed Agent", source_id video uuid, url (no `&t=`: legacy import, no segment) — pass; snippet header present — same defect |
+| x402 query from the throwaway buyer | **not run**: the buyer key file lived only in the session scratchpad under `/private/tmp`, which macOS cleared on the panic reboot. Buyer `0xeDba…8fcC` (0.70 USDC mainnet, ~19 Sepolia USDC) is unrecoverable. A replacement key now lives at `~/.config/llmexpert/x402-buyer.env` (mode 600, never printed), address `0xE21e8E9065208db7C3504374d731dD7D88050bA8`, unfunded; funding is the owner's call |
+| dashboard renders citations | owner smoke requested |
+
+Kept deployed: strictly better than before (titles, ids, urls present; snippet unchanged from the prior state).
+**R8 (rework):** strip the header when preceded by a BOM/whitespace; test with `﻿`. Lesson recorded: throwaway
+secrets go under `~/.config/llmexpert/`, never the scratchpad.
