@@ -126,6 +126,13 @@ New module `proxy_chain.py` (add to `Dockerfile.optimized` COPY). `ytdlp_opts.py
   `PROXY_CHAIN_PLAN.md`), `YTDLP_PROXY_COOLDOWN_SECONDS`, `YTDLP_PROXY_SLOT_TTL_SECONDS`; one sentence that
   `YTDLP_PROXY` alone still works.
 
+**Clarification (planner, 2026-10-19 00:12Z, builder's reading accepted):** a retryable failure spends the
+provider's *own* attempts first; a provider goes on cooldown only when it exhausts them (so a `static` entry with
+`attempts: 1` cools on its first failure, and the webshare entry still walks its pool as today). When the
+chain-wide cap (`attempts`, the captions budget of 1) ends the call first, **no** provider is cooled: one captions
+429 must not put today's only provider on cooldown and starve the audio download for 300 s. Tests 1, 2 and 6 read
+with this semantics.
+
 ### 3.2 P1 tests (`tests/test_proxy_chain.py` + `tests/test_ytdlp_opts.py`, offline, `monkeypatch` + `tmp_path` for `TMPDIR`)
 
 1. ordering: two static providers, first fails with a 429 → second is used; `report` outcomes recorded.
