@@ -12,3 +12,71 @@ reports `input_tokens 0, output_tokens = total` (observed live: 2207 for a ~50-t
 convention; the sum rag-widget charges on is unchanged), a unit test pins the two keys, and a live keyed query reports a non-zero
 `input_tokens` with `output_tokens` near the answer length. Do not touch RecordTurn/OBS-03 locals beyond what the split needs.
 Deploy = chat-copilot-webapi image (scale 0 → 1), rollback tag `pre-issue15`, by the lead on the owner's word.
+
+## 1. Baseline (planner, 2026-10-19 23:05Z)
+
+chat-copilot `main` @ abd85ce = `origin/main` (verified after fetch). abd85ce is the docs-only review-artifact commit on top of
+d2934ef, whose numbers the lead recorded in ISSUE_13 §11: build 0 errors / 564 warnings, tests 84 passed / 1 skipped / 0 failed
+(`integration-tests/ChatCopilotIntegrationTests.csproj`, xunit, in-process). Reused as this issue's baseline; no dotnet run from the
+planner's seat (host rule). Bar: 0 errors, no new warnings over 564 (new code trips analyzers: diff against a base build, see the
+memory note), 0 failing, no new skips.
+
+## 2. Investigation (planner, read-only)
+
+- **The write.** `webapi/Agents/ChatCopilotAgent.cs:393-416`: the final streaming delta's `Metadata["Usage"]` is read by reflection into
+  `promptCount` (`InputTokenCount` → `PromptTokenCount` → 0) and `completionCount` (`OutputTokenCount` → `CompletionTokenCount` → 0).
+  When either is > 0 it sets `botMessage.TokenUsage = { ["responseCompletion"] = promptCount + completionCount }` (`:407-410`), then
+  the OBS-03 locals `promptTokens = promptCount; completionTokens = completionCount` (`:413-414`), which `RecordTurn` consumes at
+  `:442`. The comment at `:405-406` says it follows the `ChatPlugin.GetTokenUsages` convention; it does not: that convention is two keys.
+- **The convention.** `TokenUtils.SemanticFunctions` (`webapi/Plugins/Utils/TokenUtils.cs:26-27`): `SystemMetaPrompt → "metaPromptTemplate"`,
+  `SystemCompletion → "responseCompletion"`. The legacy path (`ChatPlugin.cs:640-660`) emits `metaPromptTemplate` from the kernel
+  arguments and `responseCompletion = TokenCount(content)`: prompt and completion are separate keys there.
+- **The consumer.** On the agent path `ChatController.cs:179-196` returns `AskResult.Variables = contextVariables`, which carries no
+  `tokenUsage` entry (only the legacy `ChatPlugin.cs:236` writes that variable). rag-widget's immediate read at `widgetService.ts:325-333`
+  therefore yields 0/0 on the agent path, and `fillFromPersistedMessage` (`widgetService.ts:465-483`) fetches the persisted bot message
+  and maps `usage.metaPromptTemplate → promptTokens`, `usage.responseCompletion → completionTokens` (`widgetService.ts:555-557`).
+  That is the live path behind the owner's observation (`input_tokens 0`, `output_tokens = total`). `v1QueryService.ts:193-195` charges
+  on `inputTokens + outputTokens`, so the sum, and the charge, are unchanged by the split. The packet's cite of `:332` is the
+  immediate-response read; the agent-path read is `:555-557`, same keys. No rag-widget change.
+- **Existing test.** `integration-tests/AgentStreamingRelayTests.cs:210-267` (`Streaming_CapturesTokenUsageMetadata_OnFinalDelta`)
+  drives `StreamAgentResponseAsync` with a `FakeUsageMetadata(promptCount: 42, completionCount: 18)` final delta and asserts only
+  `TokenUsage.Values.Sum() > 0` ("exact key names vary"). The fixture is exactly what the new assertion needs.
+
+## 3. Decisions
+
+- **D1 (planner):** the fix is the two-key dictionary and nothing else:
+  `["metaPromptTemplate"] = promptCount, ["responseCompletion"] = completionCount`. The `promptCount > 0 || completionCount > 0` guard,
+  the reflection fallbacks and the OBS-03 locals stay exactly as they are (packet: do not touch RecordTurn/OBS-03 beyond the split).
+- **D2 (planner):** a zero count is still written as the key with 0 when the other is > 0 (e.g. a provider that reports only output):
+  the consumer treats a missing key and 0 the same (`|| 0`), and two keys always present is the simpler contract for the frontend.
+- No ruling needed from the lead; the packet's done-when is met by D1 plus the test. Single phase.
+
+## 4. Phase P1 (single phase) — builder
+
+Branch `feat/issue15-token-split` off chat-copilot `origin/main` abd85ce (fetch first; the shared checkout sits on
+`feat/issue13-citation-fields`; check `git branch --show-current` before each commit). Files: `webapi/Agents/ChatCopilotAgent.cs`
+and `integration-tests/AgentStreamingRelayTests.cs` only. No rag-widget change.
+
+1. `ChatCopilotAgent.cs:407-410`: replace the one-entry dictionary with the two entries per D1. Fix the comment at `:405-406` to say
+   what is now true (two keys, the `TokenUtils.SemanticFunctions` names). Nothing else in the method changes.
+2. `AgentStreamingRelayTests.cs:258-267`: replace the sum-only assertion with exact keys from the existing 42/18 fixture:
+   `Assert.Equal(42, botMessage.TokenUsage["metaPromptTemplate"])`, `Assert.Equal(18, botMessage.TokenUsage["responseCompletion"])`,
+   `Assert.Equal(2, botMessage.TokenUsage.Count)`, and keep one assertion that the sum is 60 (the charge rag-widget makes). Drop the
+   "exact key names vary" comment. One new test is optional and welcome: a final delta with `OutputTokenCount` only (prompt 0) yields
+   `metaPromptTemplate = 0`, `responseCompletion = n` (D2).
+3. **Verify (one slot, ask the lead first; dotnet is heavy):** `dotnet build CopilotChat.sln` → 0 errors, warnings compared against a
+   base build of abd85ce (the 564 bar; a new warning in the edited lines is a failure, not noise); then
+   `dotnet test integration-tests/ChatCopilotIntegrationTests.csproj` → 0 failed, no new skips, total ≥ 84 passed.
+4. **Handoff note:** branch + head, build/test numbers, the warning diff, anything that contradicted this plan.
+
+Deploy (lead, owner's word): chat-copilot-webapi image (scale 0 → 1), rollback tag `pre-issue15`; live: one keyed `/v1` query on a
+known collection reports non-zero `input_tokens` and `output_tokens` near the answer length, and the sum matches the token
+transaction written for it (the `v1 query on channel <id>` consumption row's `actualTokensUsed`); the two ISSUE_2 §4 phrasings
+still cite (the agent path is otherwise untouched).
+
+## 5. Not verified by the planner
+- No build or test run here; numbers are the lead's at d2934ef (§1).
+- The live observation is the owner's and the lead's; the planner traced the path in source only (§2).
+- That the OpenAI .NET SDK usage object on the live provider exposes `InputTokenCount` with a non-zero value is assumed from the
+  observed total: if prompt tokens were missing at the source, `metaPromptTemplate` would read 0 after the fix and the live check in
+  §4 would show it; that would be a provider/SDK finding, not a reason to change the split.
