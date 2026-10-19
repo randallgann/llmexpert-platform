@@ -276,4 +276,4 @@ youtube id or `start_seconds` for a consumer to use. This is the T2 F10 open que
 chat-copilot's `CitationSource.Link` is the KM document id, not `video_<id>_<NNN>`, so rag-widget's mapper has
 nothing to derive a locator from. Filed as a new issue.
 
-Branch `fix/keyed-citations` @ `08d6e95` (code `497f0a5` + reviewer docs) is unmerged/unpushed pending the owner's "push".
+**Pushed (owner "push for the chat-copilot", 2026-10-19 00:26Z):** chat-copilot `main` `e4beaf7` → `08d6e95` (fast-forward by refspec; branch pushed too). Issue #2 fully done.
