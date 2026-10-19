@@ -277,3 +277,8 @@ Tracked as GitHub issues since 2026-10-18 (randallgann/llmexpert-platform #2–#
 
 ## Execution notes
 Build each milestone on its own branch off `main` in each affected repo. After every milestone: build images with `--platform linux/amd64`, deploy with `scripts/production/k3s-push-image.sh` (migrations run automatically through the `run-migrations` init container), run the live verification above, then merge and push.
+
+### Pricing decisions confirmed 2026-10-19 (owner, after the pineywoodsweb agent smoke)
+- A transcript-cache hit (video already transcribed for another collection or user) is billed at full price. No discount.
+- The 1-minute billing minimum per video stays. Short clips pay one standard minute.
+- Token split in `/v1` query usage (input 0 / output = total) is a reporting defect, GitHub #15; charges are unaffected.
