@@ -87,3 +87,12 @@ Verified by the planner (read-only on 65added): one commit on adb09d4; two files
 warning naming the raw value, `0` → falsy → `bestaudio/best` and `'192'`; otherwise the D2 string and `str(cap)`; codec mp3
 unchanged; nothing else in `build_ydl_opts` changed; no credential-shaped text in the diff. Not verified by the planner: the pytest
 count and the offline selector check (builder's run; reviewer's and lead's follow).
+
+**Reviewer (23:22Z):** cleared at 65added, no blocking findings, no implementation edited; two-file diff reviewed against D1-D4.
+Reviewer's run: `python -m pytest -q` exit 0, 184 passed / 0 failed / 0 skipped. Independent offline check with the installed yt-dlp's
+real format selector on synthetic formats (no network): capped picks itag 249 (50.1 kbps), uncapped picks 251 (133.9 kbps), with no
+stream under the cap the fallback picks the lowest available audio (140, 129.5 kbps), and unknown-abr-only and muxed-only sets remain
+selectable; five assertions pass. That resolves §5's caveat on `abr`/`worstaudio` semantics. Reviewer's framing, recorded: the cap is a
+preferred bitrate with availability fallbacks, not an absolute ceiling (D2 as designed). Artifacts committed docs-only by the builder at
+c0c762e on 65added (`docs/review/issue-18-p1/01-*`, four files, synthetic `example.invalid` URLs only), verified by the planner.
+Code head for the lead's run and deploy: 65added; branch tip: c0c762e.
