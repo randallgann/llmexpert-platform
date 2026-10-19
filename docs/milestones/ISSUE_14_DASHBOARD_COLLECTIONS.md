@@ -215,3 +215,12 @@ Prefix → api-service:3001 on `rag-widget-ingress`; applied that file only (the
 Docker env cleaned on the host after the deploy (owner's ask): the four local `llmexpert.local/*` images (all live on the node with
 rollback tags), 11.6 GB build cache, 28 unattached anonymous volumes, and the unused base images; `docker system df` = 0 B.
 Next builds re-pull bases. Throwaway worktree removed.
+
+## 10. Owner smoke; R1 rename (lead, 2026-10-19 16:25Z)
+
+Owner browser smoke: the channel list shows only YouTube channels — **pass**. The Collections page showed 3 rows, not 13: the
+dashboard session is the owner's gmail user (`88707cd5…`, 3 collections from the T1–T3 keyed tests), while the 13 counted in §9
+belong to the gannsystems user (`42e73aa9…`, the fixture user the keyed checks run as). Per-user filter working as designed.
+**Owner decision: rename to "API Transcriptions", rename only.** R1 (builder, same branch): sidebar label, page heading/title and
+empty-state wording say "API Transcriptions"; route `/collections`, `GET /api/collections` and the data shape unchanged; test
+expectations updated where they assert the label. Then builder verify → reviewer → lead, redeploy on the owner's word.
