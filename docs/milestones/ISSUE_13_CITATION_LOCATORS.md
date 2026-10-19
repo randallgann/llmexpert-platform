@@ -215,3 +215,16 @@ cache start path. Lead: keep the parsed `Type` value in the struct, unused, for 
 `end_seconds` / `&t=` only when the header `Type` is a video source; uploads and urls get title, `source_id`
 and the header URL only. Flags (1)–(3) accepted (`&t=` on row URLs; `memoryDocumentId` on the internal widget
 `sources` only; a header watch URL is a video URL even without a matching row).
+
+## 8. P1 closed (lead, 2026-10-19 01:35Z)
+
+rag-widget `feat/issue13-citation-locators` @ `90fe96c` (P1 `12c8a20` + R7 `90fe96c` on `main` `0c4383b`; 4 files,
+`src/services/v1/v1QueryService.ts`, `widgetService`, tests). Reviewer (fresh pinned worktree after the host
+restart): jest 1849 passed / 13 skipped / 0 failed, lint 0/1168, build 0, boundary checks pass. Lead's
+independent run (throwaway worktree): same jest numbers, lint clean, `tsc --noEmit` clean. One rework (R7,
+builder-flagged, planner-proven). **Closed.** Not verified: live. Deploy = api-service image from this head
+(no migration, no config), then live checks: keyed + x402 query citations carry title, `&t=` URL and
+`start_seconds`; the dashboard still renders citations. Branch unmerged/unpushed.
+
+Host note: the 2026-10-18 20:11 CDT kernel panic (verified panic report) came from overlapping jest runs across
+seats; a host resource rule is now in CLAUDE.local.md (one verify at a time, `--maxWorkers=2`).
