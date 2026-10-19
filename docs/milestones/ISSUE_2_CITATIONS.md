@@ -253,3 +253,27 @@ pre-retrieval with controller ids before agent creation, instructions byte-ident
 retrieved, map accumulates with `TryAdd`, interface in the constructor; the `-memory` search drops the
 extension's duplicate name re-resolution only, filters unchanged. **Closed.** Not verified by anyone yet:
 a real model run (next: deploy + §3.4 live checks).
+
+## 6. Deployed (lead, 2026-10-19 00:05Z; owner pre-authorized "push and deploy")
+
+Image `llmexpert.local/chat-copilot-webapi:latest` built from the cleared code `497f0a5` (throwaway worktree),
+index `8f365e84…`, running image `sha256:d17de355…`, pod `chat-copilot-webapi-6c866dccb5-kjckm`. Rollback tag
+`chat-copilot-webapi:pre-issue2` (= `063d3fcc…`). Rolled with scale 0 → 1 (RWO PVC); ~40 s gap.
+
+| # | check | result |
+|---|---|---|
+| 1 | keyed collection query, the two phrasings that failed in §4 | **pass** — "Summarize this video in one sentence." → 1 citation, answer about "Me at the zoo"; "Where was the video filmed?" → 1 citation, "in front of the elephants at a zoo". ("hello" also gets 1 citation now: pre-retrieval always runs; harmless.) Fields: `type, source_id, title, snippet, score, locator` |
+| 2 | keyed `/v1/query` on channel `cc29b8c3` | **pass** — 12 citations (36 memories found, 12 citable), grounded answer |
+| 3 | keyless x402 `$0.05` `query_collection` from the throwaway buyer on `d7a35b6c` | **pass** — settled, tx `0x3eb8f2073cd8ead76c3ecf3e9dfb398a5911feed2caa8774458cb83713d26874` on `eip155:8453`, 1 citation, grounded answer |
+| 4 | pod log order | **pass** — for every call: `ChatAsync started` → `SearchMemoriesAsync called` (correct user/context) → `Found N` → `pre-retrieval … N citable sources` → `ChatAsync completed` |
+| 5 | dashboard chat smoke | **not run by the rig** (no Auth0 session); same `ChatAsync` path as 1–3. Owner smoke requested |
+
+Key `issue2-live-2` seeded on the fixture user and deactivated after; plaintext deleted. Buyer 0.75 → 0.70 USDC.
+
+**New finding (not #2):** citation items carry `locator: {}`, `source_id` = the Kernel Memory document path
+(`cc-…-default/content_<uuid>_000/<hash>`) and `title` = `content_<uuid>_000.txt`. There is no video URL,
+youtube id or `start_seconds` for a consumer to use. This is the T2 F10 open question answered live:
+chat-copilot's `CitationSource.Link` is the KM document id, not `video_<id>_<NNN>`, so rag-widget's mapper has
+nothing to derive a locator from. Filed as a new issue.
+
+Branch `fix/keyed-citations` @ `08d6e95` (code `497f0a5` + reviewer docs) is unmerged/unpushed pending the owner's "push".
