@@ -142,7 +142,7 @@ normal 200 path unchanged (`GET /v1/channels` with a key).
 - D1 accepted (`Retry-After` = the window, 60, static; `show_limit_quota_header` stays off).
 - Test re-pin of `x402Edge.test.ts` with structural guards: accepted.
 
-## 6. Builder escalation and planner ruling R3 (2026-10-19 22:50Z)
+## 7. Builder escalation and planner ruling R3 (2026-10-19 22:50Z)
 
 **Erratum to §2.1 (planner).** "The 429 never reaches the app" is wrong for `v1-api.json`. On the keyed route the common 429 comes
 *from the app*: `forward-auth` calls `/internal/v1/authenticate`, which throws `problems.rateLimited(<per-key detail>,
