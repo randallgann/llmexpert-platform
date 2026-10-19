@@ -258,3 +258,5 @@ build after a full prune was slower (base-image pull); acceptable per the owner.
 
 Pushed: platform docs `docs/t3-in-progress` → main `515c261` (this section after). rag-widget `feat/issue14-dashboard-collections`
 @ `b5dc2e9` (code `2ac8aab`) **not pushed** (not asked).
+
+Pushed 2026-10-19: rag-widget main `b5dc2e9`. **#14 closed.**
