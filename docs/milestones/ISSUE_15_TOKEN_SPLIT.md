@@ -94,3 +94,13 @@ asserts `Count == 2`, `metaPromptTemplate == 42`, `responseCompletion == 18`, su
 `StreamingOutputOnlyUsageWritesPromptKeyAsZero` asserts `metaPromptTemplate == 0`, `responseCompletion == 25` (D2). No rag-widget
 change, as planned. Not verified by the planner: the build/test numbers and the warning diff against the base build (builder's run;
 reviewer's and lead's follow, one slot at a time).
+
+## 7. P1 closed (lead, 2026-10-19 22:50Z)
+
+chat-copilot `feat/issue15-token-split` @ `2ecad64` (2 files: `ChatCopilotAgent.cs` writes `metaPromptTemplate = promptCount` and
+`responseCompletion = completionCount`, OBS-03 locals untouched; `AgentStreamingRelayTests.cs` pins the exact keys and an
+output-only case). Builder: 0/564, 85/1/0, mutation caught. Reviewer (row `qitem-20261019222534-02ca2cb8`): 0/564, 85/1/0, no
+warnings on changed lines. Lead's independent run (throwaway worktree, `-m:1`, no-incremental, sequenced): **0 errors / 564 warnings**,
+**85 passed / 1 skipped / 0 failed**. **Closed.** Not verified: live. Deploy = chat-copilot-webapi image from `2ecad64` (scale 0 → 1),
+rollback tag `pre-issue15`; live check: a keyed collection query reports non-zero `input_tokens` and a small `output_tokens`, and the
+ledger row still debits the flat fee. Awaiting the owner's "deploy".
