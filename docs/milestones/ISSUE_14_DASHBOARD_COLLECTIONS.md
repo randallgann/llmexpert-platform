@@ -196,3 +196,22 @@ exact description match. **Closed.** Not verified: live (the dashboard in a brow
 Deploy = api-service image from `3e4bec1` (dashboard is served by it), rollback tag `api-service:pre-issue14`, then apply only the
 rendered Ingress object (`kubectl diff` first); live checks: `GET /api/channels` has no `Transcription 2026-…` rows, `/collections`
 lists them with status and money, `GET /v1/collections` and `/v1/channels` unchanged, owner browser smoke. Awaiting the owner's "deploy".
+
+## 9. Deployed (lead, 2026-10-19 16:10Z, owner "deploy")
+
+Image `llmexpert.local/api-service:latest` from a throwaway worktree at `3e4bec1` (linux/amd64), pushed with `k3s-push-image.sh`,
+rolled; running `sha256:96db0acb…`. Rollback tag `api-service:pre-issue14` (= the prior `33468a0d…`, rag-widget `cb521fb`).
+Ingress: rendered the production overlay, extracted the three Ingress objects, `kubectl diff` showed only the added `/collections`
+Prefix → api-service:3001 on `rag-widget-ingress`; applied that file only (the other two unchanged).
+
+| check | result |
+|---|---|
+| `GET /collections`, `/collections/x` at the edge | 200 text/html (SPA fallback + ingress route) |
+| `GET /api/collections` unauthenticated | 401 JSON (route mounted, auth enforced) |
+| `/v1/channels`, `/v1/collections` (throwaway key `issue14-live`, deactivated after, plaintext deleted) | 200, 2 channels / 13 collections = the DB's `kind` counts for the owner's user; unchanged shape |
+| dashboard channel list has no `Transcription 2026-…` rows; `/collections` lists 13 with status and money | **owner browser smoke** (Auth0 session; not reachable from the rig) |
+| api-service log since rollout | one pre-existing warn: v1 rate limiter failing open on a Redis "stream isn't writeable" at startup (documented B5 policy); no errors |
+
+Docker env cleaned on the host after the deploy (owner's ask): the four local `llmexpert.local/*` images (all live on the node with
+rollback tags), 11.6 GB build cache, 28 unattached anonymous volumes, and the unused base images; `docker system df` = 0 B.
+Next builds re-pull bases. Throwaway worktree removed.
