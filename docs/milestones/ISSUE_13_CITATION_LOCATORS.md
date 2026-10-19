@@ -42,6 +42,13 @@ Segment: <StartTime:F1> - <EndTime:F1>
 into several partitions only the first carries the header; the rest take the header-absent path (Video row title +
 cache `start_seconds`), which §4.1 already covers.
 
+**Uploads carry no time (planner, 2026-10-19 01:08Z, proof for R7):** the document pipeline sets
+`start_time: index, end_time: index + 1` per chunk (`rag-widget/src/services/processing/documentProcessor.ts:344-345`,
+comment "Using index as time"), and the content_source import forwards them unchanged
+(`transcriptMemoryService.ts:475-476`). So the `Segment:` header line and the `start_time`/`end_time` tags of an
+uploaded document hold chunk indices, not seconds. R7 (lead): timestamps only when the header `Type` is a video
+source **and** the URL is `http(s)://`.
+
 and `:308-330` tags each partition with `content_id, content_title, content_url, start_time, end_time,
 timestamp_position, content_type, channel_id, user_id, import_id` (+ `channel_name`, `upload_date` when known).
 rag-widget sends, on the video path (`transcriptMemoryService.ts:751-760`): `contentId = completion.video_id ?? video.id`
@@ -178,7 +185,7 @@ Example for `VideoCitation`: `{ "type": "video", "source_id": "6f1c…", "title"
 - **R4** uploads: `source_id` = content source id, title from the header, no `url`; the citation `type` stays
   `video` until a type-derivation ruling (out of scope here; note for the contract).
 - **R5** add `locator.end_seconds` to the contract (recommended; cheap, the import already records it).
-- **R7 (planner, 01:06Z, from the builder's flag at 12c8a20):** uploaded documents carry the **chunk index** in
+- **R7 (lead ruled 01:04Z; planner's guard merged):** timestamps only when the header `Type` is a video source AND the URL is `http(s)://`. Planner's original proposal: uploaded documents carry the **chunk index** in
   `start_time`/`end_time` (`src/services/processing/documentProcessor.ts:344-345`, "Using index as time"), so P1 must
   emit `start_seconds`, `end_seconds` and `&t=` only when the citation's URL is `http(s)://` (a video); never for a
   `content://` source. P2 inherits the same rule when it maps the tags. Recommended; small rework.
