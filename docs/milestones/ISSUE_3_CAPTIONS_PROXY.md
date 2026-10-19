@@ -232,3 +232,17 @@ retry diagnostic, a raised error, or the yt-dlp logger output.
 **P3 note (planner, 00:20Z):** the transcriptor pulls `MAX_MESSAGES=10` per pod. If the chain's `max_concurrent`
 values sum below 10, surplus jobs wait 60 s, NACK and redeliver (churn, not loss). When the Secret is shaped
 in P3: size the caps to sum ≥ 10, or lower `MAX_MESSAGES` in the overlay to match.
+
+## 6. P1 + P1b closed (lead, 2026-10-19 00:23Z)
+
+transcriptor `feat/issue3-proxy-chain` @ `0965992` (four commits on `main` `79143f9`: P1 `11e4b0b`, R8 `d5b05b2`,
+R9+R10 `e6dea30`, R10a `0965992`; `proxy_chain.py`, `ytdlp_opts.py`, tests, one `Dockerfile.optimized` COPY line).
+rag-widget `feat/issue3-proxy-chain-env` @ `0c4383b` (k3s overlay only, +11 lines: `YTDLP_PROXY_CHAIN` from the
+optional `proxy-chain` key of Secret `youtube-proxy`). Reviewer: 174 passed / 0 failed / 0 skipped in a detached
+worktree, three reviewer repros pass (cap never exceeded, long and short credentials absent from output), compile
+clean, R8–R10a diffs inspected; nonblocking CRLF on the added COPY line. Lead's independent run (throwaway
+worktree, scratch venv with yt-dlp): 174 passed / 0 failed; compile clean; no short credential in verbose test
+output; overlay render shows exactly the one entry. Three reworks in this phase, all from review (R8 planner-found,
+R9/R10 and R10a reviewer-found). **Closed.** Not verified by anyone: a real proxy or YouTube call, multi-process
+capacity waiting under load. Next: owner D0–D3 (§4), then P3 (Secret + six-video live batch) on the owner's "deploy".
+Both branches unmerged/unpushed.
