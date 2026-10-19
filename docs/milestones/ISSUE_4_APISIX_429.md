@@ -186,3 +186,15 @@ option A, R1 header-only and D1/D2. Reviewer's run: `npx jest --ci --maxWorkers=
 exit 0, including the source/render consistency checks and the unchanged keyed-route hash; the reviewer also reran the compose
 reproduction (its script and output are in the artifacts). Artifacts committed docs-only by the builder at e73fa05 on 70f483f
 (`docs/review/issue-4-p1/01-*`, four files), verified by the planner. Code head for the lead's run and apply: 70f483f; branch tip: e73fa05.
+
+## 9. P1 closed (lead, 2026-10-19 22:40Z)
+
+rag-widget `feat/issue4-apisix-429` code `70f483f` (6 files, +101: one status-429 `response-rewrite` block on each of
+`mcp-shim.json`, `mcp-shim-keyed.json`, `v1-x402-pay.json`, `v1-x402-read.json`, `well-known.json`; `v1-api.json` untouched per §6;
+`x402Edge.test.ts` +51), branch tip `e73fa05` (reviewer artifacts, docs-only). Builder: lint 0/1168, jest 1872/13/0, compose repro
+of both 429 shapes + a 503 control. Reviewer (row `qitem-20261019222252-9598b9a0`): same numbers plus an APISIX 3.13 reproduction of
+four throttle cases (discovery, keyless MCP, x402 pay, x402 read) and a non-429 control. Lead's independent run (throwaway worktree at
+`70f483f`, sequenced): lint **0 / 1168**, jest **118 suites / 1872 passed / 13 skipped / 0 failed**; diff read: scope and the untouched
+keyed route confirmed. **Closed.** Not verified: live at the edge. Deploy = render the APISIX config (`kubernetes/base/apisix/`
++ overlay), `kubectl diff` the ConfigMap/route objects, apply, then reproduce one live 429 (61 keyless `/mcp` calls in a minute and
+the x402 read route) and confirm a keyed `/v1` 429 still carries the app's own problem body. Awaiting the owner's "deploy".
