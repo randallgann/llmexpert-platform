@@ -143,3 +143,12 @@ and `/v1/channels` unchanged.
 - The jest numbers are from the current tree, not a fresh clone.
 - `microsToUsdString` and `videoCountsByChannel` are exported (seen in grep); the builder confirms the import paths compile.
 - No live check of what the dashboard shows today beyond the owner's report.
+
+## 6. Lead rulings (2026-10-19 14:45Z)
+
+- **R1: yes.** `kind: 'channel'` on the four `dashboardController.ts` queries (`:31`, `:36`, `:97`, `:132`) too; "separate things"
+  means the home page's channel count and lists are channel-only as well. One assertion on `getDashboardStats`'s `Channel.count`.
+- **R2: yes**, leave the Knowledge tree and `/channels/:id` untouched; follow-up if the owner wants collections there.
+- **R3 noted.** The count is charged queries; label the column "Queries (charged)" in the view so the number is honest. A
+  `token_transactions.channel_id` column is a separate issue if the owner wants every query counted.
+- D1 accepted (one phase, one branch). Builder: ask for the verify slot before lint/jest.
