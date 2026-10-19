@@ -199,3 +199,8 @@ may switch it). Live check after deploy: keyed + x402 query each return a title,
 `Segment: <start> - <end>`), not three; P1 parses Content/URL/Segment with the optional Type line and strips
 all of it. Only the first partition of a split segment carries the header; the rest take the row title +
 cache start path. Lead: keep the parsed `Type` value in the struct, unused, for the later R4 ruling.
+
+**R7 (lead, 01:05Z, builder flag 4, rework):** header `Segment` values are emitted as `start_seconds` /
+`end_seconds` / `&t=` only when the header `Type` is a video source; uploads and urls get title, `source_id`
+and the header URL only. Flags (1)–(3) accepted (`&t=` on row URLs; `memoryDocumentId` on the internal widget
+`sources` only; a header watch URL is a video URL even without a matching row).
