@@ -12,3 +12,117 @@ emits for `rate-limited`, with `retry_after`), a 429 on `/mcp` is a JSON-RPC err
 (the plugin's window remainder or the configured window), covered by the kubernetes unit tests and one live check after apply.
 Prefer one mechanism (a response-rewrite on status 429 per route group) over per-route copies. Deploy = `kubectl apply` of the rendered
 APISIX config by the lead on the owner's word, with `kubectl diff` first and a live 429 reproduced with a throttle key.
+
+## 1. Baseline (planner, 2026-10-19 22:40Z)
+
+rag-widget `main` @ b5dc2e9 = `origin/main` (verified after fetch). b5dc2e9 is the docs-only review-artifact commit on top of 2ac8aab,
+whose numbers the lead recorded in ISSUE_14 §11: lint 0 errors / 1168 warnings, jest 1861 passed / 13 skipped / 0 failed, build 0.
+Reused as this issue's baseline; no verify run from the planner's seat (host rule). The kubernetes suite that covers the gateway
+config is `tests/unit/kubernetes/x402Edge.test.ts` (20 tests). Bar: 0 / no new warnings / 0 failing / no new skips.
+
+## 2. Investigation (planner, read-only)
+
+### 2.1 Why the body is `{"error_msg": "<string>"}` today
+Every route under `kubernetes/base/apisix/routes/` already sets a JSON `rejected_msg` on `limit-count` (problem+json text on
+`v1-api`, `v1-x402-pay`, `v1-x402-read`, `well-known`; a JSON-RPC error on `mcp-shim`, `mcp-shim-keyed`). The plugin itself wraps
+`rejected_msg` as `{"error_msg": <string>}` with `Content-Type: application/json` and sets no `Retry-After`. So the shape is the
+plugin's envelope, not a wrong string in our config. Nothing in Node is involved: the 429 never reaches api-service or the shim.
+`show_limit_quota_header` is `false` on every route, deliberately: turning it on would put the gateway's backstop `X-RateLimit-*`
+on every response and clobber the per-key headers the app sets (`v1RateLimiter.ts`).
+
+### 2.2 The target shapes
+- `/v1` and `/.well-known/x402`: what `problemDetails.ts:89-103` emits for `problems.rateLimited`: header `Retry-After: <seconds>`,
+  `Content-Type: application/problem+json`, body members `type` (`https://api.llmexpert.io/errors/rate-limited`), `title`
+  (`Too many requests`), `status` (429), `detail`. The app adds `instance` (the request id) and has **no `retry_after` body member**;
+  the contract (`openapi-v1.yaml:1015`, `RateLimited` = `Retry-After` header + `Problem`) agrees. A static rewrite body cannot carry
+  the per-request id, so `instance` is omitted at the gateway; the `request-id` plugin still sets the `X-Request-Id` header.
+- `/mcp`: a JSON-RPC error object, as today's `rejected_msg` already is: `{"jsonrpc":"2.0","error":{"code":-32000,"message":…},"id":null}`,
+  `Content-Type: application/json`.
+
+### 2.3 Mechanism
+APISIX 3.13.0 (`kubernetes/base/apisix.yml:35`, same in compose). `config.yaml` has no `plugins:` allow-list, so the default list is in
+force and `response-rewrite` is available (default-enabled plugin; the builder confirms with `apisix` docs for 3.13 if in doubt).
+`response-rewrite` runs in the header/body filter phases on any response of a matched route, including one `limit-count` produces in
+the access phase, and takes `vars` (`[["status","==","429"]]`) so it fires only on the 429. It can set headers and replace the body.
+This is one mechanism, one plugin block per route; the differing bodies are data. A `global_rule` was considered and rejected: the two
+`/mcp` routes need a different body from the four problem+json routes, and `apply-config.sh` only converges routes.
+
+### 2.4 Retry-After value
+`limit-count` exposes the window remainder only through `X-RateLimit-Reset` with `show_limit_quota_header: true` (rejected, §2.1).
+The packet allows "the configured window": every route has `time_window: 60`, so `Retry-After: 60`, static per route, equal to that
+route's `time_window`. A client waiting the full window is always safe. **D1 (planner): static window.**
+
+### 2.5 Tests and apply path
+`tests/unit/kubernetes/x402Edge.test.ts:26-29` pins `v1-api.json` byte-for-byte (sha256) to the T3-P3 head; this issue edits that file,
+so the pin is re-set deliberately (§4.3). `apply-config.sh --dry-run <dir>` renders the routes with placeholders substituted without
+the admin API. Deploy: the k3s overlay builds the ConfigMap from `kubernetes/base/apisix/` via kustomize; the `apisix-configure` Job
+(`apisix.yml:136-150`) is immutable, so the deploy is: `kubectl diff -k`, delete the job, re-apply, then reproduce a 429.
+No file under `kubernetes/overlays/` carries APISIX route config (only replica/resource patches), so the base routes are the only edit.
+
+## 3. Decisions and rulings
+
+- **D1 (planner):** `Retry-After` = the route's `time_window` (60), static. See §2.4.
+- **D2 (planner):** keep today's `rejected_msg` on every route unchanged. If the rewrite ever does not fire, the client still gets a
+  429 with JSON text inside `error_msg`, which is today's behaviour, never worse.
+- **R1 (lead to rule):** the packet says "with `retry_after`". The app and the contract carry it only as the header. Default: header
+  only, body = `type/title/status/detail`. Say yes if you want a `retry_after: 60` extension member in the body too (the `Problem`
+  schema allows extension members; the lead would add it to the contract example).
+- **R2 (lead to rule):** the local reproduction in §4.5 brings up the compose gateway stack (etcd, apisix, configure one-shot, edge,
+  redis). On the 16 GB host that counts as a heavy step: the builder asks for the slot. Default: run it. If you would rather the live
+  check after apply be the only proof, say so and the builder skips §4.5.
+- **Escalate, don't improvise:** if the rewrite does not replace the `limit-count` body in §4.5 (or live), stop; the fallback would be a
+  `serverless-pre-function` in the `header_filter`/`body_filter` phase, which is a different mechanism and the lead's call.
+
+## 4. Phase P1 (single phase) — builder
+
+Branch `feat/issue4-apisix-429` off `origin/main` b5dc2e9 (fetch first; local `main` in the shared checkout may be stale; check
+`git branch --show-current` before each commit). Files: the six route JSONs and `tests/unit/kubernetes/x402Edge.test.ts` (or a new
+sibling test file). Nothing under `src/`, no contract edit.
+
+1. **Add `response-rewrite` to every route that has `limit-count`** (all six), placed after `limit-count` in `plugins`:
+   ```json
+   "response-rewrite": {
+     "vars": [["status", "==", "429"]],
+     "headers": { "set": { "Content-Type": "application/problem+json", "Retry-After": "60" } },
+     "body": "{\"type\":\"https://api.llmexpert.io/errors/rate-limited\",\"title\":\"Too many requests\",\"status\":429,\"detail\":\"<this route's detail text, verbatim from its rejected_msg>\"}"
+   }
+   ```
+   For `mcp-shim.json` and `mcp-shim-keyed.json`: `Content-Type: application/json` and `body` = the route's JSON-RPC `rejected_msg`
+   text verbatim. Keep `rejected_msg`, `rejected_code` and everything else as is (D2). Keep `desc` ≤ 256 chars. The `vars` operand
+   spelling (`"429"` as a string) follows the plugin docs; confirm against the 3.13 docs and keep the test in step with what you ship.
+2. **Render check:** `kubernetes/base/apisix/apply-config.sh --dry-run <scratch dir>` renders all six with valid JSON (`python3 -m json.tool`).
+3. **Tests** (`tests/unit/kubernetes/x402Edge.test.ts`, new `describe('429 bodies (issue #4)')`), driven by the route files on disk:
+   - every route file whose `plugins` has `limit-count` also has `response-rewrite` with `vars` exactly `[["status","==","429"]]`;
+   - `headers.set['Retry-After']` equals `String(limit-count.time_window)` for that route;
+   - `/mcp*` routes: `Content-Type` is `application/json` and `JSON.parse(body)` matches `{ jsonrpc: '2.0', error: { code: -32000 }, id: null }`;
+   - all other routes: `Content-Type` is `application/problem+json` and `JSON.parse(body)` equals
+     `{ type: 'https://api.llmexpert.io/errors/rate-limited', title: 'Too many requests', status: 429, detail: <string> }` with no other
+     members (R1 default), and `detail` equals `JSON.parse(rejected_msg).detail` (the two texts stay in step);
+   - the existing `it.each` at `:33-42` for `/mcp` keeps passing unchanged;
+   - **re-pin** `:26-29`: replace the sha256 with the new `v1-api.json` digest and retitle the test
+     "the keyed v1-api route is byte-for-byte the issue #4 head (T3-P3 + the 429 rewrite)". Also assert, structurally, that
+     `forward-auth`, `proxy-rewrite` and `limit-count` on `v1-api.json` deep-equal their pre-change values (copy them into the test as
+     literals from b5dc2e9) so the pin's original purpose, "x402 never touched the keyed route", survives the re-pin.
+   - the compose dry-run test, if the suite already runs `apply-config.sh --dry-run` (it imports `execFileSync`), continues to pass.
+4. **Verify (one slot, ask the lead first):** `npm run lint`, then `npx jest --maxWorkers=2` with `NODE_OPTIONS=--max-old-space-size=2048`.
+   Bar: §1.
+5. **Local reproduction (R2 default yes; ask the lead for the slot; it is a separate slot from step 4):**
+   `docker compose up -d apisix-etcd apisix apisix-configure edge redis api-service` (per `docker-compose.yml:149-220`, trust mode on),
+   wait for the configure one-shot to exit 0, then 61 × `curl -si http://localhost:8080/.well-known/x402` and check the 61st:
+   `HTTP/1.1 429`, `Content-Type: application/problem+json`, `Retry-After: 60`, body = the §4.1 problem object; then 61 × a keyless
+   `POST http://localhost:8080/mcp` (any JSON body) and check the 61st: 429, `application/json`, JSON-RPC error, `Retry-After: 60`.
+   Paste both final responses (headers + body) in the handoff note. `docker compose down` afterwards (the Docker hygiene rule's
+   prune is the lead's step after a deploy, not yours; do not prune).
+6. **Handoff note:** branch + head, lint/jest numbers, the dry-run result, the two reproduced 429s (or that R2 was ruled no), the new
+   sha, and anything that contradicted this plan.
+
+Deploy (lead, owner's word): `kubectl diff -k kubernetes/overlays/k3s`, `kubectl -n rag-widget delete job apisix-configure
+--ignore-not-found`, apply, wait for the job; live: a throttle key against `/v1` (600/min is impractical; the `/.well-known/x402` and
+keyless `/mcp` routes at 60/min reproduce it with the same mechanism) → 429 + problem+json + `Retry-After: 60`; the keyed `/v1` route's
+normal 200 path unchanged (`GET /v1/channels` with a key).
+
+## 5. Not verified by the planner
+- No command run beyond git reads and file reads; baseline numbers are the lead's at 2ac8aab (§1).
+- That `response-rewrite` fires on a `limit-count` 429 is from the plugin's documented phases, not from a run here; §4.5 / the live check
+  is the proof, and §3 says what to do if it does not.
+- The `vars` operand spelling for a numeric status in 3.13 (string `"429"` per docs) is the builder's to confirm.
