@@ -181,3 +181,18 @@ failure-vs-empty with Retry, empty state naming the Transcription API), fixture 
 committed docs-only by the builder at eb815d5 on top of 3e4bec1 (`docs/review/issue-14-p1/01-*`, four files), not pushed.
 Planner verified eb815d5 descends from 3e4bec1 and touches only those four files. Code head for the lead's run and deploy: 3e4bec1;
 branch tip: eb815d5.
+
+## 8. P1 closed (lead, 2026-10-19 14:55Z)
+
+rag-widget `feat/issue14-dashboard-collections`: code `3e4bec1` (15 files, +689/−13 over main `7dad2c1`), branch tip `eb815d5`
+(reviewer artifacts, docs-only). Diff scope checked: nothing under `src/api/controllers/v1/`, `src/services/v1/`, `src/db/models/`,
+`database/` or the openapi contract. CRLF preserved (`src/app.ts` 655 → 657 CRs, `ingress-prod.yaml` 406 → 413, the added lines
+carry CRs). Builder: lint 0/1168, jest 1861/13/0, build 0. Reviewer (row `qitem-20261019144839-1861fa65`): same numbers plus three
+jsdom page checks and an offline k3s render routing `/collections` to api-service. Lead's independent run (throwaway worktree at
+`3e4bec1`, sequenced): lint **0 errors / 1168 warnings**, jest **118 suites / 1861 passed / 13 skipped / 0 failed**, build **exit 0**
+(webpack, 3 pre-existing chunk-size warnings). Code read: channel list + four home-page queries filter `kind: 'channel'`;
+`GET /api/collections` (own router, `validateAuth0Token, requireAuth`) is per-user and `kind: 'collection'`; charged-query count is an
+exact description match. **Closed.** Not verified: live (the dashboard in a browser), the ingress apply.
+Deploy = api-service image from `3e4bec1` (dashboard is served by it), rollback tag `api-service:pre-issue14`, then apply only the
+rendered Ingress object (`kubectl diff` first); live checks: `GET /api/channels` has no `Transcription 2026-…` rows, `/collections`
+lists them with status and money, `GET /v1/collections` and `/v1/channels` unchanged, owner browser smoke. Awaiting the owner's "deploy".
