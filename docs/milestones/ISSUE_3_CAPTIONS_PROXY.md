@@ -180,3 +180,13 @@ skipped when arm A wins.
 
 Planner did not verify: anything live; vendor prices beyond the review sites linked; that pods on the k3s host
 can reach a tailnet address (P2's own check); the Webshare plan type (D0).
+
+## 5. Lead rulings and clearance (2026-10-19 00:10Z)
+
+R1–R7 accepted as recommended (file-backed flock'd state under `TMPDIR`; `attempts` caps the chain; P1b in the
+same packet on a second rag-widget branch, overlay only; P1 starts now; the probe goes through the chain;
+300 s cooldown / 1800 s slot TTL; P2 skipped if arm A wins). **P1 + P1b cleared for the builder.** The rag-widget
+branch is a normal branch off `main` (`9669699`); the builder may switch the shared rag-widget tree, the lead
+will not. Owner decisions D0–D3 are carried to the owner in chat; P0 runs on the owner's laptop and nothing
+live changes until D3. Lead's note: the P0 script must be run with the proxy URL in a shell variable only, and
+the live batch in §3.4 is a lead action on the owner's "deploy" after the Secret exists.
