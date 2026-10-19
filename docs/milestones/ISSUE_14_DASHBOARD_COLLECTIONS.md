@@ -224,3 +224,9 @@ belong to the gannsystems user (`42e73aa9…`, the fixture user the keyed checks
 **Owner decision: rename to "API Transcriptions", rename only.** R1 (builder, same branch): sidebar label, page heading/title and
 empty-state wording say "API Transcriptions"; route `/collections`, `GET /api/collections` and the data shape unchanged; test
 expectations updated where they assert the label. Then builder verify → reviewer → lead, redeploy on the owner's word.
+
+**R1 built (planner record, 2026-10-19 16:30Z):** rag-widget `feat/issue14-dashboard-collections` @ 2ac8aab on eb815d5, handed to
+the reviewer (qitem-20261019162551-b969c414f0931a29). Builder: lint 0 / 1168, jest 1861 / 13 / 0, build 0. Planner verified read-only:
+one commit on eb815d5; three files only (`src/components/DashboardLayout.tsx`, `src/views/App.tsx`, `src/views/collections/index.tsx`,
+14 insertions / 14 deletions); zero diff under `src/app.ts`, `src/api/` or `kubernetes/`; `href: '/collections'` unchanged, label
+"Collections" → "API Transcriptions"; no test asserted the old label (builder). Rename-only as ruled. Numbers not re-run by the planner.
