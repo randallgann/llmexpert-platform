@@ -204,3 +204,11 @@ branch is a normal branch off `main` (`9669699`); the builder may switch the sha
 will not. Owner decisions D0–D3 are carried to the owner in chat; P0 runs on the owner's laptop and nothing
 live changes until D3. Lead's note: the P0 script must be run with the proxy URL in a shell variable only, and
 the live batch in §3.4 is a lead action on the owner's "deploy" after the Secret exists.
+
+**R8 (lead, 2026-10-19 00:15Z, rework before clearance):** cooldown governs provider ordering and skipping
+only. When no other provider is available, the last-resort call runs that provider with its full attempts
+budget (the captions `attempts=1` cap still limits the call to one). Back-compat for the single-webshare
+config is then exact: an audio download after another job's exhaustion still gets its 10 attempts, as on
+2026-10-17 when those downloads succeeded on retry. Test required: single provider, cooled, download call →
+full budget. Builder flags (2) success clears cooldown and (3) bad chain JSON fails at job time: accepted for
+P1; (3) noted as a later startup-validation item.
