@@ -180,3 +180,9 @@ on the three problem routes and `application/json` on the two `/mcp` routes; eac
 numeric `429` in `vars` (the plan guessed the string spelling); the reproduction shows the numeric form fires on 3.13, which resolves
 §5's caveat. Not verified by the planner: the lint/jest numbers and the reproduction itself (builder's run; the reviewer's and lead's
 follow, one slot at a time).
+
+**Reviewer (22:23Z):** cleared at 70f483f, no blocking findings, no implementation edited; reviewed the six-file diff against R3
+option A, R1 header-only and D1/D2. Reviewer's run: `npx jest --ci --maxWorkers=2` 118 suites passed / 1 skipped, 1872 / 13 / 0,
+exit 0, including the source/render consistency checks and the unchanged keyed-route hash; the reviewer also reran the compose
+reproduction (its script and output are in the artifacts). Artifacts committed docs-only by the builder at e73fa05 on 70f483f
+(`docs/review/issue-4-p1/01-*`, four files), verified by the planner. Code head for the lead's run and apply: 70f483f; branch tip: e73fa05.
