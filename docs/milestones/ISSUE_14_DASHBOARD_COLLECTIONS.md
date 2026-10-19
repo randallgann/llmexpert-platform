@@ -230,3 +230,8 @@ the reviewer (qitem-20261019162551-b969c414f0931a29). Builder: lint 0 / 1168, je
 one commit on eb815d5; three files only (`src/components/DashboardLayout.tsx`, `src/views/App.tsx`, `src/views/collections/index.tsx`,
 14 insertions / 14 deletions); zero diff under `src/app.ts`, `src/api/` or `kubernetes/`; `href: '/collections'` unchanged, label
 "Collections" → "API Transcriptions"; no test asserted the old label (builder). Rename-only as ruled. Numbers not re-run by the planner.
+
+**R1 reviewer (16:26Z):** cleared at 2ac8aab, no blocking findings; text-only delta, so no heavy verify rerun and no reviewer slot
+consumed (the P1 gates at 3e4bec1 stand for behaviour; the lint/jest/build numbers are the builder's). Artifact committed docs-only
+by the builder at b5dc2e9 on 2ac8aab (`docs/review/issue-14-p1/02-rename-reviewer.md`), verified by the planner. Code head for the
+lead's run and redeploy: 2ac8aab; branch tip: b5dc2e9.
