@@ -133,6 +133,13 @@ chain-wide cap (`attempts`, the captions budget of 1) ends the call first, **no*
 429 must not put today's only provider on cooldown and starve the audio download for 300 s. Tests 1, 2 and 6 read
 with this semantics.
 
+**Erratum (planner, 2026-10-19 00:16Z):** "when every provider is cooling down, the chain still tries the first one
+once" is wrong for today's single-provider config: one job that exhausts the pool would leave every download in the
+next 300 s with one attempt instead of `YTDLP_BOT_CHECK_ATTEMPTS`, and the 2026-10-17 batch's audio downloads (which
+succeeded on retry) would have failed. Proposed **R8**: cooldown governs ordering and skipping only; the last-resort
+call (no other provider available) runs that provider with its **full** `attempts` budget. The captions cap still
+limits the call to one attempt in total. Builder flagged this at review (11e4b0b); the lead rules.
+
 ### 3.2 P1 tests (`tests/test_proxy_chain.py` + `tests/test_ytdlp_opts.py`, offline, `monkeypatch` + `tmp_path` for `TMPDIR`)
 
 1. ordering: two static providers, first fails with a 429 → second is used; `report` outcomes recorded.
