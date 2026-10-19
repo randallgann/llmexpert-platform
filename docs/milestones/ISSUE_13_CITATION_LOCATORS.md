@@ -188,3 +188,8 @@ type derivation is a later ruling and the contract says so. R5 add `locator.end_
 rag-widget branch off `main` `0c4383b` (the shared tree is on `feat/issue3-proxy-chain-env` = main; the builder
 may switch it). Live check after deploy: keyed + x402 query each return a title, a watch URL with `&t=`, and
 `start_seconds`; the dashboard still renders citations.
+
+**Shape note (builder, 01:02Z, accepted):** the import header is four lines (`Content:`, `URL:`, `Type:`,
+`Segment: <start> - <end>`), not three; P1 parses Content/URL/Segment with the optional Type line and strips
+all of it. Only the first partition of a split segment carries the header; the rest take the row title +
+cache start path. Lead: keep the parsed `Type` value in the struct, unused, for the later R4 ruling.
