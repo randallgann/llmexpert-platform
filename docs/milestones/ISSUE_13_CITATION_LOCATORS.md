@@ -42,6 +42,12 @@ Segment: <StartTime:F1> - <EndTime:F1>
 into several partitions only the first carries the header; the rest take the header-absent path (Video row title +
 cache `start_seconds`), which §4.1 already covers.
 
+**The partition text starts with a UTF-8 BOM (planner, 2026-10-19 01:52Z, from the P1 live check, §9):**
+`TranscriptImportController.cs:290` writes each partition through `new StreamWriter(stream, Encoding.UTF8, leaveOpen: true)`;
+the static `Encoding.UTF8` emits the preamble, so every persisted snippet begins with `\uFEFF` before `Content: `.
+P1 (R8, `cb521fb`) skips a leading BOM/whitespace before parsing and strips it from header-less snippets too. P2 item 0
+stops writing it.
+
 **Uploads carry no time (planner, 2026-10-19 01:08Z, proof for R7):** the document pipeline sets
 `start_time: index, end_time: index + 1` per chunk (`rag-widget/src/services/processing/documentProcessor.ts:344-345`,
 comment "Using index as time"), and the content_source import forwards them unchanged
@@ -132,6 +138,9 @@ unchanged, tests.
 
 ### 4.2 P2 — chat-copilot `feat/issue13-citation-fields` off `main` @ `08d6e95`
 
+0. (added 01:52Z, from R8) `TranscriptImportController.cs:290`: write partitions with `new UTF8Encoding(false)` so new
+   imports carry no BOM. Existing partitions keep theirs (no re-ingest; P1 tolerates both). Test: the uploaded stream's
+   first bytes are `Content: `, not `EF BB BF`.
 1. `CitationSource` gains nullable `DocumentId, ContentId, ContentTitle, ContentUrl, StartSeconds, EndSeconds`
    (`double?`), and a `FromKernelMemoryCitation(Citation citation, Citation.Partition partition)` overload that fills
    them from `citation.DocumentId` and the partition tags `content_id, content_title, content_url, start_time,
