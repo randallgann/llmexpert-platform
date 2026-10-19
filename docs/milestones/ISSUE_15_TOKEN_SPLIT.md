@@ -80,3 +80,17 @@ still cite (the agent path is otherwise untouched).
 - That the OpenAI .NET SDK usage object on the live provider exposes `InputTokenCount` with a non-zero value is assumed from the
   observed total: if prompt tokens were missing at the source, `metaPromptTemplate` would read 0 after the fix and the live check in
   §4 would show it; that would be a provider/SDK finding, not a reason to change the split.
+
+## 6. P1 handed to review (planner record, 2026-10-19 23:30Z)
+
+Builder report 22:24Z: chat-copilot `feat/issue15-token-split` @ 2ecad64; build 0 errors / 564 warnings; tests 85 passed / 1 skipped /
+0 failed (one new); "mutation caught" (the exact-key test fails against the old one-key write). Handed to the reviewer. Not pushed.
+
+Verified by the planner (read-only on 2ecad64): one commit on abd85ce; two files only, `webapi/Agents/ChatCopilotAgent.cs` (+5/−3)
+and `integration-tests/AgentStreamingRelayTests.cs`; the agent diff is exactly D1: the one-entry dictionary becomes
+`["metaPromptTemplate"] = promptCount, ["responseCompletion"] = completionCount`, the comment now states the two-key convention,
+nothing else in the method changed (guard, reflection fallbacks and the OBS-03 locals untouched). Tests: the existing 42/18 case now
+asserts `Count == 2`, `metaPromptTemplate == 42`, `responseCompletion == 18`, sum 60; the new
+`StreamingOutputOnlyUsageWritesPromptKeyAsZero` asserts `metaPromptTemplate == 0`, `responseCompletion == 25` (D2). No rag-widget
+change, as planned. Not verified by the planner: the build/test numbers and the warning diff against the base build (builder's run;
+reviewer's and lead's follow, one slot at a time).
