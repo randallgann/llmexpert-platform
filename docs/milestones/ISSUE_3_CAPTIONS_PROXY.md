@@ -246,3 +246,11 @@ output; overlay render shows exactly the one entry. Three reworks in this phase,
 R9/R10 and R10a reviewer-found). **Closed.** Not verified by anyone: a real proxy or YouTube call, multi-process
 capacity waiting under load. Next: owner D0–D3 (§4), then P3 (Secret + six-video live batch) on the owner's "deploy".
 Both branches unmerged/unpushed.
+
+## 7. Parked (owner, 2026-10-19 00:35Z)
+
+Owner: "park #3, merge the branches, go to #13" — the pipeline works; this is a cost item whose value depends on
+D2 and on volume. Branches merged as inert back-compat code (no `proxy-chain` Secret key → chain = the existing
+single pool, behaviour unchanged): transcriptor `main` `79143f9` → `adb09d4`, rag-widget `main` `9669699` →
+`0c4383b`, both fast-forward by refspec, branches pushed. Not deployed (no image rebuilt; P3 not run). To resume:
+answer D0–D3 (§2/§4), create the Secret key, then P3 (§3.4). GitHub #3 stays open, labelled parked.
