@@ -174,3 +174,10 @@ with `transactionType: 'consumption'`, `ingestJobId: null`, grouped by descripti
 imported from `./v1/v1ChannelController`; CR counts `src/app.ts` 655 → 657 and `ingress-prod.yaml` 406 → 413, matching the lines
 added. Not verified by the planner: the lint/jest/build numbers (builder's run; reviewer's and lead's runs follow, one at a time),
 the rendered page, and `microsToUsdString`'s import path (`services/pricing/pricingService`, builder's choice; compiles per build 0).
+
+**Reviewer (14:48Z):** cleared at 3e4bec1, no blocking findings, no implementation edited. Reviewer's run: `npx jest --ci --maxWorkers=2`
+118 suites pass / 1 skipped, 1861 / 13 / 0, exit 0; plus three jsdom checks on the real Collections component (populated table,
+failure-vs-empty with Retry, empty state naming the Transcription API), fixture kept only as `.txt` in the artifacts. Artifacts
+committed docs-only by the builder at eb815d5 on top of 3e4bec1 (`docs/review/issue-14-p1/01-*`, four files), not pushed.
+Planner verified eb815d5 descends from 3e4bec1 and touches only those four files. Code head for the lead's run and deploy: 3e4bec1;
+branch tip: eb815d5.
