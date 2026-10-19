@@ -1,0 +1,180 @@
+# Issue #13 — citation locators are empty (rag-widget + chat-copilot)
+
+Packet `qitem-20261019005259-f8e8890d8c4b849c` (lead → planner, 2026-10-19 00:52Z). GitHub issue
+randallgann/llmexpert-platform#13. Repos: rag-widget `main` @ `0c4383b`, chat-copilot `main` @ `08d6e95`.
+Hard stops per CLAUDE.local.md (no push, no deploy, no secrets, no transcriptor edits).
+
+## 1. Baseline (planner, 2026-10-19, both trees clean)
+
+| repo | item | value |
+|---|---|---|
+| rag-widget | lint | `npm run lint` → **0 errors, 1168 warnings** (the T1 bar) |
+| rag-widget | citations suite | `npx jest --ci tests/unit/services/v1/v1QueryService.citations.test.ts` → **13 passed** (the table P1 extends) |
+| rag-widget | full jest | not rerun by me; the lead's last full run was 116 suites / 1820 passed / 13 skipped / 0 failed (T4 §15.3, reskin branch, same tree) — builder records the full number |
+| chat-copilot | build / tests | not rerun by me; **564 warnings / 0 errors, 70 passed / 1 skipped** per `ISSUE_2_CITATIONS.md` §1 + §5 at `497f0a5` (`08d6e95` is docs-only on it) |
+
+## 2. Investigation (verified at the heads above)
+
+**What is persisted today.** chat-copilot's `CitationSource` (`webapi/Models/Storage/CitationSource.cs`) has only
+`Link, SourceContentType, SourceName, Snippet, RelevanceScore`; `FromKernelMemoryCitation(citation, text, relevance)`
+(`:42-54`) copies them from the Kernel Memory `Citation`, which also exposes `DocumentId`, `FileId`, `Index`,
+`SourceUrl` and, per partition, `Tags` (KM Abstractions 0.98.250508.3 XML doc) — none of which is kept. Both
+construction sites have the partition in hand: `Agents/AgentMemoryPlugin.cs:277-280` and
+`Plugins/Chat/KernelMemoryRetriever.cs:315-318` call it with `result.Citation, result.Memory.Text, result.Memory.Relevance`,
+where `result.Memory` is the `Citation.Partition` carrying the import tags.
+
+**What the import writes.** Every current rag-widget import goes to `POST /api/memory/import-content`
+(`transcriptMemoryService.ts:1232`); the legacy `import-transcript` (`video_<id>_<NNN>`) is no longer called.
+`TranscriptImportController.cs:276` sets `documentId = $"content_{request.ContentId}_{i:000}"`; `:280-286` prefixes
+the partition text with a header:
+
+```
+Content: <ContentTitle>
+URL: <ContentUrl>
+Segment: <StartTime:F1> - <EndTime:F1>
+
+<segment text>
+```
+
+and `:308-330` tags each partition with `content_id, content_title, content_url, start_time, end_time,
+timestamp_position, content_type, channel_id, user_id, import_id` (+ `channel_name`, `upload_date` when known).
+rag-widget sends, on the video path (`transcriptMemoryService.ts:751-760`): `contentId = completion.video_id ?? video.id`
+("frequently a DB UUID", `:628`; a YouTube id for older imports), `contentTitle = video title`,
+`contentUrl = watch URL`, `startTime/endTime` per segment; on the content_source path (`:466-469`):
+`contentId = content_source id`, `contentUrl = content://<source_type>/<id>` (not a watch URL).
+
+So the KM link rag-widget receives is `<index>/<documentId>/<fileId>` =
+`cc-<user>-<ctx>-default/content_<ref>_<NNN>/<hash>` (matches ISSUE_2 §6), `SourceName` = `content_<ref>_<NNN>.txt`,
+and the snippet starts with the header above. **Everything the goal needs is already in the persisted message**:
+`<ref>` (video uuid or YouTube id) and `<NNN>` in the link, the title, the watch URL and the exact start/end
+seconds in the snippet header.
+
+**Why the mapper yields nothing.** `v1QueryService.ts:216` `DOCUMENT_ID = /^video_(<uuid>|<ytid>)_(\d{3})$/` is
+tested against `source.documentId`, which `widgetService.ts:467` sets to `citation.link` (the whole KM path). It
+never matches, so `source_id` falls through as the raw link, `title` stays `content_…txt`, `fromVideoDoc` is
+false, and the video lookup, `locator.url` and the cache-based `start_seconds` (`citationLocator.ts`) are all
+skipped. The resolution pipeline behind the regex is intact and tested (13 cases).
+
+**Consumers of the persisted citations.** rag-widget `widgetService.fetchLatestAssistantMessage` (`:482-534`) is
+the only reader; chat-copilot has no `webapp/` in this checkout, and no rag-widget view renders
+`relevanceScore`/`documentId` (`src/views` grep: only "content sources" pages). The embeddable-widget controllers
+pass `result.sources` through unchanged (`widgetChatController.ts:898,934`, `publicWidgetController.ts:284`), so
+additive fields on the persisted citation cannot break them. The MCP shim's `query_collection` is a pass-through
+of the `/v1` body (`mcp-shim/src/tools.ts:379-400`): no change there.
+
+## 3. Decision 1: where the identity travels — **both, (b) then (a)**
+
+- **(b) first, rag-widget only (P1):** parse the document id out of the KM link (or `SourceName`), accept the
+  `content_` prefix, and read title / URL / start–end from the snippet header. Ships the whole goal for YouTube
+  content with no chat-copilot deploy, exact `start_seconds` without a cache read, and keeps the cache lookup as
+  the fallback. Stopgap only in the sense that it depends on the header format the import writes.
+- **(a) second, chat-copilot (P2):** carry the tags on `CitationSource` so the identity is structured, uploads get a
+  title without parsing, and the header can change later without breaking `/v1`. rag-widget P1 already prefers
+  these fields when present, so P2 is chat-copilot only.
+
+## 4. Phase plan
+
+### 4.1 P1 — rag-widget `feat/issue13-citation-locators` off `main` @ `0c4383b`
+
+Files: `src/services/widget/widgetService.ts` (`PersistedCitation` + `fetchLatestAssistantMessage` + the
+`sources` mapping), `src/services/v1/v1QueryService.ts` (`mapCitations`), `src/services/v1/citationLocator.ts`
+unchanged, tests.
+
+1. `PersistedCitation` gains optional `documentId, contentId, contentTitle, contentUrl, startSeconds, endSeconds`
+   read from the persisted JSON when present (P2 will write them; today absent). `sources[]` items gain the same
+   optional fields plus `link` (raw) so the mapper sees both the parsed and the structured form. `documentId`
+   stays `citation.link || citation.sourceName` for compatibility (widget controllers pass it through).
+2. `mapCitations`:
+   - **document id**: the structured `documentId` if present, else the middle path segment of `link`
+     (`<index>/<documentId>/<fileId>`, split on `/`, exactly three parts), else `sourceName` minus `.txt`;
+     `DOCUMENT_ID` becomes `/^(?:video|content)_(<uuid>|<ytid>)_(\d{3})$/i`. Any other id falls through raw, as today.
+   - **header**: when the snippet starts with `Content: ` parse the three lines (`Content:`, `URL:`,
+     `Segment: <start> - <end>`); strip them (and the blank line) from `snippet` (ruling R2). Values: `title`
+     (structured `contentTitle` first, then header, then the Video row's `title`, then today's `sourceName`),
+     `url` (structured `contentUrl`, then header), `start/end` (structured, then header, then the cache lookup
+     `segmentStartsFor` as today).
+   - **locator**: `url` = the watch URL when the header/structured URL is `http(s)://` (a `content://` URL is never
+     emitted; `url` absent), with `&t=<floor(start)>` appended when `start_seconds` is known (ruling R3); the Video
+     row lookup still runs for `fromVideoDoc` ids and wins for `url` when the header has none; `start_seconds` =
+     the number (one decimal as imported).
+   - `source_id` = `<ref>` as today (video uuid / YouTube id / content_source id); dedupe unchanged.
+3. Never fails the answer: a malformed header → no header values, the existing paths apply.
+4. Tests (`tests/unit/services/v1/v1QueryService.citations.test.ts`, extend the table; `tests/unit/services/widget/widgetService.citations.test.ts`):
+   - link `cc-u-c-default/content_<uuid>_007/abc` + header snippet → `source_id` uuid, `title` from header,
+     `locator.url` `…watch?v=<yt>&t=12`, `start_seconds 12.3`, snippet without the header; no cache read made.
+   - same with `sourceName` only (no link) and with a YouTube-id ref.
+   - structured fields present (P2 shape) win over the header.
+   - header absent → Video row title + cache `start_seconds` (today's R6 path), `&t=` from it.
+   - `content://` URL (upload) → `source_id` = content id, title from header, no `url`.
+   - legacy `video_<id>_NNN` ids: the 13 existing cases unchanged.
+   - malformed `Segment:` line → no `start_seconds` from the header, cache fallback still tried.
+   - widgetService: the persisted JSON with and without the new fields maps to `sources` with them optional.
+5. Done: lint 0 errors, no new warnings over 1168; full `npx jest --ci` 0 failed, 13 skipped, no new failures;
+   committed on the branch, unpushed; handoff lists what was not verified (no live chat-copilot).
+6. Live (lead, after the rag-widget deploy): keyed `POST /v1/collections/b9d2edf4/query` → each citation has
+   `source_id` (uuid), `title` "Me at the zoo", `locator.url` `https://www.youtube.com/watch?v=jNQXAC9IVRw&t=<n>`,
+   `locator.start_seconds`; keyed `/v1/query` on channel `cc29b8c3` → same shape, ≥ 1 citation with a `t=`;
+   keyless x402 `$0.05` `query_collection` over MCP from the throwaway buyer on `d7a35b6c` → same shape, settles;
+   the dashboard widget chat still answers with `sources` (unchanged fields).
+
+### 4.2 P2 — chat-copilot `feat/issue13-citation-fields` off `main` @ `08d6e95`
+
+1. `CitationSource` gains nullable `DocumentId, ContentId, ContentTitle, ContentUrl, StartSeconds, EndSeconds`
+   (`double?`), and a `FromKernelMemoryCitation(Citation citation, Citation.Partition partition)` overload that fills
+   them from `citation.DocumentId` and the partition tags `content_id, content_title, content_url, start_time,
+   end_time` (parse `F1` with invariant culture; missing/garbage → null). The three-argument overload stays.
+2. Both construction sites (`AgentMemoryPlugin.cs:277`, `KernelMemoryRetriever.cs:315`) use the new overload.
+   Persisted JSON is additive (System.Text.Json camelCase, as `tokenUsage`/`citations` already are); the
+   filesystem chat store needs no migration.
+3. Tests (`integration-tests/`, NSubstitute; fixture `DualCollectionMemoryTests.cs:192-209` plus the tags):
+   overload fills every field from tags; absent tags → nulls and the legacy five fields unchanged; the
+   `AgentPreRetrievalTests` T1 bot message's citation carries `contentUrl` and `startSeconds`; JSON round-trip
+   shows camelCase names rag-widget P1 reads.
+4. Done: `dotnet build --no-incremental` 0 errors ≤ 564 warnings; tests 0 failed, 1 skipped, 70 + new; one line
+   in chat-copilot `CLAUDE.md`; unpushed.
+5. Live (lead, after the chat-copilot deploy; RWO PVC rollout note from issue #2 applies): `GET /chats/{id}/messages`
+   for a fresh keyed query shows the new fields; `/v1` citations unchanged in shape (P1 now reads the structured
+   fields); the two phrasings from ISSUE_2 §4 still cite.
+
+Deploy order: P1 (rag-widget image) first and verify; P2 later, independently.
+
+## 5. Decision 3: contract wording (`openapi/openapi-v1.yaml`, lead edits)
+
+`CitationBase.source_id` description →
+"The cited source's id in LLMExpert: the video's id (or its YouTube id for imports made before T0) when the
+citation resolves to a video of the queried collection or channel; the content source's id for an uploaded
+document; otherwise the retriever's document id."
+
+`CitationBase.title` → add `description: The video or document title as imported.`
+
+`CitationBase.snippet` → add `description: The cited passage, without the import header.`
+
+`VideoCitation.locator.start_seconds` description →
+"Start offset of the cited passage in seconds, from the imported segment (exact) or the transcript cache (T2).
+Absent only when neither is available."
+
+`VideoCitation.locator.url` description →
+"The video's watch URL, with `&t=<seconds>` when `start_seconds` is known. Absent when the citation did not
+resolve to a video (for example an uploaded document)."
+
+Add `VideoCitation.locator.end_seconds` (number, optional): "End offset of the cited passage in seconds, when the
+import recorded it." (ruling R5; P1 emits it only if accepted.)
+
+Example for `VideoCitation`: `{ "type": "video", "source_id": "6f1c…", "title": "Me at the zoo",
+"snippet": "…the elephants…", "score": 0.81, "locator": { "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw&t=12",
+"start_seconds": 12.3 } }`.
+
+## 6. Rulings requested
+
+- **R1** both fixes in order, P1 rag-widget now, P2 chat-copilot after (recommended).
+- **R2** strip the import header from `/v1` `snippet` (recommended; the widget `sources.snippet` stays as persisted).
+- **R3** `&t=` carries `floor(start_seconds)` as an integer (YouTube accepts integers; recommended).
+- **R4** uploads: `source_id` = content source id, title from the header, no `url`; the citation `type` stays
+  `video` until a type-derivation ruling (out of scope here; note for the contract).
+- **R5** add `locator.end_seconds` to the contract (recommended; cheap, the import already records it).
+- **R6** P2 field names as in §4.2 (camelCase on the wire: `documentId, contentId, contentTitle, contentUrl,
+  startSeconds, endSeconds`).
+
+Planner did not verify: the full rag-widget jest run and the chat-copilot build/tests (recorded numbers reused);
+anything live; that every live collection was imported through `import-content` (a pre-T0 `video_` document still
+maps as before).
