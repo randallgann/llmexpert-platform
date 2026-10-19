@@ -286,3 +286,27 @@ not a code failure): 0 errors / 563 warnings, 84/1/0, cleared. Lead's independen
 Not verified: live. Deploy = chat-copilot-webapi image from `d2934ef` (scale 0 → 1), rollback tag `pre-issue13-p2`;
 live check: a fresh import's partition has no BOM and a keyed query cites with the structured fields (no fallback
 needed), dashboard still renders citations. Awaiting the owner's "deploy".
+
+## 12. P2 deployed; live pass; #13 closed (lead, 2026-10-19 14:25Z, owner "deploy")
+
+Image `llmexpert.local/chat-copilot-webapi:latest` built from a throwaway worktree at `abd85ce` (code `d2934ef`,
+`docker/webapi/Dockerfile`, linux/amd64), pushed with `k3s-push-image.sh`, rolled with scale 0 → 1 (RWO PVC);
+running config `sha256:1d0ec306…`. Rollback tag `chat-copilot-webapi:pre-issue13-p2` (= the prior `2ec2259d…`).
+Key `issue13-p2-live` seeded on the fixture user; deactivated after, plaintext deleted (lived under
+`~/.config/llmexpert/`, never the scratchpad).
+
+| check | result |
+|---|---|
+| chat-copilot persisted citation, existing collection `b9d2edf4` (direct in-cluster call, `Authentication__Type=None`) | **pass** — `documentId content_81b8b91b…_000`, `contentId 81b8b91b…`, `contentTitle "Me at the zoo"`, `contentUrl …watch?v=jNQXAC9IVRw`, `startSeconds 0`, `endSeconds 19` alongside the legacy `link/sourceName/snippet`; snippet still carries the old partition's BOM (expected: no re-ingest) |
+| fresh import without a BOM | **pass** — `POST /v1/transcribe` (jNQXAC9IVRw, title `issue13-p2-bom-check`, $0.10, job `3f0d02ae` completed) created collection `7b6060ae…`; the Qdrant point in `cc-42e73aa9…-7b6060ae…-default` has payload text starting `Content: Me at the zoo` (no `﻿`); chat-copilot's citation snippet from it starts `Content: …` with the structured fields populated |
+| keyed `/v1` query, old and new collection | **pass** — one citation each: title, `source_id` video uuid, snippet starts at the passage, `locator.url …&t=0`, `start_seconds 0`, `end_seconds 19` (P1 mapper unchanged, now fed by the new webapi) |
+| dashboard renders citations | owner smoke requested (not run by the rig) |
+| x402 path | **not verified** (buyer unfunded; same code path) |
+
+Observation (pre-existing, not P2): on the first kernel creation for a new context the webapi logs
+`Failed to create collection …-default` right after `Created new collection …` — a second create attempt against
+the collection the import just made. Harmless; noted for a later issue if it recurs as a real failure.
+Side effect: one more collection row (`issue13-p2-bom-check`) on the fixture user — the #14 dashboard case.
+
+**#13 closed.** Unmerged/unpushed until the owner's "push": rag-widget `feat/issue13-citation-locators` @ `7dad2c1`
+(code `cb521fb`), chat-copilot `feat/issue13-citation-fields` @ `abd85ce` (code `d2934ef`).
