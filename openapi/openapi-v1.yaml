@@ -1104,10 +1104,16 @@ components:
           type: string
           example: src_71b0e4
           description: >
-            The source id of the cited video when the citation resolves to a source
-            in the queried collection or channel; otherwise the retriever's document id.
-        title: { type: string }
-        snippet: { type: string }
+            The cited source's id in LLMExpert: the video's id (or its YouTube id for
+            imports made before T0) when the citation resolves to a video of the queried
+            collection or channel; the content source's id for an uploaded document;
+            otherwise the retriever's document id.
+        title:
+          type: string
+          description: The video or document title as imported.
+        snippet:
+          type: string
+          description: The cited passage, without the import header.
         score:
           type: number
           description: Retrieval relevance score (0–1).
@@ -1123,13 +1129,29 @@ components:
                 start_seconds:
                   type: number
                   description: >
-                    Start offset of the cited passage, derived from the transcript cache
-                    (T2). Absent when the video predates the cache or the lookup did not
-                    complete within its budget.
+                    Start offset of the cited passage in seconds, from the imported segment
+                    (exact) or the transcript cache (T2). Absent only when neither is available.
+                end_seconds:
+                  type: number
+                  description: End offset of the cited passage in seconds, when the import recorded it.
                 url:
                   type: string
                   format: uri
-                  description: The video's watch URL. Absent when the citation did not resolve to a source.
+                  description: >
+                    The video's watch URL, with `&t=<seconds>` (the integer part of
+                    `start_seconds`) when `start_seconds` is known. Absent when the citation
+                    did not resolve to a video (for example an uploaded document, which keeps
+                    `type: video` until type derivation is specified).
+          example:
+            type: video
+            source_id: 6f1c0d2e-4b7a-4c1e-9a1b-2d3e4f5a6b7c
+            title: Me at the zoo
+            snippet: "…the cool thing about these guys is that they have really long trunks…"
+            score: 0.81
+            locator:
+              url: https://www.youtube.com/watch?v=jNQXAC9IVRw&t=12
+              start_seconds: 12.3
+              end_seconds: 18.0
 
     DocumentCitation:
       allOf:
