@@ -24,3 +24,122 @@ Planner: baseline (lint, jest with `--maxWorkers=2`, slot from the lead), invest
 (expect one phase, two at most: P1 API filter + collections endpoint + tests; P2 view + routing + ingress). Any choice that
 changes what a collection *is* (model, migrations, Qdrant) is out of scope: escalate, don't improvise.
 Deploy is an api-service image (dashboard is served by it) + applying the rendered Ingress object only; lead does it on the owner's word.
+
+## 1. Baseline (planner, 2026-10-19 14:50Z)
+
+Tree 7dad2c1 (= rag-widget `origin/main`; the P1 #13 branch tip is the same commit). Verify slot granted by the lead 14:35Z, one
+run at a time, released 14:48Z.
+
+| check | command | result |
+|---|---|---|
+| lint | `NODE_OPTIONS=--max-old-space-size=2048 npm run lint` | 0 errors / 1168 warnings, exit 0 |
+| jest | `NODE_OPTIONS=--max-old-space-size=2048 npx jest --maxWorkers=2` | 117 passed / 1 skipped suites; 1851 passed / 13 skipped / 0 failed, exit 0 |
+
+Bar for this issue: 0 lint errors, no new warnings over 1168, 0 failing tests, no new skips.
+
+Note for the builder: the local `main` ref in the shared rag-widget checkout is stale at 0c4383b. Branch from `origin/main`
+(7dad2c1) after a fetch, not from local `main`. Check `git branch --show-current` right before every commit (shared worktree).
+
+## 2. Investigation (planner, read-only)
+
+### 2.1 Where collections leak into the dashboard
+- `GET /api/channels` → `dashboardRoutes.ts:23` → `channelController.getUserChannels` (`channelController.ts:93`):
+  `Channel.findAll({ where: { userId } })`, no `kind` filter. Envelope `{ status: 'success', data: { channels: [...] } }`,
+  each row = `channel.toJSON()` + `videoStats`. Consumers: `src/views/channels/index.tsx:120` (the YouTube page),
+  `src/views/widgets/index.tsx:197` (channel picker), `src/views/channelOnboarding/index.tsx:283`.
+- `dashboardController.getDashboardStats` (`dashboardController.ts:31-39`) counts and lists `Channel` rows for the home page
+  with no `kind` filter either; `getUserChannels` / `getUserWidgets` in the same file (`:97`, `:132`) likewise. Not named in the
+  packet's done-when → ruling R1 below.
+- The sidebar lives in `src/components/DashboardLayout.tsx:48-58` (`navigationItems`), entry `{ href: '/channels', label: 'YouTube' }`.
+- No existing test exercises `getUserChannels` (checked `tests/unit/api/controllers/channelController.test.ts` and
+  `tests/integration/api/controllers/channelController.test.ts`). Both tests for this issue are new.
+
+### 2.2 What a collection is (unchanged by this issue)
+`channels.kind` (migration 015, `Channel.ts:181`), `'channel' | 'collection'`, default `'channel'`. A collection's Qdrant name
+still comes only from the resolver; nothing here touches it. `/v1` already filters by kind: `v1ChannelController.listChannelsOfKind`
+(`:47-64`), with the regression test `tests/integration/api/controllers/v1Api.test.ts:743`
+("GET /v1/collections lists collections only; GET /v1/channels no longer lists them"). `/v1` is not edited; that test is the citation.
+
+### 2.3 Data sources for the Collections view (per the done-when)
+| field | source |
+|---|---|
+| title, created | `channels.name`, `channels.created_at` |
+| sources (count) | `videos` rows by `channel_id` — same query `/v1` uses, `v1ChannelController.videoCountsByChannel(ids)` (`:33-44`, exported) |
+| ingest job status | `IngestJob` (`ingest_jobs.channel_id = collection id`; `IngestJob.belongsTo(Channel)` exists, `IngestJob.ts:95`). Status values `expanding | queued | processing | completed | partial | failed`. A collection can have several jobs (`POST /v1/collections/{id}/sources` adds one per request): show the latest job's status plus `videosCompleted/videosAccepted`, and roll price/credited up across all jobs. |
+| price paid / credited | `ingest_jobs.price_usd_micros` / `credited_usd_micros`, formatted exactly as `/v1` does: `microsToUsdString` in `src/api/controllers/v1/mappers.ts:71-74` (`price_usd` string + `_micros` number). Sum per collection. |
+| query count | **Confirmed source, with a caveat.** Each collection query writes one `token_transactions` row: `v1QueryService.chargeFlatFee` (`v1QueryService.ts:261-279`) → `tokenTrackingService.debitUsd(..., description = \`v1 collection query ${channel.id}\`, ingestJobId = null, transactionType = 'consumption')`. The row has **no channel_id and no chat_session_id** (`debitUsd` takes neither). The only link is the description string, so the count is `COUNT(*) FROM token_transactions WHERE user_id = $owner AND transaction_type = 'consumption' AND ingest_job_id IS NULL AND description IN ('v1 collection query <id>', …) GROUP BY description`, exact match, never LIKE. Caveats recorded: (a) it counts *charged* queries — a query answered when the wallet could not cover the fee, or when `queryFee()` is 0, writes no row (`:280-284`); (b) the second row per query, the token capture `v1 query on channel <id>` (`:218-225`), is also description-keyed and only written when `actualTokens > 0`; do not count it (double count). Adding a `channel_id` column to `token_transactions` would be the clean fix and is a model + migration change: out of this packet's scope, noted for the lead. |
+
+x402 payers' collections belong to shadow users (`user_kind = 'x402_payer'`) and never to a signed-in dashboard user, so the
+Collections view shows keyed collections only. That is correct, not a gap.
+
+## 3. Decisions and rulings requested
+
+- **D1 (planner, decisive): one phase, one branch**, `feat/issue14-dashboard-collections` off `origin/main` 7dad2c1. The API and
+  the view are each small, and one branch means one builder verify, one reviewer verify, one lead verify on a 16 GB host.
+  Work items are ordered inside the phase (§4) so the builder can commit the API first.
+- **R1 (lead to rule):** also add `kind: 'channel'` to the three unfiltered queries in `dashboardController.ts` (`:31`, `:36`, `:97`,
+  `:132`) so the home-page "channels" count and lists match the owner's "separate things" intent. Default if no ruling: **yes**,
+  same one-line filter, covered by the existing dashboard tests if any, else one assertion. Say no if you want the packet read
+  literally (channel list only).
+- **R2 (lead to rule):** the Knowledge page (`/knowledge`, ownership tree) and `/channels/:id` detail are **not** touched; a
+  collection id opened at `/channels/:id` still renders the channel detail page. Default: leave as is, log as a follow-up if the owner
+  wants collections in the tree.
+- **R3 (lead, FYI):** the query count is "charged queries" per §2.3. If the owner wants every query counted, that needs the
+  `token_transactions.channel_id` column (migration) → a separate issue.
+
+## 4. Phase P1 (single phase) — builder
+
+Branch `feat/issue14-dashboard-collections` off `origin/main` 7dad2c1. rag-widget only. No change under `src/api/controllers/v1/`,
+`src/services/v1/`, `src/db/models/`, `database/`, or `openapi/`.
+
+1. **Channel list filter.** `channelController.getUserChannels` (`:93`): `where: { userId: user.id, kind: 'channel' }`. Nothing else
+   in the function changes; the envelope is unchanged for the three view consumers. With R1 yes: the same `kind: 'channel'` on the
+   four `dashboardController.ts` queries.
+2. **Collections endpoint.** `GET /api/collections` in `dashboardRoutes.ts` (next to `:23`, same `validateAuth0Token, requireAuth`),
+   handler `getUserCollections` in a new `src/api/controllers/collectionController.ts` (dashboard controller, not `/v1`). Resolve the
+   user exactly as `getUserChannels` does (`userService.getUserByAuth0Id`, 401/404). Then:
+   - `Channel.findAll({ where: { userId: user.id, kind: 'collection' }, order: [['createdAt', 'DESC']] })`;
+   - sources: `videoCountsByChannel(ids)` imported from `../v1/v1ChannelController` (or the same query inlined; builder's call,
+     say which);
+   - jobs: `IngestJob.findAll({ where: { channelId: ids }, order: [['createdAt', 'DESC']] })`, group in memory per collection:
+     `latestJob` (status, videosAccepted, videosCompleted, videosFailed, createdAt) and sums of `priceUsdMicros` / `creditedUsdMicros`;
+   - query count: the exact-match `token_transactions` query from §2.3 (`attributes: ['description', [fn('COUNT', col('id')), 'count']]`,
+     `group: ['description']`, `raw: true`), mapped back by stripping the `v1 collection query ` prefix.
+   - Envelope `{ status: 'success', data: { collections: [...] } }`, each:
+     `{ id, title, createdAt, sourcesCount, ingest: { status, videosAccepted, videosCompleted, videosFailed, jobCount, updatedAt } | null,
+        price_usd, price_usd_micros, credited_usd, credited_usd_micros, queryCount }` (money fields in the `/v1` spelling so the two
+     surfaces agree; `microsToUsdString` from `../v1/mappers`).
+   - Empty list → `collections: []`, 200.
+3. **Tests (unit, new).**
+   - `tests/unit/api/controllers/channelController.test.ts`: new `describe('getUserChannels')` — `Channel.findAll` is called with
+     `where` containing `kind: 'channel'` and the user's id; a mocked collection row is not in the response. Same mock scaffold the file
+     already has (`Channel.findAll` is already a mock, line 25).
+   - `tests/unit/api/controllers/collectionController.test.ts`: per-user and kind-filtered `where`; counts, latest job and money sums
+     map correctly for a collection with two jobs; a collection with no job → `ingest: null`, `queryCount: 0`; 401 without user.
+   - With R1 yes: one assertion on `getDashboardStats`'s `Channel.count` where clause.
+   - `/v1` regression: cite `v1Api.test.ts:743` (unchanged, must stay green); no `/v1` file is in the diff.
+4. **View.** `src/views/collections/index.tsx`, lazy page following the lazy-loaded user pattern in rag-widget/CLAUDE.md
+   (`authenticatedFetch`, `user: initialUser` fallback). Table: title, created, sources, ingest status (+ completed/accepted), price
+   paid, credited, queries. Empty state: one line saying collections are created through the Transcription API. No detail page, no
+   actions (delete/rename stay out: a collection's lifecycle is the API's).
+5. **Routing (all three, per rag-widget/CLAUDE.md).** `src/views/App.tsx`: `const CollectionsPage = React.lazy(...)` at module scope
+   (`:23-34` block) and an exact `/collections` route in the same shape as `/channels` (`:957-965`, with `ErrorBoundary` + Suspense).
+   `src/app.ts:397`: add `'/collections', '/collections/*'` to the SPA list (file is CRLF, 655 CRs — keep them).
+   `kubernetes/ingress.yml:51` and `kubernetes/overlays/production/ingress-prod.yaml:127`: a `/collections` Prefix path to
+   `api-service:3001` beside `/channels`, before the catch-all `/`. The prod overlay is CRLF (406 CRs) — keep line endings
+   (`grep -c $'\r'` before and after). Sidebar: `src/components/DashboardLayout.tsx:50`, add
+   `{ href: '/collections', label: 'Collections', icon: <a heroicon> }` right after the YouTube item (not adminOnly).
+6. **Verify (one slot, ask the lead first):** `npm run lint` then `npx jest --maxWorkers=2` with `NODE_OPTIONS=--max-old-space-size=2048`.
+   Bar: §1. Also `npm run build` is not required for handoff (the lead's deploy builds the image); say if you ran it.
+7. **Handoff note:** branch + head, the lint/jest numbers, which option you took for `videoCountsByChannel`, CR counts for the two CRLF
+   files, and anything that contradicted this plan (stop and escalate rather than improvise on model/migration/Qdrant).
+
+Deploy (lead, on the owner's word): api-service image + apply the rendered Ingress object (`kubectl diff` first); live checks:
+`GET /api/channels` has no `Transcription 2026-10-17T…` rows; `/collections` lists them with status and money; `GET /v1/collections`
+and `/v1/channels` unchanged.
+
+## 5. Not verified by the planner
+- Nothing was run beyond §1's two commands; no code was written.
+- The jest numbers are from the current tree, not a fresh clone.
+- `microsToUsdString` and `videoCountsByChannel` are exported (seen in grep); the builder confirms the import paths compile.
+- No live check of what the dashboard shows today beyond the owner's report.
