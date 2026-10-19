@@ -126,3 +126,18 @@ normal 200 path unchanged (`GET /v1/channels` with a key).
 - That `response-rewrite` fires on a `limit-count` 429 is from the plugin's documented phases, not from a run here; §4.5 / the live check
   is the proof, and §3 says what to do if it does not.
 - The `vars` operand spelling for a numeric status in 3.13 (string `"429"` per docs) is the builder's to confirm.
+
+## 6. Lead rulings (2026-10-19 22:25Z)
+
+- **Builder escalation accepted, option A.** On `v1-api.json` the 429 that `/v1` callers actually meet is the app's own
+  (forward-auth → `problems.rateLimited`, per-key detail, exact `Retry-After`), relayed by APISIX. A status-429 response-rewrite on
+  that route would overwrite it with the static backstop text and a 60 s window: a regression. So: **no response-rewrite on
+  `v1-api.json`**; the other five routes (no app-side 429) get the rewrite. The gateway's own 600/min backstop 429 on `/v1` keeps the
+  `error_msg` envelope — recorded as a known residual on GitHub #4, rare by construction (per-key limits are far below it).
+  Option B (a discriminating var on the relayed `Retry-After`) is not pursued now; it would need proof on APISIX 3.13 and buys only
+  the backstop case.
+- **R1: no.** `retry_after` stays a header, as the app and the contract have it. Body shapes: problem+json on the `/v1`-family
+  routes that get the rewrite, JSON-RPC error on `/mcp`.
+- **R2: yes**, reproduce the 429 in the local compose before handoff, in its own verify slot (ask me).
+- D1 accepted (`Retry-After` = the window, 60, static; `show_limit_quota_header` stays off).
+- Test re-pin of `x402Edge.test.ts` with structural guards: accepted.
