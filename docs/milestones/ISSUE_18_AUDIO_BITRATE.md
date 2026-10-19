@@ -71,3 +71,19 @@ completed video's worker log shows the chosen format (yt-dlp prints `[info] <id>
 - `abr` is populated for YouTube audio-only formats and `worstaudio` means what D2 says: from yt-dlp's format-selection docs, not from
   a run here. The builder checks the docs for the installed yt-dlp; the live log line in §4 is the proof.
 - The MB/min figures in §2 are typical YouTube itag bitrates, not measured on the owner's queue.
+
+## 6. P1 handed to review (planner record, 2026-10-19 23:40Z)
+
+Builder report 23:21Z: transcriptor `feat/issue18-audio-bitrate` @ 65added; pytest 184 passed / 0 failed (+10); default shipped
+`bestaudio[abr<=64]/worstaudio/bestaudio/best`, `preferredquality '64'`; `YTDLP_MAX_ABR=0` restores the pre-#18 options; an offline
+yt-dlp selector check against a YouTube-like format set picks itag 249. Handed to the reviewer. Not pushed.
+
+**Deviation accepted, erratum to §4.1-4.2:** the plan said `logger.warning` / `caplog`; `ytdlp_opts.py` has no module logger (its only
+logger is the redacting one it hands to yt-dlp at `:133`) and already reports with `print` (14 calls at adb09d4), so the builder used
+`print` and `capsys`. That is the file's convention; the plan was wrong for this file.
+
+Verified by the planner (read-only on 65added): one commit on adb09d4; two files, `ytdlp_opts.py` (+36/−2) and
+`tests/test_ytdlp_opts.py`; `max_abr_kbps()` reads the env at call time, unset/empty → 64, `int` failure or negative → 64 with one
+warning naming the raw value, `0` → falsy → `bestaudio/best` and `'192'`; otherwise the D2 string and `str(cap)`; codec mp3
+unchanged; nothing else in `build_ydl_opts` changed; no credential-shaped text in the diff. Not verified by the planner: the pytest
+count and the offline selector check (builder's run; reviewer's and lead's follow).
