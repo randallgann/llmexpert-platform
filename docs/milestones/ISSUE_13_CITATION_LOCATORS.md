@@ -36,6 +36,12 @@ Segment: <StartTime:F1> - <EndTime:F1>
 <segment text>
 ```
 
+**Erratum (planner, 2026-10-19 01:02Z, builder finding):** the header has **four** lines, not three: a
+`Type: <SourceType>` line sits between `URL:` and `Segment:` (`:280-284`). P1 parses `Content`, `URL`, `Segment` with
+`Type` optional between them and strips all four plus the blank line (R2). When Kernel Memory splits one segment
+into several partitions only the first carries the header; the rest take the header-absent path (Video row title +
+cache `start_seconds`), which §4.1 already covers.
+
 and `:308-330` tags each partition with `content_id, content_title, content_url, start_time, end_time,
 timestamp_position, content_type, channel_id, user_id, import_id` (+ `channel_name`, `upload_date` when known).
 rag-widget sends, on the video path (`transcriptMemoryService.ts:751-760`): `contentId = completion.video_id ?? video.id`
