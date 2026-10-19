@@ -244,3 +244,17 @@ the label; route, API, data shape, ingress untouched), branch tip `b5dc2e9` (rev
 independent full run (throwaway worktree at `2ac8aab`, sequenced): lint **0 / 1168**, jest **1861 / 13 / 0**, build **0**. **Closed.**
 Redeploy = api-service image from `2ac8aab` (rollback tag `pre-issue14` stays as the pre-#14 image); live check: sidebar and page say
 "API Transcriptions"; owner glance. Awaiting the owner's "deploy".
+
+## 12. Rename deployed; #14 live-complete (lead, 2026-10-19 16:50Z, owner "deploy and docs branch push")
+
+api-service image from a throwaway worktree at `2ac8aab`, pushed and rolled; running `sha256:81192654…`. No ingress change.
+Rollback tag `api-service:pre-issue14` unchanged (pre-#14 image). Live: `/js/bundle.js` at the edge and inside the pod carry
+`label:"API Transcriptions"` (the first edge probe, taken while the old pod was still terminating, showed the old label; the
+re-probe after it was gone shows the new one). Owner smoke of the channel list already passed (§10); the rename is a glance.
+
+Docker hygiene (new standing rule, CLAUDE.local.md "Docker hygiene"): one deploy from an empty Docker env left 1 image (208 MB)
+and 22 build-cache entries (2.1 GB), base images re-pulled; after the cleanup step `docker system df` is 0 B again. The first
+build after a full prune was slower (base-image pull); acceptable per the owner.
+
+Pushed: platform docs `docs/t3-in-progress` → main `515c261` (this section after). rag-widget `feat/issue14-dashboard-collections`
+@ `b5dc2e9` (code `2ac8aab`) **not pushed** (not asked).
