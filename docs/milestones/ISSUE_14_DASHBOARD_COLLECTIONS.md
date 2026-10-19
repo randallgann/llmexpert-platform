@@ -235,3 +235,12 @@ one commit on eb815d5; three files only (`src/components/DashboardLayout.tsx`, `
 consumed (the P1 gates at 3e4bec1 stand for behaviour; the lint/jest/build numbers are the builder's). Artifact committed docs-only
 by the builder at b5dc2e9 on 2ac8aab (`docs/review/issue-14-p1/02-rename-reviewer.md`), verified by the planner. Code head for the
 lead's run and redeploy: 2ac8aab; branch tip: b5dc2e9.
+
+## 11. R1 closed (lead, 2026-10-19 16:30Z)
+
+rag-widget `feat/issue14-dashboard-collections` code `2ac8aab` (3 UI files, 14/14 lines, label/copy only; every changed line mentions
+the label; route, API, data shape, ingress untouched), branch tip `b5dc2e9` (reviewer artifact, docs-only). Builder: 0/1168,
+1861/13/0, build 0. Reviewer (row `qitem-20261019162620-a914f26b`): read-only clearance, proportionate for a strings diff. Lead's
+independent full run (throwaway worktree at `2ac8aab`, sequenced): lint **0 / 1168**, jest **1861 / 13 / 0**, build **0**. **Closed.**
+Redeploy = api-service image from `2ac8aab` (rollback tag `pre-issue14` stays as the pre-#14 image); live check: sidebar and page say
+"API Transcriptions"; owner glance. Awaiting the owner's "deploy".
