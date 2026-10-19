@@ -178,6 +178,10 @@ Example for `VideoCitation`: `{ "type": "video", "source_id": "6f1c…", "title"
 - **R4** uploads: `source_id` = content source id, title from the header, no `url`; the citation `type` stays
   `video` until a type-derivation ruling (out of scope here; note for the contract).
 - **R5** add `locator.end_seconds` to the contract (recommended; cheap, the import already records it).
+- **R7 (planner, 01:06Z, from the builder's flag at 12c8a20):** uploaded documents carry the **chunk index** in
+  `start_time`/`end_time` (`src/services/processing/documentProcessor.ts:344-345`, "Using index as time"), so P1 must
+  emit `start_seconds`, `end_seconds` and `&t=` only when the citation's URL is `http(s)://` (a video); never for a
+  `content://` source. P2 inherits the same rule when it maps the tags. Recommended; small rework.
 - **R6** P2 field names as in §4.2 (camelCase on the wire: `documentId, contentId, contentTitle, contentUrl,
   startSeconds, endSeconds`).
 
