@@ -218,3 +218,21 @@ renders the same re-read job, so a paid keyless job with a queue failure would s
 plus one test (a paid transcribe whose video fails to queue returns the credit); nothing else in `x402PaidRequest.ts` changes. Same commit.
 
 All of R3 and the R2 extension go in **one** commit on top of 63f9865; the reviewer reviews e66ed8b..tip.
+
+## 9. Combined follow-up 8db4ac8; planner ruling R4 (2026-10-20 19:55Z)
+
+Builder report 18:00Z: rag-widget `feat/issue25-quote-responses` @ 8db4ac8 on 63f9865: R2 at `:306`, `:314` and the x402 202, R3's
+`completed_after_refund`, both sweep prefixes exported. Builder's quick run: six suites 237 / 237, eslint clean on the touched files; no
+tsc or full jest from the builder for this commit (the reviewer's run is the gate). Verified by the planner (read-only): seven files, all in
+the ruled scope; every `mapJob` in `v1CollectionController.ts` passes `jobCredits` (`:257`, `:290`, `:308`, `:317`, `:332`); the x402 202
+(`x402PaidRequest.ts:448`) uses `jobCredits(job).catch(() => [])`, tested; `staleVideoSweep.ts` builds both messages from the exported
+prefixes with identical text; `jobCredits` reads `processingStatus` and imports the prefixes.
+
+**R4 (planner): the keyed 202s degrade the same way.** The builder's x402 guard is right: once money has moved, a credits read error must
+not turn the response into an error. The same holds for the keyed paths, which also return committed, charged work: a credits read error at
+`:257` (addSources), `:290` (transcribe replay), `:308` (lost race) or `:317` (fresh transcribe) currently goes to `next(error)` and
+answers 500, and a client retrying without an Idempotency-Key would be charged twice. That is exactly what `accept`'s post-commit rule
+forbids ("Nothing below may throw: a caller seeing an error would treat committed, charged work as rejected"). Rule: those four use
+`jobCredits(job).catch(…)` returning `[]` with one `logger.warn` naming the job id; `getJob` (`:332`, a read, safe to retry) keeps the error.
+The x402 path's catch gains the same warn log. One test: a credits read error on a keyed transcribe still returns 202 with `credits: []`.
+One more commit on 8db4ac8.
