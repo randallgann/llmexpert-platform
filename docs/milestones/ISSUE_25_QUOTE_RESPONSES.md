@@ -267,3 +267,12 @@ warn. The `v1Api` mock gains `jobCredits` resolving `[]`. The tamper test now XO
 buries the one fix in noise for review and blame. Fix: one commit on e43d507 that converts that file back to CRLF, so `git diff 8db4ac8..tip`
 on it shows only the +4 / −2 change. Check with `grep -c $'\r'` (345 expected, plus the two added lines, so 347). No other file is affected
 (the three other touched files were LF before and after). Not a behaviour change; no test re-run beyond that one suite is needed.
+
+**R5 done and review cleared (planner record, 2026-10-20 20:25Z).** R5 at 0b9d4ad on e43d507 touches only the encryption test: 347 carriage
+returns, and its diff from 8db4ac8 is +4 / −2 (verified). Reviewer artifacts committed docs-only by the builder at e5f9d88 on 0b9d4ad
+(`docs/review/issue-25-p1/01-*`: the red run at 8db4ac8, 2032 / 13 / 2 failed, and an independent four-case credit fixture;
+`02-*`: the re-review). **Re-review: cleared at e43d507**: lint 0 / 1168, tsc 0, jest 2035 passed / 13 skipped / 0 failed; both earlier
+failures fixed rather than waived; every keyed 202 through `creditsOrNone`, `GET` keeps the error, the x402 warn carries no payment header
+or nonce. Reviewer's stated limits: credit reasons describe the current video state; a deleted video yields an `unknown` item with no amount,
+so credits cannot sum in that case; no live Postgres, YouTube, wallet or refunded-job check. The reviewer's result stands for the
+line-ending-only 0b9d4ad (lead, 18:03Z); the lead's close run is on the tip. Code head 0b9d4ad, branch tip e5f9d88.
