@@ -33,3 +33,122 @@ chat-copilot, not the transcriptor. Must not touch #27's filter fields (next on 
 entries; baseline bar 0 failing / 0 lint errors / no new warnings / tsc 0; mcp-shim tests green if touched.
 
 **Verify slot:** one heavy verify at a time across the rig; ask the lead for the slot.
+
+## 1. Baseline (planner, 2026-10-20 18:40Z; no run from this seat)
+
+Base: the closed #26 tip (stack). Latest recorded root numbers: the lead's #28 close (ISSUE_28 §8): lint 0 / 1168, tsc 0, jest 1974 / 13 / 0;
+#24 is shim-only and #26's close will be the true base. Bar: 0 lint errors, no new warnings, tsc 0, 0 failing, no new skips.
+
+## 2. Investigation (planner, read-only)
+
+### 2.1 Gap 1: why the quote is silent
+`ingestJobService.expandSources` (`src/services/ingest/ingestJobService.ts:238-327`) adds `{ source, reason }` entries only for an invalid
+URL, `too_many_channels`, or a resolver error other than `youtube_unavailable` (`channel_not_found`, `playlist_not_found`). A channel that
+resolves but yields nothing produces no entry: `resolveChannel` (`src/services/youtube/urlResolver.ts:313-331`) lists the uploads with
+`collectPlaylistIds(..., 'empty')`, which returns `[]` for an empty uploads list **and** for YouTube's 404 on some uploads lists
+(`:276-282`). The quote then reads `videos_accepted 0`, `rejected []`: the live repro. Three other ways a source contributes nothing are
+also invisible at source level: every listed video rejected per video (those per-video entries do appear, without their source), every
+video already taken by an earlier source (first wins, `:283-290`), or every video dropped by the job caps (`:299-316`).
+**What the resolver distinguishes:** per video `private | live | upcoming | too_long | not_found` (`:40`); per source the parse reasons
+(`InvalidUrlReason`), `channel_not_found`, `playlist_not_found`, `unsupported_kind`; `youtube_unavailable` aborts the whole request as a
+503 (kept: a partial expansion would under-quote). Also: `videos_rejected` and the job's `videos.requested/rejected` count **every**
+`rejected` entry, source entries included (`:380`, accept `:79-81`), so source entries already inflate a "videos" count today.
+
+### 2.2 Gap 2: lines
+`IngestQuoteLine` (`src/services/pricing/pricingService.ts:29-35`) is `{ youtubeId, minutes, usdMicros, free }` and the quote returns it raw.
+`ResolvedVideo` (`urlResolver.ts:42-49`) already carries `title`, `durationSeconds`, `sourceChannelTitle` for every accepted video: no
+extra YouTube call. The input URL a video came from is not kept: `expandSources` must record it.
+
+### 2.3 Gap 3: balance
+`tokenTrackingService.debitUsd` decides affordability as `user.trialTokensRemaining + user.tokenBalance >= usdMicrosToTokens(price)` and
+`subscriptionStatus !== 'payment_required'` (`tokenTrackingService.ts:~419-425`); `usdMicrosToTokens` (`costGovernance.ts:63`) rounds up at
+`USD_PER_1K_TOKENS`. Quote has the principal: keyed principals carry `ownerUserId`; an x402 principal (`authMode 'x402'`) has none at
+quote time (ruling R10). x402's 402 is built from `quote.price_usd_micros`, `videos_accepted`, `billed_minutes`, `quote_id` only
+(`x402Payment.ts:212-235`), so additive quote fields do not reach it.
+
+### 2.4 Gap 4: credits — no migration needed
+A job is credited in exactly one place: `onVideoTerminal`'s failed branch (`ingestJobService.ts:772-785`), which refunds
+`lineMicros = billableMinutes(video.durationSeconds) * round(job.priceUsdMicros / job.billedMinutes)` through `refundIngest`, writing one
+`token_transactions` row (`transaction_type 'refund'`, `ingest_job_id`, `description 'ingest-refund:<videoId>'`, `tokenTrackingService.ts:468`)
+and adding `lineMicros` to `credited_usd_micros`. Every input to rebuild each credit is stored: the refund rows name the videos, the
+video rows hold `durationSeconds`, `youtubeId`, `processingError`, `processingStage`, and the job holds the rate inputs. The reason is
+not stored as a code, but the failure text is: `Failed to queue for processing: …` (`accept`, `:178`), `Timed out after N minutes …`
+(stale sweep, `staleVideoSweep.ts:131`), import-stage failures (`processingStage` `memory_import` / `generating_embeddings`), and
+transcription failures (the worker's error, or the cache's `transcription failed`). **No migration.**
+
+### 2.5 Surfaces
+`POST /v1/quote` → `v1CollectionController.postQuote` (`:221-238`) returns the service's quote as is. `GET /v1/jobs/{id}` →
+`v1CollectionController.getJob` (`:320-333`) → `mappers.mapJob` (`mappers.ts:53-80`, synchronous). `mapJob` also renders the fresh 202s
+(`v1CollectionController.ts:255/288/306/314`, `x402PaidRequest.ts:445`), all with `credited 0` except the idempotent replay at `:288`.
+The MCP shim forwards both bodies verbatim (#28 §2): no shim change.
+
+## 3. Decisions (planner)
+
+- **D1 Source-level rejections.** After caps, `expandSources` emits one `{ source, reason }` per expandable source (channel, handle,
+  playlist) that contributed **zero** accepted videos, with the first applicable reason:
+  `no_videos` (the source listed nothing: empty or 404 uploads list) → `no_eligible_videos` (it listed videos and every one was rejected
+  per video; those per-video entries stay too) → `all_duplicates` (every eligible video was already taken by an earlier source) →
+  `job_cap` (every eligible video was dropped by the job caps). Existing source reasons are unchanged. `RejectedSource`'s source reasons
+  gain these four. When #27 adds a per-video `short` reason, a Shorts-only channel lands in `no_eligible_videos` with no further change.
+  Explicit video URLs keep their per-video entries only.
+- **D2 Counts.** `videos_rejected`, and at accept `videosRequested` / `videosRejected`, count **per-video** entries only
+  (`'videoId' in r`); source entries live only in `rejected[]`. Today's counts treat an invalid URL as a rejected video; that is a
+  miscount and the new entries would make it worse ("2 videos rejected" for two empty channels). Existing tests asserting counts with
+  source entries change accordingly; the builder names them.
+- **D3 Status code.** An all-rejected quote stays **200** with `videos_accepted 0` and the reasons (backward-compatible; the reasons now
+  explain it). Unchanged: x402's own 400 "Nothing to transcribe" (`x402Payment.ts:222`) and accept's immediate `failed` job.
+- **D4 Lines.** `expandSources` returns each accepted video with `source` (the input string exactly as sent, first source wins;
+  explicit URLs too). The quote's lines gain `title`, `duration_seconds`, `source`, `source_channel_title` (snake_case, the packet's
+  names; the existing `youtubeId / minutes / usdMicros / free` keys stay as they are for compatibility). The cached quote stores the
+  same videos (the extra string is harmless to accept).
+- **D5 Wallet (keyed only).** In `quote()`, when `principal.authMode !== 'x402'` and `ownerUserId` is set: one `User.findByPk(ownerUserId,
+  { attributes: ['tokenBalance','trialTokensRemaining','subscriptionStatus'] })`; `wallet_usd` = `microsToUsdString` of the available
+  tokens converted at `USD_PER_1K_TOKENS` (floor), `sufficient_funds` = exactly `debitUsd`'s rule against `usdMicrosToTokens(price_usd_micros)`.
+  x402: both fields omitted. A lookup failure omits both (logged), never fails the quote. Stated limit: a per-key monthly spend cap is a
+  separate 402 at transcribe (`checkIngestBudget`) and is not reflected in `sufficient_funds`.
+- **D6 Credits.** Factor the refund line into one helper `refundLineMicros(job, durationSeconds)` used by `onVideoTerminal` and the new
+  `ingestJobService.jobCredits(job)`, so the sum always equals `credited_usd_micros`. `jobCredits`: `credited 0` → `[]` with no query;
+  else the job's refund rows → video ids from the description → one `Video.findAll` → items
+  `{ source_id: video.id, youtube_id, reason, detail, usd, usd_micros }`, `reason` by the first match of: error starts
+  `Failed to queue for processing` → `queue_failed`; starts `Timed out after` → `timed_out`; stage `memory_import` or
+  `generating_embeddings` → `import_failed`; else `transcription_failed`. `detail` = the stored error, cut to 200 characters. A refund
+  row whose video row is gone (x402 retention deletes collections) → `{ source_id, youtube_id: null, reason: 'unknown', usd: null }` and a
+  warn log; the sum check then cannot hold and the test documents that case.
+- **D7 Job body.** `mapJob(job, credits = [])` always emits `credits`. `getJob` and the idempotent replay (`:288`) call `jobCredits` first;
+  the fresh 202s keep the default (their `credited` is 0), so `x402PaidRequest.ts` is not edited.
+- No ruling needed. Single phase; the builder may commit gaps 1–3 (quote) and gap 4 (job) as two commits on the one branch.
+
+## 4. Phase P1 — builder
+
+Branch `feat/issue25-quote-responses` off the closed #26 tip. Files: `src/services/ingest/ingestJobService.ts`, `src/api/controllers/v1/mappers.ts`,
+`src/api/controllers/v1/v1CollectionController.ts` (`getJob`, the replay at `:288`), and tests
+(`tests/unit/services/ingest/ingestJobService.test.ts`, `tests/unit/api/controllers/v1CollectionController.test.ts`, the integration
+`v1Api`/`v1WriteApi` tests where counts change). Not the resolver, pricing types beyond adding fields, x402 middlewares, the shim,
+chat-copilot, the transcriptor; no `exclude_shorts` or `short` (that is #27).
+1. D1–D7.
+2. Tests:
+   - expandSources: a handle whose uploads list is empty (and one answering 404) → `{ source, reason: 'no_videos' }`; a channel whose every
+     video is `private`/`too_long` → per-video entries plus `{ source, reason: 'no_eligible_videos' }`; a channel fully duplicated by an
+     earlier explicit URL → `all_duplicates`; a channel wholly cut by the video cap → `job_cap`; a channel with ≥ 1 accepted video → no
+     source entry; the live repro (two channels, nothing eligible) → two source entries, 200, `videos_accepted 0`, `videos_rejected 0`;
+   - counts: `videos_rejected` and the accepted job's `videosRequested/videosRejected` count per-video entries only;
+   - lines: `title`, `duration_seconds`, `source` (as sent; first source wins on a duplicate), `source_channel_title`;
+   - wallet: keyed quote with enough → `wallet_usd`, `sufficient_funds true`; too little → `false`, still 200; `payment_required`
+     subscription → `false`; x402 principal → neither field and no `User` read; user read throws → neither field, 200;
+   - credits: job with `credited 0` → `credits: []` and no query; two failed videos (one `Failed to queue…`, one `Timed out after…`) →
+     two items with `queue_failed` / `timed_out`, `usd_micros` summing to `credited_usd_micros`; an import-stage failure → `import_failed`;
+     a refund whose video row is gone → the `unknown` item; `GET /v1/jobs/{id}` returns them; a fresh 202 shows `credits: []`;
+   - `onVideoTerminal` refund amounts unchanged after the `refundLineMicros` refactor (existing flow tests pass untouched).
+3. Verify (slot from the lead): `npm run lint`, `npx tsc --noEmit`, `npx jest --maxWorkers=2`, `NODE_OPTIONS=--max-old-space-size=2048`.
+   Bar: §1.
+4. Handoff: head, numbers, every count assertion changed (D2), anything contradicting §2.
+
+Contract (lead, after close): `rejected[]` source reasons, line fields, `wallet_usd` / `sufficient_funds` (keyed only), `credits[]`,
+and the `videos_rejected` meaning. Live (lead): the repro (`channel_urls` [@SterlingSky, @GoogleSmallBusiness]) returns two source
+entries with reasons; a keyed quote shows the wallet; a job with a refund shows its credit.
+
+## 5. Not verified by the planner
+- Nothing run. Whether @SterlingSky / @GoogleSmallBusiness hit `no_videos` (empty or 404 uploads) or `no_eligible_videos` live is not
+  known from here; both are covered.
+- The reason mapping in D6 reads failure text, which is a convention, not a stored code; a future failure message outside the four
+  patterns falls to `transcription_failed` with its `detail`.
