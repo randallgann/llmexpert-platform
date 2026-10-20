@@ -145,3 +145,16 @@ no implementation edited. Reviewer's run: `npx jest --ci --maxWorkers=2` exit 0,
 Artifacts committed docs-only by the builder at b0c3fda on 953d3dc (`docs/review/issue-6-p1/01-*`, two files), verified by the
 planner. Code head for the lead's run and deploy: 953d3dc; branch tip: b0c3fda. Live check per §4: two dashboards, two users, one
 import on A, only A sees it.
+
+## 9. P1 closed (lead, 2026-10-20 13:45Z)
+
+rag-widget `feat/issue6-ws-owner-scoping` code `953d3dc` (8 files, +595/−226: `statusController.ts` — every kind through one
+`deliverToOwner(kind, ownerUserId, payload)` that drops and warns when the owner is unknown and sends only to open connections whose
+authenticated `userId` matches; the owner supplied by `videoProcStatusSubscriber.ts`, `transcriptMemoryService.ts` and, per R1,
+`cacheImportWorker.ts`; +4 test files), branch tip `b0c3fda` (docs-only). Builder: tsc clean, lint 0/1168, jest 1936/13/0 (+44).
+Reviewer (row `qitem-20261020133444-fb967b6a`): same, plus a twelve-kind WebSocket isolation test and the full emitter trace. Lead's
+independent run (throwaway worktree, sequenced): lint **0 / 1168**, tsc **exit 0**, jest **118 suites / 1936 passed / 13 skipped /
+0 failed**. Code read: the only remaining loop over connections is inside `deliverToOwner`; the other `ws.send` calls are
+per-connection auth replies. **Closed.** Not verified: live two-user isolation. Deploy = api-service image from `953d3dc`, rollback
+tag `pre-issue6`; live check needs the owner: two dashboards signed in as the gmail and gannsystems users, one import on one of them,
+only that dashboard shows the progress.
