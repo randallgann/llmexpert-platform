@@ -181,3 +181,18 @@ return a **prior** job there on an idempotent replay, so a replayed job with ref
 at `:255` (no query when `credited` is 0), plus one test: an `addSources` replay of a job with a refund returns the credit. The other two
 fresh 202s (`:306`, `:314`) always render a job created by that request, so they stay as they are. One follow-up commit on the same
 branch; the reviewer reviews it with e66ed8b.
+
+## 8. R3 (lead ruling from the reviewer's finding; recorded by the planner, 2026-10-20 19:40Z)
+
+**Finding (reviewer):** `jobCredits` derives each reason from the video row's **current** state. Under the #19 R1 late-success rule a
+video that was finally failed and refunded can later complete: the refund stays, the row becomes `completed` and its error state is
+cleared, so D6's mapping would misreport that credit (typically as `transcription_failed` with an empty detail).
+
+**R3:** when the credited video's `processingStatus` is `completed`, the credit's `reason` is `completed_after_refund` and `detail` is
+`null`. Its `usd` / `usd_micros` stay as computed (the refund was paid and stays), so the credits still sum to `credited_usd_micros`.
+`jobCredits`' `Video.findAll` reads `processingStatus` for this. No migration, no change to refund rows. Same follow-up commit as R2,
+with one test: a refunded video later marked `completed` yields `completed_after_refund`, `detail: null`, and the sum still holds.
+`JobCredit.reason` gains `completed_after_refund`.
+
+**Contract note (lead's text for the OpenAPI update):** credit reasons are derived from the video's current state, not stored at refund
+time.
