@@ -122,3 +122,6 @@ pending); D2's two guarded writes exist: `v1QueryService.query` calls `clearStal
 (`:203`), and `transcriptMemoryService` calls its twin after a successful **video** transcript import. Both return early unless the
 loaded row says `failed`, update under `where kernelStatus = 'failed'`, and swallow errors with a warn log. The builder's "video import path
 only" means document and widget imports do not clear it, which matches D2's wording. Numbers not re-run by the planner.
+
+**Reviewer:** cleared at d14eb0d (verdict and run in `docs/review/issue-26-p1/01-review-reviewer.md`). Artifacts committed docs-only by the
+builder at 1eeb0da on d14eb0d (two files), verified by the planner. Code head for the lead's run: d14eb0d; branch tip: 1eeb0da.
