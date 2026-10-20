@@ -110,3 +110,13 @@ Live (lead): the agent's example query returns at most five citations, none with
 - Nothing run; numbers are the lead's at d7a943a.
 - The 0.8 relative floor and 40/5 snippet rule are judgement from the score scale and the reported fragments, not measured on the
   owner's collections; they are named constants so a live adjustment is one line.
+
+## 6. Builder notes during the build; planner ruling (2026-10-20 18:00Z)
+
+- The first `mapCitations` case (unknown ids left raw) used scores 0.9 / 0.8 / 0.4 and asserted all three; D3 drops 0.4 (< 0.72). The
+  builder raised that input to 0.75; the case tests id mapping, not the floor. **Accepted.**
+- The fixture's `'snip'` became a 55-character `SNIP` constant (§4.2). **Accepted.**
+- The #13 locator cases with short bodies (`'revenue grew'`, `'text'`, `'low/high'`) now pass only through the D5 single-citation
+  fallback. **Ruling:** give those cases substantive bodies (≥ 40 chars, ≥ 5 words) so they exercise the normal path they were written
+  for, and keep D5 covered by its own dedicated test (§4.3). A locator test that passes only via the fallback would hide a regression
+  in either.
