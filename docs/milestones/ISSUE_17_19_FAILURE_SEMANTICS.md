@@ -201,3 +201,12 @@ after the final failure rewrite a refunded `failed` row to `processing`. The cor
 overwrites a terminal row, so the interim write's predicate is `processingStatus NOT IN ('completed', 'failed')`. The final-failure
 write keeps today's `<> 'completed'` predicate (a final failure may still land on a `processing` row, and must not land on an
 imported one). R1 as ruled; the reviewer's two cases are the regression tests.
+
+## 10. R2 (lead, 2026-10-20 01:45Z)
+
+Builder's residual at `ecd580b`: a delayed plain `processing` progress message (not a failure) can still flip a terminal `failed` row
+back to `processing`. Same class as R1 and realistic (progress messages precede the final failure and Pub/Sub is unordered), and
+the done-when says a final failure stays failed. **R2:** every non-terminal status write (`processing`/`retrying`/progress) uses the
+same `NOT IN ('completed','failed')` guard. The late-success write (`completed`, guard `<> completed`) is unchanged, so the R1
+ruling (keep completed, keep refund, warn) still holds — only the transient reopen disappears. One test. Reviewer: review R1 + R2
+together on the next head.
