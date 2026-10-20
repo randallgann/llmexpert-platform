@@ -111,3 +111,9 @@ repro (`tools/call get_usage` with `Authorization: Bearer `) returns the `malfor
 ## 5. Not verified by the planner
 - Nothing run; the shim's bar is the recorded T4 one, with no test count.
 - That no x402-served request can yield a 401 rests on the route and middleware reading in §2; the unchanged-402 tests are the proof.
+
+## 6. Scope note (planner, 2026-10-20 18:12Z, from the lead's FYI)
+
+The owner added `chore/registry-listing-0.2.1` @ 606ad4d (mcp-shim 0.2.0 → 0.2.1 and the registry `server.json` text) to the stacked
+deploy; the lead merges it onto the final tip after #27. It changes `SERVER_VERSION` in `mcp-shim/src/mcpServer.ts`. **#24 must not
+change `SERVER_VERSION` or `server.json`**; its `mcpServer.ts` edit is limited to threading `authState` (D2), which keeps the merge clean.
