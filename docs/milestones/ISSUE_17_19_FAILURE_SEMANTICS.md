@@ -2,7 +2,7 @@
 
 Packet lead → planner, 2026-10-20 01:20Z. GitHub randallgann/llmexpert-platform#17 and #19 (one packet: the fix is one contract
 between the worker and the billing side). Repos: youtube-video-transcriptor `main` @ `c0c762e` (`cloud-vm-processor.py` message
-handling + tests), rag-widget `main` @ `e73fa05` (the ingest result handler and refund path in `src/services/ingest/` and
+handling + tests), rag-widget `main` @ `e73fa05` (the refund trigger `src/services/processing/videoProcStatusSubscriber.ts`, and if needed `src/services/ingest/` and
 `src/services/billing/tokenTrackingService.ts` + tests). Nothing else; no migration unless the planner proves one is needed (escalate).
 Hard stops per CLAUDE.local.md; host resource rule (one heavy verify at a time, slot from the lead).
 
