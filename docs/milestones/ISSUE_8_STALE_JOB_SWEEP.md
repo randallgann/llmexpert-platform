@@ -130,3 +130,18 @@ fail videos that are about to import.
 **R1 (planner): `cache_import` stays out of 1a.** 1a is exactly the three stages in D1 (`transcription_completed`, `memory_import`,
 `generating_embeddings`); the 180-minute 1b keeps covering a `cache_import` row that never starts, and a started one reaches
 `memory_import`, which 1a covers. The lead may veto; built unless vetoed.
+
+## 8. R2: the captions path never writes `transcription_completed` (builder finding; ruling recorded by the planner, lead agreed in chat, 2026-10-20 15:10Z)
+
+**Erratum to §2.2 / D1 (planner):** `transcription_completed` is published only by the Whisper path (`cloud-vm-processor.py:1744-1746`).
+The captions path, the default for `quality=standard` when captions exist and therefore the common case, publishes
+`processing/'captions'` at 50 % (fetching, `:1430-1432`), then `processing/'captions'` at 90 % after the transcript is written and
+uploaded (`:1442-1444`), then the completion result (`:1449`). So a captioned video whose import never runs sits at stage `captions`
+and 1a as written missed it; only 1b (180 min) caught it. Verified by the planner on transcriptor `origin/main`.
+
+**R2 (option a):** 1a also matches `{ processingStage: 'captions', processingProgress >= 90 }`; the stored `processingProgress`
+(`videoProcStatusSubscriber.ts:251/267/336`) carries the worker's percent. The 90 % captions row exists only after the transcript is
+persisted, immediately before the completion, so it means "transcribed, not imported" exactly as `transcription_completed` does. A
+`captions` row below 90 (a fetch in flight) stays in 1b. Tests: `captions` 90 % at 31 min → 1a fails it; `captions` 50 % at 40 min →
+untouched. Also recorded: the flow test now drives the real `processing/transcription_completed` message rather than a transcriptor
+`completed` progress message the worker never sends (test-only). Builder proceeds; slot was held during the question.
