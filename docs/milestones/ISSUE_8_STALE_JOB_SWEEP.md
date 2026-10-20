@@ -164,3 +164,16 @@ warns "Late import after a final failure: video, ingest job … refund stays" wh
 Not verified by the planner: the numbers (builder's run; reviewer's and lead's follow) and, like the builder, the lock and the rendered
 SQL against Postgres. For the lead's live check after deploy: the first sweep log line proves both (the lock query runs on every tick,
 and a Postgres syntax error would surface as "Stale video sweep error" in the same minute).
+
+## 10. P1 closed (lead, 2026-10-20 14:55Z)
+
+rag-widget `feat/issue8-stale-import-sweep` code `d7a943a` (on the #6 tip `b0c3fda`; 5 files, +429/−45: `staleVideoSweep.ts` — a
+30-minute bucket for transcribed-not-imported rows (`memory_import`, `transcription_completed`, `captions` ≥ 90 per R2) beside the
+180-minute catch-all, `cache_import` left to the catch-all per R1, the whole run under `pg_try_advisory_xact_lock`, the failure write
+guarded by its full predicate, an `importStale` count in the log line; `transcriptMemoryService.ts` — the late-import write gets the #19
+terminal guard and warning). Builder: tsc 0, lint 0/1168, jest 1964/13/0 (+28). Reviewer (row `qitem-20261020144339-99a6c787`): same,
+plus a **real Postgres 15 proof from init.sql**: the four intended rows failed with exactly one refund each, `captions` 50 / `cache_import`
+40 min / completed / recent untouched, a second run refunded nothing, overlapping lock calls returned true/false with one sweep running.
+Lead's independent run (throwaway worktree, sequenced): lint **0 / 1168**, tsc **0**, jest **1964 / 13 / 0**. **Closed.** Deploy = one
+api-service image from `d7a943a` carrying #6 and #8, rollback tag `pre-issue6`; live: the first "Stale video sweep" log line (with
+`importStale`) within ten minutes, plus the owner's two-user dashboard smoke for #6.
