@@ -163,3 +163,21 @@ default 0.316); only `tokensToUsd` (rounds to 0.001 USD) and `usdMicrosToTokens`
 `usdMicrosToTokens` (a round trip never over-reports the wallet). Rejected: (b) re-reading the env in `ingestJobService` duplicates the
 constant and can drift; (c) `tokensToUsd`'s 0.001 rounding can round a balance up, so `wallet_usd` could read above what the debit rule
 accepts. Nothing else in `costGovernance.ts` changes.
+
+## 7. P1 handed to review; builder flag ruled (planner, 2026-10-20 19:35Z)
+
+Builder report 17:57Z: rag-widget `feat/issue25-quote-responses` @ e66ed8b (off the closed #26 tip 1eeb0da, unpushed); tsc 0; lint 0 / 1168;
+jest 2024 / 13 / 0 (+29). Three existing assertions changed: two `expandSources` rejected lists gain the new source entries, and one
+`addSources` `toEqual` gains `credits: []`; no numeric count assertion changed (D2 altered no existing count).
+
+Verified by the planner (read-only): one commit; seven files, all in scope including R1's `costGovernance.ts`; no `exclude_shorts` or `short`
+(#27 untouched); `EmptySourceReason` = `no_videos | no_eligible_videos | all_duplicates | job_cap` assigned per D1; `videos_rejected` counts
+`'videoId' in r` entries only (D2); `wallet()` returns both fields with `tokensToUsdMicros` and `debitUsd`'s rule (D5); `refundLineMicros`
+shared by `onVideoTerminal` and `jobCredits`, reasons per D6; `getJob` and the transcribe replay pass `jobCredits`.
+
+**R2 (planner), the builder's flag:** `addSources` (`v1CollectionController.ts:255`) renders `mapJob(job)` with no credits, but `accept` can
+return a **prior** job there on an idempotent replay, so a replayed job with refunds would show `credits: []` beside a non-zero
+`credited_usd`. §4 named only the transcribe replay; that was a planner omission. Fix: `mapJob(job, await ingestJobService.jobCredits(job))`
+at `:255` (no query when `credited` is 0), plus one test: an `addSources` replay of a job with a refund returns the credit. The other two
+fresh 202s (`:306`, `:314`) always render a job created by that request, so they stay as they are. One follow-up commit on the same
+branch; the reviewer reviews it with e66ed8b.
