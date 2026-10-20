@@ -169,3 +169,20 @@ followed by a success on redelivery: `completed`, no refund row, `credited_usd` 
   reads as true; deploy order api-service then worker) accepted.
 - D4 is the owner's (gcloud on the Pub/Sub project): retry policy 60 s–600 s on the requests subscription and a dead-letter topic with
   max-delivery-attempts 10. Carried to the owner in chat; the code must work without it (in-process counter fallback), as planned.
+
+## 8. P1 (rag-widget, #19) handed to review (planner record, 2026-10-20 01:45Z)
+
+Builder report 01:32Z: rag-widget `feat/issue19-final-failure` @ 648e066 (off e73fa05); lint 0 / 1168; jest 1881 passed / 13 skipped /
+0 failed (+9); four mutations caught. Handed to the reviewer; verify slot released; builder started P2.
+
+Builder's note, recorded: the video-message ContentSource fallback (demo widgets, GAP-01) still writes an interim failure as `failed`;
+that path has no refund and is outside this packet, left untouched per plan.
+
+Verified by the planner (read-only on 648e066): one commit on e73fa05; three files only (`videoProcStatusSubscriber.ts` +29/−?,
+its test +111, `ingestCompletionFlow.test.ts` +37), nothing else; `StatusMessage.final` parsed as `data.final === undefined ? true :
+Boolean(data.final)` (D1 compatibility); `interimFailure = status === 'failed' && !final` → `processingStatus 'processing'`, stage
+`'retrying'`, the row's error still recorded, the guarded write unchanged; because the terminal hooks are gated on
+`processingStatus === 'failed'`, an interim failure reaches neither `ingestJobService.onVideoTerminal` nor
+`transcriptCacheService.onVideoTerminal` (D3); R1 warning on a transcriptor `completed` for an ingest video whose stored status is
+`failed`, with video and job ids, then today's flip (§7 default). Not verified by the planner: the lint/jest numbers (builder's run;
+reviewer's and lead's follow, one slot at a time).
