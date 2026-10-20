@@ -218,3 +218,24 @@ the done-when says a final failure stays failed. **R2:** every non-terminal stat
 same `NOT IN ('completed','failed')` guard. The late-success write (`completed`, guard `<> completed`) is unchanged, so the R1
 ruling (keep completed, keep refund, warn) still holds — only the transient reopen disappears. One test. Reviewer: review R1 + R2
 together on the next head.
+
+## 11. P1 R2 and P2 handed to review (planner record, 2026-10-20 02:05Z)
+
+Builder report 01:39Z, both with the reviewer, slot released:
+- **P1 R1+R2** rag-widget `feat/issue19-final-failure` @ 964f7a0 (on ecd580b): lint 0 / 1168; jest 1892 / 13 / 0.
+- **P2** transcriptor `feat/issue17-nack-final` @ 8056f4a (off c0c762e): pytest 200 passed / 0 failed (+16); seven mutations caught.
+
+Verified by the planner (read-only):
+- 964f7a0: one commit, the same three files; the guarded `NOT IN ('completed','failed')` write now covers every `processing` status
+  write (interim failure or plain progress), with the log line generalised to the incoming status; the `completed` path unchanged (R2).
+- 8056f4a: one commit, `cloud-vm-processor.py` and `tests/test_processor.py` only. The failure branch is the D2 table: `attempt =
+  delivery_attempt_for(message)` (`message.delivery_attempt` when present, else the in-process counter, cleared on ack);
+  `max_delivery_attempts()` from `YTDLP_MAX_DELIVERY_ATTEMPTS` (default 5, bad value → default + warning); `NonRetryableError` →
+  final; failure after `transcription_results` → final; `attempt >= max` → final; else `final = False`. One log line per decision
+  (`attempt a/max, final=…, action=ack|nack (reason)`). Progress message carries `final`, `attempt`, `max_attempts`, stage `error`
+  or `retrying`; the completion result is published only when final and carries `final: true`; then ack or `message.nack()`.
+  The transient test now asserts `(acks, nacks) == (0, 1)`, no completion, and `final False, attempt 1, limit 5`.
+- **Deviation accepted:** the `publish_progress` kwarg is `attempt_limit` (not `max_attempts`) because `tests/test_captions.py:320`
+  forbids the text `attempts=` anywhere in the processor source (an older guard from the captions work). The JSON key is still
+  `max_attempts`, so the D1 contract is unchanged.
+Not verified by the planner: the lint/jest/pytest numbers (builder's runs; reviewer's and lead's follow, one slot at a time).
