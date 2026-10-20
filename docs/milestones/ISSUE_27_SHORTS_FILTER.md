@@ -136,3 +136,20 @@ videos at cap 3 → 50 scanned, 0 accepted, the 50 `short` rejections reported, 
 
 **Accepted:** the two existing resolver assertions D4 changes (page requests are now full pages of `min(50, scan limit left)`; the playlist
 case accepts 60 eligible videos instead of 59 because filtering now happens before the cap). The builder names them in the handoff.
+
+## 7. P1 handed to review; R2 (planner record, 2026-10-20 20:45Z)
+
+Builder report 18:09Z: rag-widget `feat/issue27-shorts-filter` @ 2656467 (off the closed #25 tip e5f9d88, unpushed); root tsc 0, lint 0 / 1168,
+full jest 2057 / 13 / 0 (+22); mcp-shim lint 0 / 0, build 0, jest 77 / 0 (+5). Three existing resolver/ingest assertions changed, as accepted
+in R1. Verified by the planner (read-only): one commit; nine files, all in scope; no `SERVER_VERSION` change; constants `SHORTS_MAX_SECONDS
+180`, `EXPANSION_SCAN_FACTOR 4`, `EXPANSION_SCAN_MIN 50`, `EXPANSION_SCAN_MAX 1000` with `scanLimit = min(MAX, max(MIN, cap × FACTOR))`
+(R1); classification adds `short` then `below_min_duration` after `too_long` (D3); expansion passes `excludeShorts` / `minDurationSeconds`
+to `resolveChannel` / `resolvePlaylist` only, and explicit ids go to `resolveVideos` without them (D5, `ingestJobService.ts:362`);
+`validateInput` defaults `exclude_shorts` to true and range-checks `min_duration_seconds`; `sourceInput` drops `exclude_shorts: true` (D2);
+the shim schema gains both fields (D7).
+
+**R2 (lead ruling, recorded by the planner): fix the shim's `max_videos_per_channel` description now; agents read it.** The current text
+says "Newest-first cap applied to each channel or playlist", which no longer says what is capped. New wording, in substance: "Newest-first cap
+on eligible videos per channel or playlist (Shorts and videos below `min_duration_seconds` are skipped before the cap)." One string in
+`mcp-shim/src/tools.ts`, plus a test assertion if one pins the description. Re-run shim jest and lint after. One commit on 2656467; the
+reviewer reviews 2656467..tip.
