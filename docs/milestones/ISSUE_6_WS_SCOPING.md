@@ -139,3 +139,9 @@ matches, and logs the sent/total count; twelve call sites; every emit now carrie
 10 of 10, cache-import worker 1 of 1); `resolveVideoOwnerUserId` is exported from the subscriber module. Builder's test-harness note
 (`startServerAndConnect` now orders clients by input) recorded. Not verified by the planner: the lint/jest numbers (builder's run;
 reviewer's and lead's follow, one slot at a time).
+
+**Reviewer (13:34Z):** cleared at 953d3dc on 9b2374d; the eight-file diff reviewed against this plan including R1; no blocking findings;
+no implementation edited. Reviewer's run: `npx jest --ci --maxWorkers=2` exit 0, 118 suites passed / 1 skipped, 1936 / 13 / 0.
+Artifacts committed docs-only by the builder at b0c3fda on 953d3dc (`docs/review/issue-6-p1/01-*`, two files), verified by the
+planner. Code head for the lead's run and deploy: 953d3dc; branch tip: b0c3fda. Live check per §4: two dashboards, two users, one
+import on A, only A sees it.
