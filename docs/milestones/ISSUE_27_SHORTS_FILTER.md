@@ -182,3 +182,18 @@ run is the full one. Shim unchanged since 7a95d11 (lint 0 / 0, build 0, jest 78 
 heuristic that also excludes regular uploads of 3 minutes or less by default; the 50-entry floor can miss older eligible videos at small
 caps; no live YouTube or quota check; no end-to-end x402 + resolver run (the x402 path shares parsing, quote and expansion by source).
 Code head for the close: 5b1bd6a; branch tip: 07dbb83.
+
+## 8. P1 closed + stack gate (lead, 2026-10-20)
+
+Lead's independent run on rag-widget `release/stack-2026-10-20` @ 905b658 = #27 tip 07dbb83 (code head 5b1bd6a) +
+`--no-ff` merge of `chore/registry-listing-0.2.1` 606ad4d (5 mcp-shim files, +9/-9; SERVER_VERSION 0.2.1 and #24's
+authState threading both present). Root: `npm run lint` 0 errors / 1168 warnings (baseline), `tsc --noEmit` 0,
+`jest --maxWorkers=2` 2058 passed / 13 skipped / 0 failed (119 suites passed, 1 skipped). mcp-shim: lint exit 0
+(0/0), build 0, jest 8 suites / 78 passed / 0 failed. **#27 P1 closed at 5b1bd6a.** The release branch is the deploy
+candidate for the whole stack: #6, #8, #28, #24, #26, #25, #27 + registry 0.2.1 (37 commits over main 0c4383b).
+
+Contract notes: Shorts = duration ≤ 180 s, excluded by default (`exclude_shorts=false` opts in; also drops regular
+uploads ≤ 3 min); `min_duration_seconds` optional; filters apply before the cap, so `max_videos_per_channel` counts
+eligible videos; scan bounded by inspected entries, max(50, cap × 4) up to 1000, so small caps can miss eligible
+videos older than the newest 50 uploads; explicit video URLs are never filtered; rejected reasons `short` /
+`below_min_duration`. Live check after deploy: a channel expansion returns no video ≤ 180 s unless asked.
