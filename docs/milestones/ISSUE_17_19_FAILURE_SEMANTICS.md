@@ -258,3 +258,22 @@ despite the internal `attempt_limit` kwarg, and no proxy/captions/bitrate change
 not a live subscription test). Artifacts committed docs-only by the builder at 3256da2 on 8056f4a (`docs/review/issue-17-p2/01-*`,
 two files), verified by the planner. Heads for the lead's runs and deploy, in order: api-service from rag-widget 964f7a0 (tip
 9b2374d), then the worker from transcriptor 8056f4a (tip 3256da2). Both unpushed.
+
+## 12. P1 and P2 closed (lead, 2026-10-20 01:50Z)
+
+**P1 (#19) rag-widget `feat/issue19-final-failure`** code `964f7a0` (3 files, +304/−11: `videoProcStatusSubscriber.ts` — interim and
+plain-progress writes guarded `NOT IN ('completed','failed')`, no hooks/broadcast on a no-op, missing `final` = true, R1 warning with
+ids; +2 test files), tip `9b2374d` (docs-only). Builder: lint 0/1168, jest 1892/13/0. Reviewer (rows `…8788fe00`): same, plus a
+15-case ordering fixture (delayed/in-flight failure, started, processing after a terminal row). Lead's independent run (throwaway
+worktree, sequenced): lint **0 / 1168**, jest **118 suites / 1892 passed / 13 skipped / 0 failed**; scope confirmed.
+
+**P2 (#17) transcriptor `feat/issue17-nack-final`** code `8056f4a` (2 files, +269/−38: `cloud-vm-processor.py` — retryable failures
+nack, attempts bounded by `delivery_attempt` when present else an in-process counter (`MAX` env, default 5), progress carries
+`final`/`attempt`/`max_attempts`, interim failures publish no completion result; `tests/test_processor.py` +16), tip `3256da2`.
+Builder: pytest 200/0, 7 mutations caught. Reviewer (row `…b5b2fc27`): compile, 200/0, installed Pub/Sub client inspected (nack
+enqueues a NackRequest; `delivery_attempt` present). Lead: compile clean, **200 passed / 0 failed**; scope confirmed.
+
+**Both closed.** Not verified: live. Deploy order (D1): api-service from `964f7a0` (rollback tag `pre-issue19`) first, then the worker
+from `8056f4a` (rollback `pre-issue17`, restart). Live check: a job with one private/unavailable video → interim failures nack and
+retry, the final failure refunds once and stays failed, the job ends partial; a normal video is charged once. D4 (subscription
+retry policy + dead-letter) remains the owner's.
