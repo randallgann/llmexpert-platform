@@ -116,7 +116,7 @@ cut there would fail and refund videos that were about to import, which is the v
 180-minute catch-all, and once its import starts it moves to `memory_import`, which the 30-minute bucket covers. `awaiting_import` is a
 ContentSource stage, never written to `videos`: drop it from the plan's list (planner erratum). Builder proceeds with D1–D4.
 
-## 6. Builder question on the cache-path stage; planner ruling R1 (2026-10-20 15:00Z)
+## 7. Builder question on the cache-path stage; planner ruling R1 (2026-10-20 15:00Z)
 
 **Erratum to §2.2 / D1 (planner):** `awaiting_import` is a ContentSource stage (`urlContentProcessor.ts:379`) and is never written to
 `videos`; the cache-path stage on `videos` is `cache_import` (`transcriptCacheService.ts:60`, set at fan-out with
