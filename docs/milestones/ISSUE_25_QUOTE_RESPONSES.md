@@ -276,3 +276,20 @@ failures fixed rather than waived; every keyed 202 through `creditsOrNone`, `GET
 or nonce. Reviewer's stated limits: credit reasons describe the current video state; a deleted video yields an `unknown` item with no amount,
 so credits cannot sum in that case; no live Postgres, YouTube, wallet or refunded-job check. The reviewer's result stands for the
 line-ending-only 0b9d4ad (lead, 18:03Z); the lead's close run is on the tip. Code head 0b9d4ad, branch tip e5f9d88.
+
+## 12. P1 closed (lead, 2026-10-20)
+
+Lead's independent run at rag-widget tip e5f9d88 (code head 0b9d4ad; 0b9d4ad..e5f9d88 is the nine review files only):
+`npm run lint` 0 errors / 1168 warnings (baseline), `tsc --noEmit` 0, `jest --maxWorkers=2` 2035 passed / 13 skipped /
+0 failed (119 suites passed, 1 skipped), +40 over 1995. Reviewer re-review cleared at e43d507 (first run at 8db4ac8 was
+red, 2 failures, both fixed: v1Api integration mock; pre-existing 1/256 encryption tamper fixture, fixed by ruling).
+Diff 1eeb0da..0b9d4ad: 12 files, +623/-38. **#25 P1 closed at 0b9d4ad** (tip e5f9d88), unpushed, undeployed; ships
+with the stack.
+
+Contract notes for the lead's openapi update: `videos_rejected` counts videos only (source-level entries
+`no_videos`/`no_eligible_videos`/`all_duplicates`/`job_cap` are separate); an all-rejected quote stays 200;
+`wallet_usd`/`sufficient_funds` for keyed callers only, wallet balance only (ignores the per-key monthly cap); job
+`credits[]` reasons are derived from current video state (`queue_failed`, `timed_out`, `import_failed`,
+`transcription_failed`, `completed_after_refund`); a deleted video gives an `unknown` item with no amount; if the
+credits read fails on a 202, `credits` is `[]` and a warning is logged (GET still errors).
+Live check after deploy: the zero-accept repro (@SterlingSky, @GoogleSmallBusiness) returns two source `rejected` entries.
