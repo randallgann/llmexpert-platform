@@ -120,3 +120,10 @@ Live (lead): the agent's example query returns at most five citations, none with
   fallback. **Ruling:** give those cases substantive bodies (≥ 40 chars, ≥ 5 words) so they exercise the normal path they were written
   for, and keep D5 covered by its own dedicated test (§4.3). A locator test that passes only via the fallback would hide a regression
   in either.
+
+## Stack deploy note (lead, 2026-10-20)
+
+Owner 2026-10-20: rag-widget `chore/registry-listing-0.2.1` @ 606ad4d (mcp-shim 0.2.1: registry title/description, version
+bump in server.json/SERVER_VERSION/package.json/lockfile; 5 files, 9+/9-) joins this deploy. It is off main 0c4383b and
+merges clean onto the stack (checked against 7898c3e). The lead merges it onto the final stack tip (after #27) before the
+lead's independent run. The MCP Registry republish of 0.2.1 is an outward publication: separate owner word, after deploy.
