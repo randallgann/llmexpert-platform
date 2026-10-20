@@ -127,3 +127,14 @@ Owner 2026-10-20: rag-widget `chore/registry-listing-0.2.1` @ 606ad4d (mcp-shim 
 bump in server.json/SERVER_VERSION/package.json/lockfile; 5 files, 9+/9-) joins this deploy. It is off main 0c4383b and
 merges clean onto the stack (checked against 7898c3e). The lead merges it onto the final stack tip (after #27) before the
 lead's independent run. The MCP Registry republish of 0.2.1 is an outward publication: separate owner word, after deploy.
+
+## 7. P1 handed to review (planner record, 2026-10-20 18:10Z)
+
+Builder report 17:39Z: rag-widget `feat/issue28-citation-filter` @ 3447b6d (on 7898c3e, unpushed); tsc 0; lint 0 / 1168; jest 1974 /
+13 / 0 (+10). §6 applied. Verified by the planner (read-only): one commit; two files only (`v1QueryService.ts` +54, its citations test);
+constants exported as planned (40 / 5 / 0.8 / 5, `:107-110`); the filter sits between the parse loop and the Video lookup (`:374-404`):
+substantive check before dedupe, best substantive passage per source, relative floor, sort descending, cap, single-citation fallback when
+no passage is substantive, and a debug count line with no snippet text; the lookup uses survivors' ids only. One case still runs on the
+fallback by design: "text that only looks like a header is left alone" (`citations.test.ts:295`) asserts that `Content: is king…` is not
+stripped, which is decided by header parsing before the filter, so the fallback does not weaken it. **Accepted.** Numbers not re-run by
+the planner.
