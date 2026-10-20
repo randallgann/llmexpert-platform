@@ -196,3 +196,25 @@ with one test: a refunded video later marked `completed` yields `completed_after
 
 **Contract note (lead's text for the OpenAPI update):** credit reasons are derived from the video's current state, not stored at refund
 time.
+
+**R3, second D6 finding (lead, recorded by the planner):** D6's `timed_out` rule matched only the 180-minute sweep text (`Timed out after …`,
+`staleVideoSweep.ts:131`). #8 added a second sweep text, `Transcribed but not imported within N minutes` (`:125`), which D6 would have
+labelled `transcription_failed`: a planner miss, since #8's own plan introduced it. Rule: `staleVideoSweep.ts` exports both message
+prefixes as constants (`STALE_IMPORT_MESSAGE_PREFIX = 'Transcribed but not imported within'`, `STALE_PROCESSING_MESSAGE_PREFIX = 'Timed
+out after'`) and builds its messages from them, with no behaviour change; `creditReason` maps a `processingError` starting with either to
+`timed_out`, importing the constants instead of duplicating literals. One test per text. `staleVideoSweep.ts` joins scope for those exports
+only.
+
+**R2 extended (lead: "any path returning a job renders its credits").** Evidence for the extension: `accept` returns the job **re-read
+after** its post-commit queueing step (`return (await IngestJob.findByPk(job.id)) || job`), and a video that fails to queue is refunded
+inside that step (`onVideoTerminal(videoId, 'failed', 'Failed to queue for processing: …')`). So a job created by the very request can
+come back with `credited_usd > 0`, and my R2 statement that `:306` and `:314` "always render a job created by that request" with nothing
+credited was wrong. Every `mapJob` call in `v1CollectionController.ts` passes `await ingestJobService.jobCredits(job)`: `:255` (done at
+63f9865), `:306` (the lost-race replay) and `:314` (fresh transcribe). Zero cost when nothing was credited.
+
+**Open for the lead:** the x402 202 (`src/api/middlewares/x402PaidRequest.ts:445`, `mapJob(job)`) renders the same re-read job, so a paid
+keyless job with a queue failure would show `credits: []` beside a non-zero `credited_usd`. Fixing it means one line in that file, which
+the packet keeps out of scope ("x402 middlewares only if the quote body is built there"). Either widen scope by that one line, or record
+it as a known gap for the contract.
+
+All of R3 and the R2 extension go in **one** commit on top of 63f9865; the reviewer reviews e66ed8b..tip.
