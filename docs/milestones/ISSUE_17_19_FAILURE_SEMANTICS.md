@@ -194,3 +194,10 @@ rewrites A to `processing` (the write predicate excludes only `completed`), so a
 sibling import counts it as 1 completed / 0 failed. The in-flight variant (interim write committing after the final write) does the same.
 **R1 (builder):** an interim status must never overwrite a terminal row — extend the guard to `failed` as well as `completed`
 (and the recount must treat the row as terminal); keep the reviewer's two cases as the regression tests. Then the usual verify.
+
+**Planner erratum to §3 D3 (01:50Z):** the reviewer's case is a hole in the plan, not only in the §8 read. D3 said the interim write goes
+"through the same guarded update (`<> 'completed'`)"; that predicate lets an interim `failed, final:false` that arrives (or commits)
+after the final failure rewrite a refunded `failed` row to `processing`. The correct rule is the ruling's: an interim status never
+overwrites a terminal row, so the interim write's predicate is `processingStatus NOT IN ('completed', 'failed')`. The final-failure
+write keeps today's `<> 'completed'` predicate (a final failure may still land on a `processing` row, and must not land on an
+imported one). R1 as ruled; the reviewer's two cases are the regression tests.
