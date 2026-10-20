@@ -121,3 +121,21 @@ file: extend the `Video.findByPk` at `:74` to `attributes: ['id', 'youtubeId', '
 resolveVideoOwnerUserId(video)` (D3 helper; `null` → fail closed as everywhere else), plus one test in
 `tests/unit/services/transcription/cacheImportWorker.test.ts` asserting the emitted `ownerUserId` is the channel's user and `null`
 when the channel is missing. Cost: one Channel PK read on a terminal failure. The lead may veto; built unless vetoed.
+
+## 8. P1 handed to review (planner record, 2026-10-20 13:50Z)
+
+Builder report 13:32Z: rag-widget `feat/issue6-ws-owner-scoping` @ 953d3dc (off 9b2374d); lint 0 / 1168; jest 1936 passed / 13 skipped /
+0 failed (+44). Handed to the reviewer; slot released. Unpushed.
+
+**Errata to §2.1 / D2 (planner):** the registry is the controller's module-level `connections: WebSocket[]` array (`statusController.ts:10`,
+pushed on connection and filtered out on close), not `wss.clients`; the helper iterates that array. And kind 1 (the video status
+event) keeps `ownerUserId` on the wire because that was already its shape; D2's "not copied into the sent JSON" holds for the other
+eleven kinds, whose shapes gain nothing. The builder's reading in both cases is the correct one; §4.2's "byte-identical" was the rule.
+
+Verified by the planner (read-only on 953d3dc): one commit on 9b2374d; eight files, all in the ruled scope (the three service files,
+the controller, their four tests incl. `cacheImportWorker.test.ts` per R1); `deliverToOwner(kind, ownerUserId, payload)` warns
+"has no ownerUserId — dropping event (fail closed)" on a falsy owner, otherwise sends only to `OPEN` connections whose `userId`
+matches, and logs the sent/total count; twelve call sites; every emit now carries `ownerUserId` (subscriber 4 of 4, memory service
+10 of 10, cache-import worker 1 of 1); `resolveVideoOwnerUserId` is exported from the subscriber module. Builder's test-harness note
+(`startServerAndConnect` now orders clients by input) recorded. Not verified by the planner: the lint/jest numbers (builder's run;
+reviewer's and lead's follow, one slot at a time).
