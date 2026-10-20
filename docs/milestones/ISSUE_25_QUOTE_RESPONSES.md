@@ -236,3 +236,19 @@ forbids ("Nothing below may throw: a caller seeing an error would treat committe
 `jobCredits(job).catch(…)` returning `[]` with one `logger.warn` naming the job id; `getJob` (`:332`, a read, safe to retry) keeps the error.
 The x402 path's catch gains the same warn log. One test: a credits read error on a keyed transcribe still returns 202 with `credits: []`.
 One more commit on 8db4ac8.
+
+## 10. Reviewer red run at 8db4ac8 (lead ruling, recorded by the planner, 2026-10-20 20:05Z)
+
+The reviewer's full jest run at 8db4ac8 failed twice. Both are fixed in the same follow-up commit as R4.
+1. **`tests/integration/api/controllers/v1Api.test.ts`, addSources → 500.** The test's `ingestJobService` mock (`:238-…`) has no
+   `jobCredits`, which every job-returning path now calls (R2). A real gap from 8db4ac8: the builder ran only six suites. Fix: add
+   `jobCredits` to the mock, resolving `[]` by default. (R4's guard would also have hidden this as `credits: []` on the 202 paths; the mock
+   fix keeps the test honest.)
+2. **`tests/unit/services/encryption/apiKeyEncryptionService.test.ts:171`, pre-existing and intermittent, about 1 in 256.** The
+   tamper step sets the ciphertext's first byte to `ff` (`parts[2] = 'ff' + parts[2].substring(2)`); when the random ciphertext already
+   starts with `ff`, nothing changes, decryption succeeds and the `toThrow` assertion fails. Verified by the planner by reading the test.
+   **Scope widened to that test file only:** flip the byte instead (XOR the first byte with `0xff`), so the data always changes. No source
+   change. This is a fixture bug, not a flake in the product: recorded so it is not mistaken for one.
+
+Builder, after the reviewer releases the checkout: commit R4 with both fixes, then run the touched suites, the `v1Api` integration suite
+and `tsc --noEmit` (slot from the lead), and report the numbers; the reviewer then re-runs the full suite on the new tip.
