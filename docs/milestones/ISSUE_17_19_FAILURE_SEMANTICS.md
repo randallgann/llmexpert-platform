@@ -202,6 +202,14 @@ overwrites a terminal row, so the interim write's predicate is `processingStatus
 write keeps today's `<> 'completed'` predicate (a final failure may still land on a `processing` row, and must not land on an
 imported one). R1 as ruled; the reviewer's two cases are the regression tests.
 
+**R1 built (planner record, 01:55Z):** rag-widget `feat/issue19-final-failure` @ ecd580b on 648e066, handed to the reviewer; builder
+lint 0 / 1168, jest 1886 / 13 / 0 (+5), three mutations caught; slot released. Verified by the planner (read-only): one commit, the same
+three files; the interim write now runs first, for every video, as `Video.update(..., where: { id, processingStatus: { [Op.notIn]:
+['completed', 'failed'] } })`, and when no row matches it logs "already has a final outcome" and returns before any hook or broadcast;
+the final-failure and completion writes keep today's predicate. That is the erratum's rule. Builder's residual (a delayed plain `processing` message
+can still move a `failed` row back to `processing`) is closed by the lead's R2 in §10, not left as a follow-up. Numbers not re-run by
+the planner.
+
 ## 10. R2 (lead, 2026-10-20 01:45Z)
 
 Builder's residual at `ecd580b`: a delayed plain `processing` progress message (not a failure) can still flip a terminal `failed` row
@@ -210,12 +218,3 @@ the done-when says a final failure stays failed. **R2:** every non-terminal stat
 same `NOT IN ('completed','failed')` guard. The late-success write (`completed`, guard `<> completed`) is unchanged, so the R1
 ruling (keep completed, keep refund, warn) still holds — only the transient reopen disappears. One test. Reviewer: review R1 + R2
 together on the next head.
-
-**R1 built (planner record, 01:55Z):** rag-widget `feat/issue19-final-failure` @ ecd580b on 648e066, handed to the reviewer; builder
-lint 0 / 1168, jest 1886 / 13 / 0 (+5), three mutations caught; slot released. Verified by the planner (read-only): one commit, the same
-three files; the interim write now runs first, for every video, as `Video.update(..., where: { id, processingStatus: { [Op.notIn]:
-['completed', 'failed'] } })`, and when no row matches it logs "already has a final outcome" and returns before any hook or broadcast;
-the final-failure and completion writes keep today's predicate. That is the erratum's rule. Builder's residual, recorded for the lead:
-a delayed plain `processing` progress message (not a failure) can still move a `failed` row back to `processing`; this is the pre-#19
-write path, the same one the R1 late-success warning covers, and is out of this packet's scope (a follow-up if the owner wants it
-closed). Numbers not re-run by the planner.
