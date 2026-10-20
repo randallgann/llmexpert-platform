@@ -117,3 +117,14 @@ repro (`tools/call get_usage` with `Authorization: Bearer `) returns the `malfor
 The owner added `chore/registry-listing-0.2.1` @ 606ad4d (mcp-shim 0.2.0 → 0.2.1 and the registry `server.json` text) to the stacked
 deploy; the lead merges it onto the final tip after #27. It changes `SERVER_VERSION` in `mcp-shim/src/mcpServer.ts`. **#24 must not
 change `SERVER_VERSION` or `server.json`**; its `mcpServer.ts` edit is limited to threading `authState` (D2), which keeps the merge clean.
+
+## 7. P1 handed to review (planner record, 2026-10-20 18:50Z)
+
+Builder report 17:44Z: rag-widget `feat/issue24-mcp-auth-wording` @ 4e3e6b2 (off the closed #28 tip ac731e4, unpushed); mcp-shim lint 0 / 0,
+build 0, jest 72 passed / 0 failed (base 50, +22); root lint 0 / 1168. Verified by the planner (read-only): one commit; four files, all
+under `mcp-shim/` (`httpServer.ts`, `mcpServer.ts`, `result.ts`, new `tests/authWording.test.ts`); no `SERVER_VERSION` or `server.json` line
+changed (§6); `t4Paid.test.ts` untouched (x402 cases pass unedited); `result.ts` rewords only when an `authState` is present: 401 by state,
+403 only for details starting `This key `, with `structuredContent.detail` = the MCP text and `upstream_detail` = the original.
+Builder's reading of D5, **agreed by the planner and the lead**: a gateway-internal 401 gets the server-side sentence in the text only and
+its `structuredContent` stays the /v1 body, since D4 applies to reworded cases and D5 appends rather than rewords. Numbers not re-run by
+the planner.
