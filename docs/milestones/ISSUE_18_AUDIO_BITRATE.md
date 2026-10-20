@@ -117,3 +117,5 @@ rolled; rollback tag `pre-issue18` (= the hotfix image). The restart also cleare
 (json3 subtitle files of a few KB; no audio download, no Replicate run). The owner's rotating-residential Webshare bandwidth
 (bought 2026-10-19, same `p.webshare.io` gateway) is what unblocked the captions-first path parked under #3. Where audio is still
 needed the cap applies (reviewer-proven selector). Bandwidth is now dominated by player-API JSON and subtitle files, far under the 5 GB cap.
+
+Pushed 2026-10-19: rag-widget main `b5dc2e9` (#4), chat-copilot main `abd85ce` (#15), youtube-video-transcriptor main `adb09d4` (#18). Issues closed.
