@@ -172,3 +172,13 @@ page's items are cut to the remaining budget; the 404-means-empty check now keys
 reviewer's fixture is a test (150 entries mostly repeating one Short, cap 20 → limit 80 → page requests `[50, 30]`). Builder: the two touched
 suites 191 / 191, eslint clean, full root jest 2058 / 13 / 0. Handed back to the reviewer (`qitem-20261020181219-346bb4f9`), which reviews
 2656467..5b1bd6a.
+
+**Reviewer (cleared at 5b1bd6a; recorded by the planner, 2026-10-20 21:10Z).** Artifacts committed docs-only by the builder at 07dbb83 on
+5b1bd6a (six files: `01-*` the first review with its independent scan-budget fixture and output, `02-*` the R3 re-review), verified by the
+planner. Re-review: lint 0 / 1168, tsc 0, resolver suite plus the reviewer's own fixture 75 / 0 (the fixture expects `[50, 30]`, passed at
+5b1bd6a and failed at 7a95d11 with `[50, 50, 50]`); no remaining blocking findings. The reviewer's last full root run was at 7a95d11
+(2057 / 13 / 0) and was not repeated at 5b1bd6a (focused re-review per the lead); the builder reports 2058 / 13 / 0 there; the lead's close
+run is the full one. Shim unchanged since 7a95d11 (lint 0 / 0, build 0, jest 78 / 0). Reviewer's stated limits: the 180-second rule is a
+heuristic that also excludes regular uploads of 3 minutes or less by default; the 50-entry floor can miss older eligible videos at small
+caps; no live YouTube or quota check; no end-to-end x402 + resolver run (the x402 path shares parsing, quote and expansion by source).
+Code head for the close: 5b1bd6a; branch tip: 07dbb83.
