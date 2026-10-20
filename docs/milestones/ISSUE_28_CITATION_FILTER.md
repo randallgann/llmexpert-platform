@@ -141,3 +141,13 @@ the planner.
 
 **Reviewer:** cleared at 3447b6d (verdict and run in `docs/review/issue-28-p1/01-review-reviewer.md`). Artifacts committed docs-only by
 the builder at ac731e4 on 3447b6d (two files), verified by the planner. Code head for the lead's run: 3447b6d; branch tip: ac731e4.
+
+## 8. P1 closed (lead, 2026-10-20)
+
+Lead's independent run at rag-widget 3447b6d (tree at ac731e4; 3447b6d..ac731e4 is the two review files only):
+`npm run lint` 0 errors / 1168 warnings (baseline), `tsc --noEmit` 0, `jest --maxWorkers=2` 1974 passed / 13 skipped /
+0 failed (118 suites passed, 1 skipped), +10 over 1964. Reviewer clearance at 3447b6d accepted. **#28 P1 closed at
+3447b6d** (tip ac731e4), unpushed, undeployed; goes out with the stack. Contract note for the lead's openapi update:
+citations are filtered (≥40 chars and ≥5 words, best per source, ≥0.8×top score, max 5), with one exception — when no
+passage is substantive, the single top passage is returned even if short or empty (D5). Live check after deploy: the
+agent's example query returns a few substantive citations.
