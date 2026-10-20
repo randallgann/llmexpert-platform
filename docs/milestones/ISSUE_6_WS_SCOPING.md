@@ -98,3 +98,13 @@ user A; only A's dashboard sees `memory_import`, `transcript_imported`, `upload_
 ## 5. Not verified by the planner
 - Nothing run; the baseline is the recorded one.
 - Line numbers are from 9b2374d; the "row in hand" claims in §2.2 are from reading each emit's enclosing function, not from a run.
+
+## 6. Lead rulings (2026-10-20 13:25Z)
+
+- **R1: option (a).** `src/services/transcription/cacheImportWorker.ts` is added to the #6 scope for one change: the terminal
+  memory-import `failed` emit at `:75` (`handleCacheImportFailure`) resolves its owner through the shared
+  `resolveVideoOwnerUserId(video)` helper (read `channelId` in the existing `Video.findByPk` at `:74`), plus one test. Dropping the
+  owner's own failure event would trade a privacy leak for a silent failure on the owner's dashboard; neither is acceptable when the
+  fix is three lines with the same fail-closed rule.
+- **Process note:** the builder's unsequenced `tsc --noEmit` (~13:40Z, single run, nothing overlapping) is recorded. No harm done;
+  the rule stands: ask for the slot before every heavy verify, `tsc` included.
