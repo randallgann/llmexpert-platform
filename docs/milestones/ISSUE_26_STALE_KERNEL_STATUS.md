@@ -112,3 +112,13 @@ already reports them `ready`. Live (lead): `list_channels` shows Claude and Nate
 - Nothing run; the bar is the builder's #28 numbers until the lead's #28/#24 closes are recorded.
 - "Kernel built on demand" is read from chat-copilot source at the deployed `main`; not observed live beyond #13's successful queries on
   a `failed` row.
+
+## 6. P1 handed to review (planner record, 2026-10-20 19:15Z)
+
+Builder report 17:49Z: rag-widget `feat/issue26-stale-kernel-status` @ d14eb0d (off the closed #24 tip 51829a5, unpushed); tsc 0; lint 0 / 1168;
+jest 1995 / 13 / 0 (+21); no `v1Api` fixture changed. Verified by the planner (read-only): one commit; six files, all in scope; `mapChannelStatus`
+is exactly D1 (collection failed → error; collection created → ready; creating → indexing; warm-up failed with no collection → error; else
+pending); D2's two guarded writes exist: `v1QueryService.query` calls `clearStaleKernelFailure(channel)` right after `executeQuery` returns
+(`:203`), and `transcriptMemoryService` calls its twin after a successful **video** transcript import. Both return early unless the
+loaded row says `failed`, update under `where kernelStatus = 'failed'`, and swallow errors with a warn log. The builder's "video import path
+only" means document and widget imports do not clear it, which matches D2's wording. Numbers not re-run by the planner.
