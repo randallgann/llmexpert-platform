@@ -24,3 +24,138 @@ Backward compatibility: the deployed worker and api-service roll separately; the
 (additive field), and the planner states the deploy order.
 Deploy = transcriptor image + api-service image (lead, owner's word); live check = force one retryable failure (e.g. a private
 video id) and one redelivery, watch the ledger.
+
+## 1. Baselines (planner, 2026-10-20 01:50Z; recorded numbers reused, no run from this seat)
+
+| repo | head | bar (recorded) | where |
+|---|---|---|---|
+| youtube-video-transcriptor | `main` c0c762e = origin/main | pytest 184 passed / 0 failed, py_compile clean | ISSUE_18 §7 (lead run at 65added; c0c762e docs-only on top) |
+| rag-widget | `main` e73fa05 = origin/main | lint 0 / 1168; jest 1872 passed / 13 skipped / 0 failed | ISSUE_4 §9 (lead run at 70f483f; e73fa05 docs-only on top) |
+
+## 2. Investigation (planner, read-only)
+
+### 2.1 #17, the worker (`cloud-vm-processor.py`)
+- The failure branch (`:1712-1748`): on any exception it publishes a **progress** message `status=failed` (`publish_progress`,
+  `:963`) and a **completion result** `status=failed` (`publish_completion_result`, `:1029`), then: `NonRetryableError` → `ack()`;
+  `'transcription_results' in locals()` (failed after Whisper ran) → `ack()`; otherwise **neither ack nor nack** ("Not acknowledging
+  message to allow redelivery", `:1748`).
+- That last branch never redelivers while the process lives: the Python streaming-pull client keeps extending the lease of every
+  message it holds (modack) until it is acked, nacked or the subscriber shuts down. With `FlowControl(max_messages=10)` (`:1889`)
+  ten such messages occupy every slot: the observed stall, cleared only by the restart.
+- Classification already exists: `classify_failure` (`:1193-1206`) → `bot_check` / `permanent` / `retry`; the first two raise
+  `NonRetryableError` (`:1229`, `:1247`, `:1426`), which is acked and final. The gap is only the `retry` class.
+- The subscription (`rag-widget/scripts/setup-gcp-transcription-resources.sh:45-49`): ack deadline 600 s, no retry policy, no
+  dead-letter policy. So `message.delivery_attempt` is `None` today and a nack redelivers immediately (no backoff).
+- Tests: `tests/test_processor.py:249` (`test_transient_download_failure_is_still_redelivered`) pins today's behaviour
+  (`acks == 0`, a `failed` completion published); `FakeMessage` (`:17-24`) has `ack()` only, no `nack()`.
+
+### 2.2 #19, api-service
+- The worker's progress `failed` reaches `videoProcStatusSubscriber.ts` (parse `:151-155`: `video_id`, `message_id`, `progress_percent`,
+  `current_stage`; `error` passes through). The video branch writes `processingStatus = 'failed'` under the guard
+  `processingStatus <> 'completed'` (`:456-462`), then calls `ingestJobService.onVideoTerminal(video, 'failed')` (`:475`) and
+  `transcriptCacheService.onVideoTerminal` (`:483`).
+- `ingestJobService.onVideoTerminal` (`:760-800`): on `failed`, `tokenTrackingService.refundIngest` (`:461-500`, idempotent per video by
+  the refund row's description `ingest-refund:<videoId>`, capped at the job's debit), `creditedUsdMicros += line`, then **recounts**
+  `videosCompleted` / `videosFailed` from `videos.processingStatus` and settles the job when the counts reach `videosAccepted`.
+- The completion-result consumer (`transcriptMemoryService.ts:319`) **skips** any `failed` result ("Skipping video … status: failed",
+  ack). So the refund trigger is the progress message alone; the result message plays no part in #19.
+- Why #19 looks the way it does: redelivery succeeds → the guard lets `failed` → `processing` (`:449-451`) → the import writes
+  `completed` → the recount shows completed; the refund row stays: 119/119 with a credit, delivered free.
+- `transcriptCacheService.onVideoTerminal(failed)` (`:403-412`) fails and refunds cache waiters: it must also fire only on a final failure.
+- Stale sweep (`staleVideoSweep.ts:62`, `STALE_VIDEO_TIMEOUT_MINUTES` default 180): fails `processing` rows with no status update for
+  3 h, with a refund. A video in Pub/Sub retry must keep `processingLastUpdated` fresh and finish its attempts inside that window.
+
+## 3. The contract (planner decisions; R1 for the lead; D4 infra for the owner)
+
+- **D1 Result shape, additive.** The *progress* message gains `final: boolean`, plus informational `attempt` and `max_attempts`. The worker
+  sets `final: false` only on a retryable failure with attempts remaining; `final: true` on every other failure. A completion
+  *result* is published only for terminal outcomes (success, or `final: true` failure): an interim failure publishes **no** completion
+  result. Old consumer: ignores `final` (today's behaviour). New consumer: `final` absent → `true` (an old worker is today's worker).
+  **Deploy order therefore: api-service first, then the worker** (§5); with that order there is no window in which an interim
+  failure refunds.
+- **D2 Worker decision table** (`process_message`, replacing `:1740-1748`):
+
+  | outcome | progress | completion result | message |
+  |---|---|---|---|
+  | success | as today | `completed` | ack |
+  | `NonRetryableError` (bot_check / permanent / over-duration cap) | `failed`, `final: true` | `failed` | ack |
+  | retryable error, `attempt < MAX` | `failed`, `final: false`, `current_stage: 'retrying'` | none | **nack** |
+  | retryable error, `attempt >= MAX` | `failed`, `final: true` | `failed` | ack |
+  | failure after `transcription_results` exist | `failed`, `final: true` (as today) | `failed` | ack |
+  | message id / url unparseable | as today | as today | ack |
+
+  `attempt` = `message.delivery_attempt` when it is not `None` (populated only once D4b is applied), else the worker's own
+  in-process counter keyed by `message.message_id` (a bounded dict; entries cleared on ack). `MAX` = env
+  `YTDLP_MAX_DELIVERY_ATTEMPTS`, default 5. The worker always finalises (publishes `final: true` and acks) at `MAX`; the dead-letter
+  policy in D4b is set above `MAX` so Pub/Sub never dead-letters a message the worker already finalised. Stated limitation of the
+  in-process counter: a worker restart resets it (the budget restarts, bounded again from 1); D4b removes that.
+- **D3 api-service** (`videoProcStatusSubscriber.ts`): `StatusMessage` gains `final?: boolean`, parsed as `data.final === undefined ? true :
+  Boolean(data.final)`. In the video branch, `status === 'failed' && !final` → `processingStatus` stays `'processing'`,
+  `processingStage = 'retrying'`, `processingError = error`, `processingLastUpdated = now`, written through the same guarded update
+  (`<> 'completed'`), broadcast as a processing update, and **neither** terminal hook is called. `final === true` → exactly today's
+  path. Upload and widget-content branches: untouched. `tokenTrackingService.refundIngest` is already idempotent and needs no change
+  (read, unchanged; the packet named it, nothing to edit there). Done-when (3) and (4) follow: an interim failure writes no `failed`
+  and no refund, so a later success is one charge, `completed`, no credit; a final failure is one refund (idempotent) and stays `failed`;
+  the recount (6) sees only final outcomes.
+- **D4 infra (owner's word, `gcloud`, not code; the lead runs it):** (a) a retry policy on `video-processing-requests-sub`
+  (`--min-retry-delay=60s --max-retry-delay=600s`) so nacks back off instead of hot-looping; (b) a dead-letter policy
+  (`video-processing-requests-dlq` topic, `--dead-letter-topic`, `--max-delivery-attempts=10`) so `delivery_attempt` is populated and a
+  poison message leaves the queue at worst. Neither is required for correctness: D2's counter bounds attempts without them. Timing:
+  5 attempts with ≤ 600 s backoff plus processing stays inside the 180-minute stale sweep, and every interim failure bumps
+  `processingLastUpdated`, so the sweep never refunds mid-retry.
+- **R1 (lead to rule):** a success arriving *after* a final failure (possible only via the in-process counter across a worker restart, or
+  a manual republish). Default: api-service keeps today's flip to `completed`, keeps the refund (the video was charged once and
+  delivered; the owner's loss is bounded to that video) and logs a warning naming video, job and refunded amount. Alternative: refuse
+  the late success for a refunded video (keep `failed`, discard the transcript), which is uglier for the user. Say which; the default
+  is built unless ruled otherwise.
+
+## 4. Phases (two branches, one per repo; the builder does P1 first, P2 after P1's handoff)
+
+### P1 rag-widget `feat/issue19-final-failure` off `origin/main` e73fa05
+Files: `src/services/processing/videoProcStatusSubscriber.ts`, `tests/unit/services/processing/videoProcStatusSubscriber.test.ts`,
+`tests/unit/services/ingest/ingestCompletionFlow.test.ts`. No model, migration, or billing change.
+1. D3 as written: interface field, parse default, the interim branch, the gated hooks.
+2. Tests, subscriber: interim `failed` (`final: false`) on an ingest video → `Video.update` called with `processingStatus: 'processing'`,
+   `processingStage: 'retrying'`, the error, under the `<> 'completed'` guard; neither `onVideoTerminal` called; broadcast as processing.
+   Final `failed` (`final: true`) → today's assertions. `final` absent → today's assertions (old worker). Interim `failed` for a
+   non-ingest video → same no-terminal rule.
+   Tests, flow (`ingestCompletionFlow.test.ts`): interim failure then transcriptor completed then import completed → job `completed`,
+   `videosFailed 0`, no refund, `creditedUsdMicros 0`; interim failure then final failure → `failed`, one refund; the existing case at
+   `:241` unchanged.
+3. Verify (slot from the lead): `npm run lint`, `npx jest --maxWorkers=2`, `NODE_OPTIONS=--max-old-space-size=2048`. Bar: §1.
+
+### P2 transcriptor `feat/issue17-nack-final` off `origin/main` c0c762e
+Files: `cloud-vm-processor.py`, `tests/test_processor.py`. Not `ytdlp_opts.py`, not the proxy chain, not captions.
+1. `publish_progress`: new kwargs `final=True`, `attempt=None`, `max_attempts=None`, emitted when given (additive keys).
+   `publish_completion_result`: add `"final": true` to the body (symmetry; consumers ignore it).
+2. The attempt helper: `delivery_attempt_for(message)` → `message.delivery_attempt` if not `None`, else the in-process counter; `MAX`
+   from `YTDLP_MAX_DELIVERY_ATTEMPTS` (default 5, same parse style as `max_abr_kbps`: bad value → default + warning).
+3. The failure branch per D2: compute `final`; publish progress with `final`/`attempt`/`max_attempts`; publish the completion result
+   only when `final`; then ack or `message.nack()` per the table. Log one line per decision: `attempt a/MAX, final=…, action=ack|nack`.
+4. Tests: `FakeMessage` gains `nack()` and `delivery_attempt` (default `None`). Flip `:249`: transient failure → `nacks == 1`, `acks == 0`,
+   no completion published, progress carries `final: False`, `attempt 1`. New: fifth transient failure of the same message id (counter) →
+   `acks == 1`, completion `failed`, progress `final: True`; `delivery_attempt=5` from the message → same without the counter;
+   `delivery_attempt=2` → nack with `attempt 2`; `NonRetryableError` cases (`:240`, `:405`, `:419`, `:156`) also assert `final: True`;
+   failure after transcription results → ack + `final: True`; the counter entry is cleared on ack.
+5. Verify (slot from the lead): `.venv/bin/python -m py_compile cloud-vm-processor.py`, `.venv/bin/python -m pytest -q`. Bar: §1.
+
+Handoff notes per branch: head, numbers, anything contradicting this plan (escalate; no improvising on the contract).
+
+## 5. Deploy order and live check (lead, owner's word)
+1. api-service image from P1 → rollout (tolerates both old and new workers).
+2. transcriptor image from P2 → worker restart.
+3. Optional, recommended, owner's call: D4a retry policy, D4b dead-letter topic + policy (`gcloud pubsub subscriptions update …`);
+   no restart needed, `delivery_attempt` appears on the next deliveries.
+Live: queue one private/unavailable video id (classified `retry`? If YouTube reports it as `permanent`, use a transient case such as a
+proxy cut instead): the worker logs `final=false action=nack`, api-service shows the video `processing` / `retrying`, no refund row for
+it; after `MAX` the video is `failed` with exactly one `ingest-refund:<videoId>` row and the job counts it once. Then a transient failure
+followed by a success on redelivery: `completed`, no refund row, `credited_usd` unchanged. Ledger check by job id:
+`SELECT transaction_type, description, tokens FROM token_transactions WHERE ingest_job_id = $1 ORDER BY created_at`.
+
+## 6. Not verified by the planner
+- Nothing run; both baselines are recorded numbers.
+- That the Python client auto-extends leases of held messages (the stall mechanism) is from the client's documented behaviour and the
+  observed stall, not reproduced here.
+- `Message.delivery_attempt` on `google-cloud-pubsub>=2.13` and its `None` without a dead-letter policy: from the library docs; the
+  builder confirms against the installed version (my import check could not run in this seat's venv).
+- The 180-minute sweep arithmetic assumes D4a's backoff ceiling; without D4a nacks redeliver immediately and the window is not a concern.
