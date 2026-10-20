@@ -107,3 +107,11 @@ with `SELECT id, processing_stage, processing_last_updated FROM videos WHERE pro
 - Nothing run; baseline is the lead's at 953d3dc.
 - The stage list in §2.2 is from grep of the writers at b0c3fda; `pg_try_advisory_xact_lock` behaviour is Postgres-documented, not run here.
 - Whether any stuck rows exist live today is the lead's live check.
+
+## 6. Lead ruling (2026-10-20 14:40Z)
+
+**R1: builder's recommendation accepted — `cache_import` stays out of the 30-minute bucket.** A row in `cache_import` may be waiting in
+the cache-import queue (concurrency 2) behind a large fan-out, and the 2026-10-19 batch fanned out ~300 videos at once; a 30-minute
+cut there would fail and refund videos that were about to import, which is the very double outcome #19 removed. It stays under the
+180-minute catch-all, and once its import starts it moves to `memory_import`, which the 30-minute bucket covers. `awaiting_import` is a
+ContentSource stage, never written to `videos`: drop it from the plan's list (planner erratum). Builder proceeds with D1–D4.
