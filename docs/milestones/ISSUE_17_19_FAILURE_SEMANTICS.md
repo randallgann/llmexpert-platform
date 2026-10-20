@@ -277,3 +277,15 @@ enqueues a NackRequest; `delivery_attempt` present). Lead: compile clean, **200 
 from `8056f4a` (rollback `pre-issue17`, restart). Live check: a job with one private/unavailable video → interim failures nack and
 retry, the final failure refunds once and stays failed, the job ends partial; a normal video is charged once. D4 (subscription
 retry policy + dead-letter) remains the owner's.
+
+## 13. Deployed, pushed, closed (lead, 2026-10-20 12:30Z, owner "deploy and push")
+
+Order per D1: api-service from `964f7a0` (rollback tag `pre-issue19`, running `379e60fd…`), then the worker from `8056f4a`
+(rollback `pre-issue17`, running `b4c2174e…`, "Service ready" on the prod subscription). Live, normal path (key `issue17-live`,
+deactivated after, plaintext deleted): one 1-minute job → completed in <10 s (captions), ledger exactly one `ingest −317` row, no
+refund, video `completed`. **Not verified live:** the forced-failure path (nack → retry → final failure → single refund); no
+deterministic failing public video was at hand, and the reviewer's 15-case fixture plus the worker's decision-table tests are the
+evidence. The next real failure in production is the observation to watch (the job's `credited_usd` must equal final failures only).
+Docker hygiene: 2 tags removed, 3.7 GB cache pruned, 0 B.
+Pushed: rag-widget main `9b2374d` (#19), youtube-video-transcriptor main `3256da2` (#17), platform main (this commit). Issues closed.
+D4 (subscription retry policy 60–600 s, dead-letter with 10 attempts) remains the owner's gcloud step.
