@@ -18,3 +18,92 @@ imported" or "no progress at all past the window" — planner defines the predic
 swept and refunded once, in-progress video untouched, late import after sweep, two sweeps concurrently.
 Deploy = the same api-service image as #6 (one cycle); live: none forced, observe the sweep log line and the existing stuck rows (if
 any) after deploy.
+
+## 1. Baseline (planner, 2026-10-20 14:45Z; recorded numbers reused, no run from this seat)
+
+Base: rag-widget `feat/issue6-ws-owner-scoping` @ b0c3fda (local, unpushed; docs-only on the #6 code head 953d3dc). The lead's run at
+953d3dc (ISSUE_6 §9): lint 0 / 1168, tsc 0, jest 1936 passed / 13 skipped / 0 failed. Bar: 0 / no new warnings / 0 failing.
+
+## 2. Investigation (planner, read-only)
+
+### 2.1 Premise correction: a sweep already exists
+`src/services/transcription/staleVideoSweep.ts` (T2-P3) is a `setInterval` singleton started in `app.ts:526`, every
+`STALE_SWEEP_INTERVAL_MINUTES` (10). Bucket 1 (`:81-112`) fails any `processingStatus = 'processing'` row whose `processingLastUpdated`
+(or `updatedAt` when null) is older than `STALE_VIDEO_TIMEOUT_MINUTES` (180), through a guarded write (`where processingStatus =
+'processing'`) and then `ingestJobService.onVideoTerminal(id, 'failed')` + `transcriptCacheService.onVideoTerminal`: exactly the #19
+path, so the refund is already the idempotent one. Bucket 2 handles orphaned cache waiters. The issue was observed in T1-P2, before
+this sweep shipped; today a transcribed-but-never-imported video does get failed, after 3 hours. What #8 still needs:
+1. **Window.** 180 min is right for a transcription that stopped reporting (dead worker) but far too long for "transcribed, not
+   imported": the import is one HTTP call to chat-copilot (seconds to a few minutes), and the worker's own retries are over by then.
+2. **Predicate.** Bucket 1 is time-only. A shorter window must be stage-restricted so a transcription still reporting progress is
+   never touched.
+3. **Single run across replicas.** The `running` flag (`:39,59`) is per process. api-service runs 1 replica today (`kubernetes/base`
+   replicas 1; the k3s overlay patches only apisix/mcp-shim), so nothing is wrong live, but the packet asks for a guarantee.
+4. **Late import after a sweep.** `transcriptMemoryService.updateVideoStatus` (`:1349-1390`) writes `Video.update(..., { where: { id } })`
+   with **no guard** for its `processing` writes (`memory_import` 90 %, `generating_embeddings` 95 %, `:735`, `:776`) and its `completed`
+   write (`:783`). After a sweep has failed and refunded a video, a late import first flips it back to `processing` (the #19 R2 class,
+   unguarded on this path) and then to `completed` with no R1 warning (the warning lives only in the subscriber).
+
+### 2.2 The columns
+`videos.processing_status` (`pending|processing|completed|failed`), `processing_stage` (free text), `processing_last_updated`,
+`updated_at`. Stages written on the video path: by the subscriber from the worker's `current_stage` (`download`, `captions`,
+`transcription`, `chunking`, `uploading`, `processing`, `finalizing`, `cleanup`, `error`, `retrying`) and `transcription_completed`
+(the stored form of the worker's `completed`, `videoProcStatusSubscriber.ts:517`); by the import path `memory_import`,
+`generating_embeddings`, `completed`; by the cache path `awaiting_import` and `waiting_cache`. No new column is needed: **no migration**.
+
+## 3. Decisions (planner)
+
+- **D1 Predicate, two sub-buckets inside bucket 1.**
+  - **1a "transcribed, not imported":** `processingStatus = 'processing'` AND `processingStage IN ('transcription_completed',
+    'memory_import', 'generating_embeddings')` AND last update older than `STALE_IMPORT_TIMEOUT_MINUTES` (**default 30**). Reasoning:
+    the import normally completes in minutes; 30 min absorbs a chat-copilot restart or a Pub/Sub redelivery; with the 10-minute interval
+    the worst-case detection is 40 min. These three stages are written only after transcription has finished, so an in-flight
+    transcription can never match 1a.
+  - **1b "no progress at all":** today's rule unchanged: any `processing` row silent for `STALE_VIDEO_TIMEOUT_MINUTES` (180). A live
+    transcription keeps `processingLastUpdated` moving with every progress message, so 1b only catches a worker that died.
+  - `awaiting_import` (cache fan-out queue) is **not** in 1a unless the builder confirms `cacheImportWorker`'s own retry budget ends
+    inside 30 min; if it does, add it and say so in the handoff; if not, leave it to 1b. Bucket 2 is unchanged.
+- **D2 Single run across replicas: a Postgres advisory lock.** `runOnce` opens a transaction and runs
+  `SELECT pg_try_advisory_xact_lock(7210019) AS locked` (a fixed key for this sweep); `false` → debug log "another instance holds the
+  sweep lock", return zero counts; `true` → the run proceeds inside that transaction's lifetime (the row writes keep using the models as
+  today; the transaction only holds the lock) and the lock releases at commit. Keep the in-process `running` flag. No new infra.
+- **D3 Late import after a sweep (the memory-import path).** In `updateVideoStatus`: a `processing` write uses the terminal guard
+  `processingStatus NOT IN ('completed','failed')` (the #19 R2 rule); when no row matches, log and skip the hooks and the broadcast.
+  A `completed` write first reads the row's current status; if it is `failed`, log the #19 R1 warning (video id, ingest job id,
+  "refund stays"), then write `completed` under `<> 'completed'` and let the existing recount run (R1 default: keep completed, keep
+  the refund). A `failed` write keeps `<> 'completed'`.
+- **D4 Sweep log line.** One `logger.info('Stale video sweep', counts)` already exists when anything happened; add `importStale` to
+  `SweepCounts` so 1a is visible separately in that line (the live check).
+- No ruling needed. Single phase, single commit.
+
+## 4. Phase P1 — builder
+Branch `feat/issue8-stale-import-sweep` off `feat/issue6-ws-owner-scoping` @ b0c3fda (local; `git branch --show-current` before each
+commit; the checkout sits on the #6 branch). Files: `src/services/transcription/staleVideoSweep.ts`,
+`src/services/transcription/transcriptMemoryService.ts` (`updateVideoStatus` only), their tests
+(`tests/unit/services/transcription/staleVideoSweep.test.ts`, `transcriptMemoryService.test.ts`) and
+`tests/unit/services/ingest/ingestCompletionFlow.test.ts`. No model, migration, route or view change.
+1. `staleVideoSweep.ts`: D1 (1a query + the existing 1b query, both capped by `STALE_SWEEP_BATCH`, both through the same guarded fail +
+   hooks loop with a message naming the window that fired), D2 (lock), D4 (`importStale` count). `minutes()` already parses env.
+2. `transcriptMemoryService.updateVideoStatus`: D3.
+3. Tests (sweep): a `transcription_completed` row last updated 31 min ago → failed via the guarded write, `onVideoTerminal(id,'failed')`
+   once, `importStale 1`; the same row at 20 min → untouched; a `transcription` stage row updated 40 min ago → untouched; a
+   `transcription` row silent 181 min → failed by 1b; `STALE_IMPORT_TIMEOUT_MINUTES` honoured; lock returns `false` → zero counts and no
+   `Video.findAll` ("two sweeps concurrently"); lock `true` → run as today. Mock `sequelize.transaction`/`query` as the file's other
+   tests mock models.
+   Tests (memory service): `processing` write on a `failed` row → 0 affected, no hook, no broadcast; `completed` on a `failed` row →
+   warning with both ids, write proceeds, `onVideoTerminal(id,'completed')` called.
+   Tests (flow): swept video → one refund, job `failed`; then the late import → job `completed`, `videosFailed 0`, refund row kept,
+   `creditedUsdMicros` unchanged.
+4. Verify (slot from the lead): `npm run lint`, `npx jest --maxWorkers=2`, `NODE_OPTIONS=--max-old-space-size=2048`. Bar: §1.
+5. Handoff: head, numbers, the `awaiting_import` decision with its evidence, anything contradicting §2.
+
+Deploy (lead, owner's word): the one api-service image carrying #6 and #8 (the #8 branch contains #6). Env: none required
+(`STALE_IMPORT_TIMEOUT_MINUTES` optional, default 30). Live: the sweep log line within 10 min of rollout; before it, list candidates
+with `SELECT id, processing_stage, processing_last_updated FROM videos WHERE processing_status = 'processing' AND processing_stage IN
+('transcription_completed','memory_import','generating_embeddings') AND coalesce(processing_last_updated, updated_at) < now() - interval
+'30 minutes'`, then confirm each is `failed` with one `ingest-refund:<id>` row after the first run.
+
+## 5. Not verified by the planner
+- Nothing run; baseline is the lead's at 953d3dc.
+- The stage list in §2.2 is from grep of the writers at b0c3fda; `pg_try_advisory_xact_lock` behaviour is Postgres-documented, not run here.
+- Whether any stuck rows exist live today is the lead's live check.
