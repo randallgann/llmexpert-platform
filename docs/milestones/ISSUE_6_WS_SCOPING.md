@@ -108,3 +108,16 @@ user A; only A's dashboard sees `memory_import`, `transcript_imported`, `upload_
   fix is three lines with the same fail-closed rule.
 - **Process note:** the builder's unsequenced `tsc --noEmit` (~13:40Z, single run, nothing overlapping) is recorded. No harm done;
   the rule stands: ask for the slot before every heavy verify, `tsc` included.
+
+## 6. Builder finding: a thirteenth emitter (planner ruling R1, 2026-10-20 13:45Z)
+
+`src/services/transcription/cacheImportWorker.ts:75` (`handleCacheImportFailure`) emits `transcriptMemoryService 'statusUpdate'`: the
+terminal `memory_import` `failed` event after a cache import exhausts its retries. It is not in §2.2 (planner miss: the grep that
+built the table covered the two service files only) and carries no owner, so under D1 it would be dropped and the owner would see the
+failure only on reload. Verified by the planner: it is the only emitter outside the two service files.
+
+**R1 (planner): option (a).** The packet's scope names "the callers that must now supply an owner id"; this is one. Widen by that one
+file: extend the `Video.findByPk` at `:74` to `attributes: ['id', 'youtubeId', 'channelId']` and add `ownerUserId: await
+resolveVideoOwnerUserId(video)` (D3 helper; `null` → fail closed as everywhere else), plus one test in
+`tests/unit/services/transcription/cacheImportWorker.test.ts` asserting the emitted `ownerUserId` is the channel's user and `null`
+when the channel is missing. Cost: one Channel PK read on a terminal failure. The lead may veto; built unless vetoed.
