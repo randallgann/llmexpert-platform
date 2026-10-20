@@ -178,7 +178,7 @@ Builder report 01:32Z: rag-widget `feat/issue19-final-failure` @ 648e066 (off e7
 Builder's note, recorded: the video-message ContentSource fallback (demo widgets, GAP-01) still writes an interim failure as `failed`;
 that path has no refund and is outside this packet, left untouched per plan.
 
-Verified by the planner (read-only on 648e066): one commit on e73fa05; three files only (`videoProcStatusSubscriber.ts` +29/−?,
+Verified by the planner (read-only on 648e066): one commit on e73fa05; three files only (`videoProcStatusSubscriber.ts` 29 lines changed,
 its test +111, `ingestCompletionFlow.test.ts` +37), nothing else; `StatusMessage.final` parsed as `data.final === undefined ? true :
 Boolean(data.final)` (D1 compatibility); `interimFailure = status === 'failed' && !final` → `processingStatus 'processing'`, stage
 `'retrying'`, the row's error still recorded, the guarded write unchanged; because the terminal hooks are gated on
