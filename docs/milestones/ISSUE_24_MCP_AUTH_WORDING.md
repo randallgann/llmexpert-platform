@@ -137,3 +137,6 @@ Lead's independent run at rag-widget 4e3e6b2 (4e3e6b2..51829a5 is the two review
 Reviewer clearance at 4e3e6b2 accepted (x402 402 and ownership 403 byte-identical regressions pass). **#24 P1 closed
 at 4e3e6b2** (tip 51829a5), unpushed, undeployed; ships with the stack. Live check after deploy: the friction-log repro
 (empty Bearer on `get_usage`) returns Bearer-worded guidance.
+
+**Reviewer:** cleared at 4e3e6b2 (verdict and runs in `docs/review/issue-24-p1/01-review-reviewer.md`). Artifacts committed docs-only by the
+builder at 51829a5 on 4e3e6b2 (two files), verified by the planner. Code head for the lead's run: 4e3e6b2; branch tip: 51829a5.
