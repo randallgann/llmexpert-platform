@@ -252,3 +252,18 @@ The reviewer's full jest run at 8db4ac8 failed twice. Both are fixed in the same
 
 Builder, after the reviewer releases the checkout: commit R4 with both fixes, then run the touched suites, the `v1Api` integration suite
 and `tsc --noEmit` (slot from the lead), and report the numbers; the reviewer then re-runs the full suite on the new tip.
+
+## 11. R4 follow-up e43d507 verified; planner ruling R5 (2026-10-20 20:15Z)
+
+Builder report 18:02Z: rag-widget `feat/issue25-quote-responses` @ e43d507 on 8db4ac8; six suites 290 / 290 including the `v1Api`
+integration suite and the encryption suite; tsc 0; eslint clean on the changed files. Verified by the planner (read-only): the keyed 202s
+route through one helper, `creditsOrNone(job)` (`v1CollectionController.ts:240-252`): it returns `[]` and logs a warn with the job id when
+`jobCredits` throws; `GET /v1/jobs/{id}` (`:346`) still calls `jobCredits` directly and keeps the error (R4). The x402 202 logs the same
+warn. The `v1Api` mock gains `jobCredits` resolving `[]`. The tamper test now XORs the first ciphertext byte with `0xff` (§10).
+
+**R5 (planner): restore the encryption test's line endings.** `tests/unit/services/encryption/apiKeyEncryptionService.test.ts` was CRLF
+(345 of 345 lines at 8db4ac8) and e43d507 rewrote it as LF: the diff shows 346 lines changed where the real change is +4 / −2
+(`git diff --ignore-cr-at-eol`). This repo keeps several CRLF files and scripted edits must preserve their endings; a whole-file conversion
+buries the one fix in noise for review and blame. Fix: one commit on e43d507 that converts that file back to CRLF, so `git diff 8db4ac8..tip`
+on it shows only the +4 / −2 change. Check with `grep -c $'\r'` (345 expected, plus the two added lines, so 347). No other file is affected
+(the three other touched files were LF before and after). Not a behaviour change; no test re-run beyond that one suite is needed.
