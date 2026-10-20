@@ -165,6 +165,22 @@ Not verified by the planner: the numbers (builder's run; reviewer's and lead's f
 SQL against Postgres. For the lead's live check after deploy: the first sweep log line proves both (the lock query runs on every tick,
 and a Postgres syntax error would surface as "Stale video sweep error" in the same minute).
 
+**Reviewer (14:44Z), recorded by the planner as agreed:** cleared at d7a943a; five-file diff reviewed against this plan incl. R1 and
+R2; no blocking findings; no implementation edited. Reviewer's jest: `--ci --maxWorkers=2` exit 0, 118 suites passed / 1 skipped,
+1964 / 13 / 0. **Real-Postgres proof (the lead's request):** a throwaway Postgres 15 in a dedicated Docker project initialised from
+this head's `init.sql`; the harness invoked the real sweep with the real Sequelize `Video`/`IngestJob`/`User`/`TokenTransaction`
+models, the real `onVideoTerminal` and the real `refundIngest`; only cache hooks, Redis, the video queue, YouTube and config/logger
+were stubbed. Eight seeded rows on one charged job: after one run exactly four `ingest-refund:<videoId>` ledger rows (one each),
+job `videosFailed 4 / videosCompleted 1 / creditedUsdMicros 400000`, wallet 1000 → 2268 (exactly the 1268 refunded tokens); the
+job stays `processing` because three legitimately unfinished rows remain; a second run adds no failure and no refund. Two sweep
+instances run concurrently with a barrier holding the first real `pg_try_advisory_xact_lock` until the second transaction tried the
+same key: results `true`/`false`, loser logs and returns zero counts, winner counts 3 `importStale` + 1 `stuckFailed`; the same
+row/refund/wallet assertions pass. That proves the lock exclusion and the nested `Op.and`/`Op.or` predicate against the real schema,
+closing the gap named above. Reviewer's stated limits: no production candidate rows, no full-batch pool pressure, no cache-waiter
+fan-out, no live import; late-import behaviour rests on the shipped flow tests. Artifacts committed docs-only by the builder at
+7898c3e on d7a943a (`docs/review/issue-8-p1/01-*`, five files incl. the Postgres harness, compose file and output; synthetic data),
+verified by the planner. Code head for the lead's run and the single #6+#8 deploy: d7a943a; branch tip: 7898c3e.
+
 ## 10. P1 closed (lead, 2026-10-20 14:55Z)
 
 rag-widget `feat/issue8-stale-import-sweep` code `d7a943a` (on the #6 tip `b0c3fda`; 5 files, +429/−45: `staleVideoSweep.ts` — a
