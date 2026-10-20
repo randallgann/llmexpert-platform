@@ -27,3 +27,87 @@ payment path applies, and rewrite upstream 401/403 details into Bearer terms.
 MCP-worded guidance.
 
 **Verify slot:** one heavy verify at a time across the rig; ask the lead for the slot.
+
+## 1. Baseline (planner, 2026-10-20 17:55Z; no run from this seat)
+
+Base: the #28 tip once #28 closes (stack). `mcp-shim/` is its own package (`npm run build` = tsc, `lint` = eslint, `test` = jest) and is
+untouched by #6, #8 and #28. Its recorded bar (T4_BASELINE §16, 2026-10-18): lint 0 errors / 0 warnings, build 0, jest 0 failed; the
+recorded runs give no test count, so the builder records the pre-change count from the base in the same slot as the handoff run
+(the suite is small: 36 cases across six files by `it(` count). Bar: lint 0/0, build 0, jest 0 failed, no fewer passing than the base.
+
+## 2. Investigation (planner, read-only)
+
+- **Where the credential comes from.** `httpServer.ts:28-34` `extractCredential`: `Authorization: Bearer <v>` (scheme any case) →
+  `{ kind: 'collection_token' }` for `ct_…`, else `{ kind: 'api_key' }`. A missing header **and** an empty `Bearer ` (the regex needs at
+  least one character) **and** a non-Bearer scheme all yield `undefined`. `v1Client.ts:106-107` then sends `X-API-Key` for an API key,
+  `Authorization: Bearer` for a `ct_` token, nothing otherwise. The shim never validates (by design).
+- **Where the wording comes from.** `result.ts:97-119` `fail()` renders every non-2xx as `/v1 request failed — HTTP <status> <title>.
+  <detail>` plus the problem JSON, with the problem body as `structuredContent` (minus `accepts`). So the friction-log text is /v1's own
+  `Missing X-API-Key header.` passed through.
+- **The /v1 texts the shim can relay** (`src/api/...` problems): 401 `Missing X-API-Key header.`, `Invalid API key.`,
+  `API key has been revoked.`, `API key has expired.`, `Invalid or revoked collection token.`, and the gateway-internal
+  `Missing or invalid gateway credentials.` / `Missing or malformed gateway principal headers.`; 403 `This key does not have the
+  '<action>' scope.`, `This key is not scoped to channel '<id>'.`, and on the x402 path `This collection is not owned by the paying
+  address.` (`x402PaidRequest.ts:280`).
+- **x402 keyless (the packet's risk).** Without a Bearer, `transcribe` and `query_collection` reach /v1's x402 routes and get a **402**
+  whose body is a v2 `PaymentRequired`; `toToolResult` sends that to `paymentRequired()` (`result.ts:62-85`) **before** `fail()`, so a
+  402 never reaches the code this issue changes. The paid retry carries `PAYMENT-SIGNATURE` and answers 200/202/409/502/503; its only 403 is
+  the ownership text above. `tools/list` and `initialize` need no credential and make no /v1 call. A payment on a non-payable tool is
+  refused in `mcpServer.ts:78` before any call. **Conclusion:** no keyless request that x402 serves ever produces a 401, so rewording 401s
+  plus the two `This key …` 403s cannot touch the paid flow.
+
+## 3. Decisions (planner)
+
+- **D1 No pre-validation.** The shim keeps forwarding and never rejects a missing or empty Bearer itself: rejecting would break
+  keyless x402 calls and discovery. All rewording happens in rendering, on statuses x402 never returns as payment answers.
+- **D2 Credential state.** `httpServer.ts` derives `authState: 'none' | 'malformed' | 'api_key' | 'collection_token'` beside the
+  credential: header absent → `none`; header present but not a non-empty Bearer (empty `Bearer `, another scheme) → `malformed`;
+  otherwise the credential's kind. Passed through `buildMcpServer` into `toToolResult(res, { authState })` (an optional second
+  argument; absent → today's behaviour, so other callers and tests stay valid).
+- **D3 Rewording, 401 only plus key-scope 403s.** In `fail()`, when `status === 401`, or `status === 403` and `detail` starts with
+  `This key `, the text becomes MCP guidance; every other status and the ownership 403 are untouched:
+  - 401, `none`: `Authentication required: send the header "Authorization: Bearer <your LLMExpert API key>" with the MCP request
+    (a ct_ collection token works for that collection's reads). Without a key, only transcribe and query_collection can be paid per
+    call with x402.`
+  - 401, `malformed`: `The Authorization header was empty or not a Bearer token. Send "Authorization: Bearer <your LLMExpert API key>".`
+  - 401, `api_key`: `The Bearer API key was not accepted: <reason>. Check the key or create a new one in the dashboard.` with
+    reason from the upstream detail: `Invalid API key.` → `unknown key`; `…revoked.` → `revoked`; `…expired.` → `expired`; anything
+    else → the upstream detail verbatim.
+  - 401, `collection_token`: `The ct_ collection token was not accepted (invalid or revoked).`
+  - 403 `This key …`: `Your Bearer API key is valid but not allowed here: <upstream detail>`.
+  - Each reworded text ends `(upstream HTTP <status>; request id <instance>)` when an instance exists, and the problem JSON block is
+    kept below it as today.
+- **D4 structuredContent.** For the reworded cases only: `detail` becomes the MCP text and the original moves to `upstream_detail`
+  (additive); every other member, and every non-reworded case, unchanged. `accepts` stripping unchanged.
+- **D5 Gateway-internal 401s** (`…gateway credentials/principal headers`) are a server misconfiguration, not the caller's: keep the
+  upstream text, add `This is a server-side error, not your credential.` No status mapping changes (still `isError: true`).
+- No ruling needed. Single phase, `mcp-shim/` only.
+
+## 4. Phase P1 — builder
+
+Branch `feat/issue24-mcp-auth-wording` off the #28 tip after #28 closes. Files: `mcp-shim/src/httpServer.ts`, `mcpServer.ts`,
+`result.ts`, and `mcp-shim/tests/` (`toolCalls.test.ts`, `t4Paid.test.ts`; a new `authWording.test.ts` if clearer). Not `v1Client.ts`
+(forwarding is correct), not /v1, not the root package.
+1. D2 `authState`, threaded to `toToolResult`. D3/D4/D5 in `result.ts`.
+2. Tests (through the HTTP server with a fake /v1, as the existing suites do):
+   - `get_usage` with no Authorization header, /v1 401 `Missing X-API-Key header.` → `isError`, text names `Authorization: Bearer`,
+     does **not** contain `X-API-Key`; `structuredContent.upstream_detail` is the original;
+   - the same with `Authorization: Bearer ` (empty) and with `Authorization: Basic abc` → the `malformed` text;
+   - a Bearer API key with /v1 401 `Invalid API key.` / `API key has been revoked.` / `API key has expired.` → reasons
+     `unknown key` / `revoked` / `expired`; a `ct_` token with 401 → the collection-token text;
+   - a 403 `This key does not have the 'write' scope.` → the scope text containing the upstream detail;
+   - **x402 unchanged:** keyless `transcribe` → 402 PaymentRequired: the tool result equals today's byte for byte (text, `structuredContent`,
+     `isError`, no `_meta` change); keyless paid retry → 403 `This collection is not owned by the paying address.` is rendered exactly as
+     today; the existing `t4Paid.test.ts` cases pass without edits;
+   - a gateway-internal 401 → the server-side text.
+3. Verify (slot from the lead): in `mcp-shim/`, `npm run lint`, `npm run build`, `npx jest --maxWorkers=2` (record the base count first).
+   Bar: §1.
+4. Handoff note: head, numbers (base and new test counts), anything contradicting §2.
+
+Deploy: the mcp-shim image is separate from api-service; the lead adds it to the stack's single deploy. Live (lead): the friction-log
+repro (`tools/call get_usage` with `Authorization: Bearer `) returns the `malformed` guidance; one keyless `transcribe` still returns the
+402 payment-required result unchanged.
+
+## 5. Not verified by the planner
+- Nothing run; the shim's bar is the recorded T4 one, with no test count.
+- That no x402-served request can yield a 401 rests on the route and middleware reading in §2; the unchanged-402 tests are the proof.
