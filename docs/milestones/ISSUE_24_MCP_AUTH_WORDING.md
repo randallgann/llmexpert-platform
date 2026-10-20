@@ -128,3 +128,12 @@ changed (§6); `t4Paid.test.ts` untouched (x402 cases pass unedited); `result.ts
 Builder's reading of D5, **agreed by the planner and the lead**: a gateway-internal 401 gets the server-side sentence in the text only and
 its `structuredContent` stays the /v1 body, since D4 applies to reworded cases and D5 appends rather than rewords. Numbers not re-run by
 the planner.
+
+## 8. P1 closed (lead, 2026-10-20)
+
+Lead's independent run at rag-widget 4e3e6b2 (4e3e6b2..51829a5 is the two review files only): mcp-shim `npm run lint`
+0/0, `npm run build` 0, `jest --maxWorkers=2` 7 suites / 72 passed / 0 failed (base 50, +22); root `npm run lint`
+0 errors / 1168 warnings (baseline). Root tsc/jest do not include mcp-shim (builder, confirmed by config), not run.
+Reviewer clearance at 4e3e6b2 accepted (x402 402 and ownership 403 byte-identical regressions pass). **#24 P1 closed
+at 4e3e6b2** (tip 51829a5), unpushed, undeployed; ships with the stack. Live check after deploy: the friction-log repro
+(empty Bearer on `get_usage`) returns Bearer-worded guidance.
