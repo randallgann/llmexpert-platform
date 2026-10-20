@@ -152,3 +152,14 @@ entries with reasons; a keyed quote shows the wallet; a job with a refund shows 
   known from here; both are covered.
 - The reason mapping in D6 reads failure text, which is a convention, not a stored code; a future failure message outside the four
   patterns falls to `transcription_failed` with its `detail`.
+
+## 6. Builder question on D5's rate; planner ruling R1 (2026-10-20 19:25Z)
+
+`USD_PER_1K_TOKENS` is module-private in `src/services/programmaticApiKey/costGovernance.ts:36` (read from `V1_USD_PER_1K_TOKENS`,
+default 0.316); only `tokensToUsd` (rounds to 0.001 USD) and `usdMicrosToTokens` (ceil) are exported. Verified by the planner.
+
+**R1: option (a).** Widen scope by that one file: add an exported pure helper beside its inverse,
+`tokensToUsdMicros(tokens) = Math.floor(tokens * USD_PER_1K_TOKENS * 1000)` (0 for `tokens <= 0`), with a unit test that pins it against
+`usdMicrosToTokens` (a round trip never over-reports the wallet). Rejected: (b) re-reading the env in `ingestJobService` duplicates the
+constant and can drift; (c) `tokensToUsd`'s 0.001 rounding can round a balance up, so `wallet_usd` could read above what the debit rule
+accepts. Nothing else in `costGovernance.ts` changes.
