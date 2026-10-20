@@ -115,3 +115,18 @@ the cache-import queue (concurrency 2) behind a large fan-out, and the 2026-10-1
 cut there would fail and refund videos that were about to import, which is the very double outcome #19 removed. It stays under the
 180-minute catch-all, and once its import starts it moves to `memory_import`, which the 30-minute bucket covers. `awaiting_import` is a
 ContentSource stage, never written to `videos`: drop it from the plan's list (planner erratum). Builder proceeds with D1–D4.
+
+## 6. Builder question on the cache-path stage; planner ruling R1 (2026-10-20 15:00Z)
+
+**Erratum to §2.2 / D1 (planner):** `awaiting_import` is a ContentSource stage (`urlContentProcessor.ts:379`) and is never written to
+`videos`; the cache-path stage on `videos` is `cache_import` (`transcriptCacheService.ts:60`, set at fan-out with
+`processingLastUpdated = now`), which becomes `memory_import` once the cache-import job starts. My stage list named the wrong stage.
+
+Builder's evidence, verified: once a cache-import job starts, its retries end within seconds (`CACHE_IMPORT_ATTEMPTS` 3, exponential
+backoff from 5 s) and then `handleCacheImportFailure` fails and refunds; but the time a row waits in the queue *before* its first
+attempt is unbounded (`CACHE_IMPORT_CONCURRENCY` 2 behind a large fan-out, or Redis down), so a 30-minute cut on `cache_import` could
+fail videos that are about to import.
+
+**R1 (planner): `cache_import` stays out of 1a.** 1a is exactly the three stages in D1 (`transcription_completed`, `memory_import`,
+`generating_embeddings`); the 180-minute 1b keeps covering a `cache_import` row that never starts, and a started one reaches
+`memory_import`, which 1a covers. The lead may veto; built unless vetoed.
