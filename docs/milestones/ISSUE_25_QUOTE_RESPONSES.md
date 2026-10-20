@@ -212,9 +212,9 @@ come back with `credited_usd > 0`, and my R2 statement that `:306` and `:314` "a
 credited was wrong. Every `mapJob` call in `v1CollectionController.ts` passes `await ingestJobService.jobCredits(job)`: `:255` (done at
 63f9865), `:306` (the lost-race replay) and `:314` (fresh transcribe). Zero cost when nothing was credited.
 
-**Open for the lead:** the x402 202 (`src/api/middlewares/x402PaidRequest.ts:445`, `mapJob(job)`) renders the same re-read job, so a paid
-keyless job with a queue failure would show `credits: []` beside a non-zero `credited_usd`. Fixing it means one line in that file, which
-the packet keeps out of scope ("x402 middlewares only if the quote body is built there"). Either widen scope by that one line, or record
-it as a known gap for the contract.
+**R2, x402 202 (lead ruling, recorded by the planner):** the x402 202 (`src/api/middlewares/x402PaidRequest.ts:445`, `mapJob(job)`)
+renders the same re-read job, so a paid keyless job with a queue failure would show `credits: []` beside a non-zero `credited_usd`.
+**Scope widened by that one line:** it renders `mapJob(job, await ingestJobService.jobCredits(job))` like every other job-returning path,
+plus one test (a paid transcribe whose video fails to queue returns the credit); nothing else in `x402PaidRequest.ts` changes. Same commit.
 
 All of R3 and the R2 extension go in **one** commit on top of 63f9865; the reviewer reviews e66ed8b..tip.
