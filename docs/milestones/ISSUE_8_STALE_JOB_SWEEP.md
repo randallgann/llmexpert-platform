@@ -145,3 +145,22 @@ persisted, immediately before the completion, so it means "transcribed, not impo
 `captions` row below 90 (a fetch in flight) stays in 1b. Tests: `captions` 90 % at 31 min → 1a fails it; `captions` 50 % at 40 min →
 untouched. Also recorded: the flow test now drives the real `processing/transcription_completed` message rather than a transcriptor
 `completed` progress message the worker never sends (test-only). Builder proceeds; slot was held during the question.
+
+## 9. P1 handed to review (planner record, 2026-10-20 15:20Z)
+
+Builder report 14:39Z: rag-widget `feat/issue8-stale-import-sweep` @ d7a943a (on the #6 tip b0c3fda, unpushed); tsc 0; lint 0 / 1168;
+jest 1964 passed / 13 skipped / 0 failed (+28). R1 and R2 applied. Builder's addition: the sweep's failure write is guarded by its
+whole predicate (stage/progress/cutoff), not only `processingStatus = 'processing'`, for 1a and 1b alike: narrower than the plan,
+strictly safer (a row that moved on between the select and the update is left alone). Builder's stated gap: the advisory lock and the
+SQL for the nested `Op.and`/`Op.or` were not run against a real Postgres (unit tests mock the models). Slot released.
+
+Verified by the planner (read-only on d7a943a): one commit on b0c3fda; five files, all in scope (`staleVideoSweep.ts`,
+`transcriptMemoryService.ts`, their two tests, `ingestCompletionFlow.test.ts`); 1a = `IMPORT_STAGES` (`transcription_completed`,
+`memory_import`, `generating_embeddings`) or `captions` with `processingProgress >= 90`, window `STALE_IMPORT_TIMEOUT_MINUTES`
+default 30, `cache_import` excluded (R1, R2); `runOnce` wraps the run in `sequelize.transaction` and takes
+`pg_try_advisory_xact_lock(:key)` (D2); `importStale` in `SweepCounts` and the log line (D4); `updateVideoStatus` reads the row first,
+warns "Late import after a final failure: video, ingest job … refund stays" when it is `failed`, writes `processing` under
+`NOT IN ('completed','failed')` and `completed`/`failed` under `<> 'completed'`, and skips hooks and broadcast when 0 rows matched (D3).
+Not verified by the planner: the numbers (builder's run; reviewer's and lead's follow) and, like the builder, the lock and the rendered
+SQL against Postgres. For the lead's live check after deploy: the first sweep log line proves both (the lock query runs on every tick,
+and a Postgres syntax error would surface as "Stale video sweep error" in the same minute).
