@@ -125,3 +125,12 @@ only" means document and widget imports do not clear it, which matches D2's word
 
 **Reviewer:** cleared at d14eb0d (verdict and run in `docs/review/issue-26-p1/01-review-reviewer.md`). Artifacts committed docs-only by the
 builder at 1eeb0da on d14eb0d (two files), verified by the planner. Code head for the lead's run: d14eb0d; branch tip: 1eeb0da.
+
+## 7. P1 closed (lead, 2026-10-20)
+
+Lead's independent run at rag-widget d14eb0d (d14eb0d..1eeb0da is the two review files only): `npm run lint` 0 errors /
+1168 warnings (baseline), `tsc --noEmit` 0, `jest --maxWorkers=2` 1995 passed / 13 skipped / 0 failed (119 suites passed,
+1 skipped), +21 over 1974. Reviewer clearance at d14eb0d accepted. **#26 P1 closed at d14eb0d** (tip 1eeb0da), unpushed,
+undeployed; ships with the stack. After deploy (lead): record the two library channels' `kernel_status`/`kernel_error`,
+apply the owner-approved reset of exactly those two rows to `created`/NULL, record after; live `list_channels` shows both
+ready.
