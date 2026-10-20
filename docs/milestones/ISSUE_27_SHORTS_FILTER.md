@@ -118,3 +118,21 @@ reasons, and that `max_videos_per_channel` now counts eligible videos. Live (lea
 - Nothing run.
 - The 180-second rule is YouTube's published Shorts length limit; the false-positive rate on real channels is not measured.
 - Whether the live friction-log channel's placeholders are `upcoming` (already rejected) or zero-length VODs (then `short`) is not checked.
+
+## 6. Builder finding on D4's scan limit; planner ruling R1 (2026-10-20 20:35Z)
+
+**Finding (builder, correct):** §4.2's first example (10 Shorts then 5 long, `max_videos_per_channel 3` → 3 long accepted) cannot hold under
+D4 as written: the scan limit is `3 × 4 = 12` ids, so only 2 long videos are reached. The example contradicted the constant; a planner error.
+The consequence matters beyond the test: a keyless x402 transcribe is capped at 3 (`capX402Input`), so a channel whose newest 12 uploads are
+all Shorts (common for channels posting daily Shorts) would return `no_eligible_videos` and nothing to buy.
+
+**R1: the scan limit never goes below one full page.** `scanLimit = min(EXPANSION_SCAN_MAX, max(EXPANSION_SCAN_MIN, maxVideos ×
+EXPANSION_SCAN_FACTOR))` with `EXPANSION_SCAN_MIN = 50` (one `playlistItems` page). A first page of 50 ids costs exactly what 12 cost: one
+list call and one details batch. So at cap 3 the resolver scans up to 50 uploads, at cap 25 up to 100, and at cap 200 up to 800 (≤ 1000).
+Tests: keep the plan's example (10 Shorts then 5 long, cap 3 → the 3 newest long accepted); the scan-limit case becomes "60 Shorts then long
+videos at cap 3 → 50 scanned, 0 accepted, the 50 `short` rejections reported, `no_eligible_videos`"; and one case at a large cap where
+`maxVideos × 4` governs. Contract/live note: a channel with no long video in its newest 50 uploads (cap ≤ 12) still yields
+`no_eligible_videos` by design.
+
+**Accepted:** the two existing resolver assertions D4 changes (page requests are now full pages of `min(50, scan limit left)`; the playlist
+case accepts 60 eligible videos instead of 59 because filtering now happens before the cap). The builder names them in the handoff.
