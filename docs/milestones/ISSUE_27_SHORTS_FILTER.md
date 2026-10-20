@@ -34,3 +34,87 @@ no new warnings / tsc 0; mcp-shim tests green. Live after deploy: a channel expa
 threshold unless asked.
 
 **Verify slot:** one heavy verify at a time across the rig; ask the lead for the slot.
+
+## 1. Baseline (planner, 2026-10-20 19:00Z; no run from this seat)
+
+Base: the closed #25 tip (last on the stack). Root bar: the lead's run at #25's close; until then the latest recorded root numbers are
+#28's (lint 0 / 1168, tsc 0, jest 1974 / 13 / 0), and the shim's are #24's builder run (lint 0 / 0, build 0, jest 72 / 0). Bar: 0 lint
+errors, no new warnings, tsc 0, 0 failing, no new skips, in both packages.
+
+## 2. Investigation (planner, read-only)
+
+- **Why the cap fills with junk.** `resolveChannel` / `resolvePlaylist` (`src/services/youtube/urlResolver.ts:296-331`) first collect the
+  newest `maxVideos` ids (`collectPlaylistIds`, `:255-294`, pages of 50) and only then classify them (`resolveVideos` → `classify`,
+  `:165-181`). Private, `live`, `upcoming` and `too_long` videos are rejected **after** they have taken a cap slot, so a channel whose
+  newest 25 uploads include placeholders and Shorts yields far fewer than 25 usable videos. Shorts are not recognised at all.
+- **What the resolver knows without extra calls.** Per video, from the `videos.list` details it already fetches: privacy, live state
+  (`liveBroadcastContent`: `live` / `upcoming` cover scheduled-stream placeholders, already rejected), and duration. The API has no
+  "is a Short" flag. The undocumented per-channel playlists (`UULF…` long-form only, `UUSH…` Shorts) would identify Shorts exactly but are
+  not part of the published API; not used.
+- **Where the fields travel.** `v1CollectionController.sourceInput` (`:131-157`) copies body fields into the input; `validateInput`
+  (`ingestJobService.ts:209-236`) checks them; `expandSources` (`:238-327`) passes options to the resolver; the x402 path reuses
+  `sourceInput` and the same `quote()` (`x402Payment.ts:186-235`), and `quoteBodyHash` (`:171-182`) hashes every input key, so the new fields
+  reach it with no x402 edit. `capX402Input` (`:139-154`) sets `max_videos_per_channel` 3 for keyless callers; with the filter inside the
+  resolver, those 3 are 3 eligible videos. Explicit video URLs go through `resolveVideos` alone and must stay unfiltered.
+  `v1IngestionService.addVideoSource` adds one explicit video: untouched. The shim declares the shared source fields once
+  (`mcp-shim/src/tools.ts:85`, beside `max_videos_per_channel`).
+
+## 3. Decisions (planner)
+
+- **D1 The Shorts rule.** A video is `short` when its duration is **≤ 180 seconds** (`SHORTS_MAX_SECONDS = 180`, YouTube's Shorts length
+  limit). Known misses, stated for the contract: every regular upload of 3 minutes or less is also excluded (a false positive the caller
+  undoes with `exclude_shorts: false`); a Short is never missed by length. No per-video extra call.
+- **D2 Request fields.** `exclude_shorts` (boolean, default `true`) and `min_duration_seconds` (integer 0 … `maxVideoSeconds`, default
+  none). 400 problem on a wrong type or range (same style as `max_videos_per_channel`). `sourceInput` copies both; it drops
+  `exclude_shorts: true` (the default) so an explicit `true` and an absent field hash alike for the x402 quote cache.
+- **D3 Classification order** in `classify` for expanded videos: `private` → `live` / `upcoming` → `too_long` → `short` (when
+  `excludeShorts`) → `below_min_duration` (when `duration < minDurationSeconds`). `RejectionReason` gains `short` and
+  `below_min_duration`. Placeholders keep their existing `live` / `upcoming` reasons (no new placeholder reason needed).
+- **D4 The cap counts eligible videos.** `resolveChannel` and `resolvePlaylist` alternate: list one page of ids, fetch and classify that
+  page's details, keep accepted videos in order, and stop when `maxVideos` are accepted, the list ends, or `maxVideos × 4` ids (at most
+  1000) have been scanned (`EXPANSION_SCAN_FACTOR = 4`, `EXPANSION_SCAN_MAX = 1000`), whichever comes first. Accepted videos past
+  `maxVideos` on the last page are dropped silently, as today's newest-first truncation does. Every rejected video scanned is reported.
+  YouTube cost stays bounded: at most 20 list pages plus 20 detail batches per source at the 200 cap. A failed page still throws
+  `youtube_unavailable`, a 404 uploads list still means "no videos".
+- **D5 Explicit videos are never filtered.** `resolveVideos` called for explicit ids gets no Shorts or minimum options; only expansion
+  passes them.
+- **D6 Interaction with #25.** A source whose scanned videos were all filtered contributes zero and gets #25's `no_eligible_videos`; its
+  `short` / `below_min_duration` per-video entries count toward `videos_rejected` under #25's per-video rule.
+- **D7 Shim schema.** Add `exclude_shorts: z.boolean().optional()` and `min_duration_seconds: z.number().int().min(0).max(14400).optional()`
+  beside `max_videos_per_channel` (`tools.ts:85`), described in one sentence each; nothing else in the shim; `SERVER_VERSION` and
+  `server.json` untouched.
+- No ruling needed. Single phase.
+
+## 4. Phase P1 — builder
+
+Branch `feat/issue27-shorts-filter` off the closed #25 tip. Files: `src/services/youtube/urlResolver.ts`, `src/services/ingest/ingestJobService.ts`
+(input type, `validateInput`, options passed to the resolver), `src/api/controllers/v1/v1CollectionController.ts` (`sourceInput`),
+`mcp-shim/src/tools.ts`, and tests (`tests/unit/services/youtube/urlResolver.test.ts` or the resolver's existing test file,
+`tests/unit/services/ingest/ingestJobService.test.ts`, the x402 transcribe test, the shim's tool-schema test). Not `channelService.ts` /
+`videoFetcher.ts` (legacy dashboard paths), not `x402Payment.ts` (fields reach it through `sourceInput`), not `v1IngestionService.ts`.
+1. D1–D7.
+2. Tests:
+   - a channel whose newest uploads are 10 Shorts then 5 long videos, `max_videos_per_channel 3` → the 3 newest long videos accepted,
+     the Shorts rejected `short` (cap counts eligible videos, D4);
+   - `exclude_shorts: false` → Shorts accepted and counted by the cap;
+   - `min_duration_seconds 600` → shorter videos rejected `below_min_duration`; together with the default, a 90-second video is `short`
+     (order D3);
+   - an `upcoming` placeholder no longer takes a cap slot;
+   - the scan stops at `maxVideos × 4` ids on a channel of only Shorts and reports them, with #25's `no_eligible_videos` source entry;
+   - an explicit `/shorts/<id>` or a 30-second explicit video URL is accepted (D5);
+   - x402 keyless transcribe of a channel mixing Shorts: 3 eligible videos priced; an explicit `exclude_shorts: true` and an absent field
+     give the same quote hash (D2);
+   - validation: `exclude_shorts: 'yes'` and `min_duration_seconds: -1` / `1.5` / above the cap → 400;
+   - shim: the tool input schema accepts the two fields and rejects wrong types.
+3. Verify (slot from the lead): root `npm run lint`, `npx tsc --noEmit`, `npx jest --maxWorkers=2`; `mcp-shim/` lint, build, jest;
+   `NODE_OPTIONS=--max-old-space-size=2048`. Bar: §1.
+4. Handoff: head, numbers for both packages, anything contradicting §2.
+
+Contract (lead, after close): the two request fields with their defaults, the 180-second rule and its false positives, the two rejection
+reasons, and that `max_videos_per_channel` now counts eligible videos. Live (lead): a channel expansion with defaults returns no video of
+180 s or less; `exclude_shorts: false` brings them back.
+
+## 5. Not verified by the planner
+- Nothing run.
+- The 180-second rule is YouTube's published Shorts length limit; the false-positive rate on real channels is not measured.
+- Whether the live friction-log channel's placeholders are `upcoming` (already rejected) or zero-length VODs (then `short`) is not checked.
