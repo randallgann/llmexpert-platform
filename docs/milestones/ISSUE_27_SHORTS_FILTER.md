@@ -165,3 +165,10 @@ two; the build took the unique reading. Rule: keep an `inspected` counter that e
 when it reaches `scanLimit`; dedupe separately through `seen`; each page requests `min(50, scanLimit − inspected)`, so the last page asks only
 for the remainder (a limit of 80 makes requests of 50 then 30). The reviewer's fixture becomes a test (a playlist with repeated entries
 stops at the limit of inspected entries, with the page sizes asserted). One commit on 7a95d11.
+
+**R3 done (planner record, 2026-10-20 21:05Z):** 5b1bd6a on 7a95d11, `urlResolver.ts` and its test only (verified). An `inspected` counter, incremented
+per playlist entry including duplicates, drives both the stop (`inspected < scanLimit`) and the page size (`min(50, scanLimit − inspected)`); a
+page's items are cut to the remaining budget; the 404-means-empty check now keys on `inspected === 0`; dedupe stays on `seen`. The
+reviewer's fixture is a test (150 entries mostly repeating one Short, cap 20 → limit 80 → page requests `[50, 30]`). Builder: the two touched
+suites 191 / 191, eslint clean, full root jest 2058 / 13 / 0. Handed back to the reviewer (`qitem-20261020181219-346bb4f9`), which reviews
+2656467..5b1bd6a.
