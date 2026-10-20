@@ -138,3 +138,6 @@ no passage is substantive, and a debug count line with no snippet text; the look
 fallback by design: "text that only looks like a header is left alone" (`citations.test.ts:295`) asserts that `Content: is king…` is not
 stripped, which is decided by header parsing before the filter, so the fallback does not weaken it. **Accepted.** Numbers not re-run by
 the planner.
+
+**Reviewer:** cleared at 3447b6d (verdict and run in `docs/review/issue-28-p1/01-review-reviewer.md`). Artifacts committed docs-only by
+the builder at ac731e4 on 3447b6d (two files), verified by the planner. Code head for the lead's run: 3447b6d; branch tip: ac731e4.
