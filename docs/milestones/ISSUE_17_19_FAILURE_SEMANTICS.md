@@ -239,3 +239,11 @@ Verified by the planner (read-only):
   forbids the text `attempts=` anywhere in the processor source (an older guard from the captions work). The JSON key is still
   `max_attempts`, so the D1 contract is unchanged.
 Not verified by the planner: the lint/jest/pytest numbers (builder's runs; reviewer's and lead's follow, one slot at a time).
+
+**P1 reviewer (01:41Z):** cleared at 964f7a0; the original ordering blocker is closed; combined diff 648e066 → ecd580b → 964f7a0 reviewed
+against R1/R2; no further blockers; no implementation edited. Reviewer's run: `npx jest --ci --maxWorkers=2` exit 0, 118 suites
+passed / 1 skipped, 1892 / 13 / 0. Reviewer's notes, recorded: the R1-only ecd580b packet was superseded without running gates (the
+cleared head is 964f7a0); the worker (P2) must deploy after api-service, per the contract; upload, widget-content and the
+ContentSource fallback are unchanged and outside the scoped refund fix. Artifacts committed docs-only by the builder at 9b2374d on
+964f7a0 (`docs/review/issue-19-p1/01-*`, `02-*`, seven files; secret scan clean, only the fixture's fake key), verified by the planner.
+P1 code head for the lead's run and deploy: 964f7a0; branch tip: 9b2374d. P2 review pending.
