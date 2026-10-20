@@ -109,7 +109,7 @@ user A; only A's dashboard sees `memory_import`, `transcript_imported`, `upload_
 - **Process note:** the builder's unsequenced `tsc --noEmit` (~13:40Z, single run, nothing overlapping) is recorded. No harm done;
   the rule stands: ask for the slot before every heavy verify, `tsc` included.
 
-## 6. Builder finding: a thirteenth emitter (planner ruling R1, 2026-10-20 13:45Z)
+## 7. Builder finding: a thirteenth emitter (planner ruling R1, 2026-10-20 13:45Z)
 
 `src/services/transcription/cacheImportWorker.ts:75` (`handleCacheImportFailure`) emits `transcriptMemoryService 'statusUpdate'`: the
 terminal `memory_import` `failed` event after a cache import exhausts its retries. It is not in §2.2 (planner miss: the grep that
