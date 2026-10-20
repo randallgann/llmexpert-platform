@@ -159,3 +159,13 @@ followed by a success on redelivery: `completed`, no refund row, `credited_usd` 
 - `Message.delivery_attempt` on `google-cloud-pubsub>=2.13` and its `None` without a dead-letter policy: from the library docs; the
   builder confirms against the installed version (my import check could not run in this seat's venv).
 - The 180-minute sweep arithmetic assumes D4a's backoff ceiling; without D4a nacks redeliver immediately and the window is not a concern.
+
+## 7. Lead rulings (2026-10-20 01:35Z)
+
+- **R1: default accepted** — a success that arrives after a final failure keeps the video `completed` (the transcript exists and the
+  user can use it), keeps the refund (already promised), and logs a warning with the video and job ids so it is countable. Rare by
+  construction once D4 is in place; a visible counter is enough. Do not flip it back to failed and do not re-debit mid-job.
+- D1 (progress message gains `final`, `attempt`, `max_attempts`; interim failures publish no completion result; missing `final`
+  reads as true; deploy order api-service then worker) accepted.
+- D4 is the owner's (gcloud on the Pub/Sub project): retry policy 60 s–600 s on the requests subscription and a dead-letter topic with
+  max-delivery-attempts 10. Carried to the owner in chat; the code must work without it (in-process counter fallback), as planned.
