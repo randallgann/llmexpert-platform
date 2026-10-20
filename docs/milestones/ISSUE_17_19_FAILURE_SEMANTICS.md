@@ -247,3 +247,14 @@ cleared head is 964f7a0); the worker (P2) must deploy after api-service, per the
 ContentSource fallback are unchanged and outside the scoped refund fix. Artifacts committed docs-only by the builder at 9b2374d on
 964f7a0 (`docs/review/issue-19-p1/01-*`, `02-*`, seven files; secret scan clean, only the fixture's fake key), verified by the planner.
 P1 code head for the lead's run and deploy: 964f7a0; branch tip: 9b2374d. P2 review pending.
+
+**P2 reviewer (01:41Z):** cleared at 8056f4a on c0c762e; two-file diff reviewed against D1/D2 and §4 P2; no blocking findings; no
+implementation edited. Reviewer's run: `python -m pytest -q` exit 0, 200 passed / 0 failed / 0 skipped. Reviewer confirmed the D2
+table end to end (interim: `final:false` progress at `retrying`, no completion, explicit nack; final cases: `final:true` progress,
+failed completion, ack; the existing success and invalid-message ack sites now clear the fallback counter; the counter is keyed by
+message id with an oldest-entry bound of 1000 and cleanup on ack; `delivery_attempt` takes precedence), the JSON `max_attempts` key
+despite the internal `attempt_limit` kwarg, and no proxy/captions/bitrate change. Reviewer inspected the installed Pub/Sub library:
+`Message.nack` enqueues a NackRequest and `Message.delivery_attempt` exists, which resolves §6's library caveat (local evidence,
+not a live subscription test). Artifacts committed docs-only by the builder at 3256da2 on 8056f4a (`docs/review/issue-17-p2/01-*`,
+two files), verified by the planner. Heads for the lead's runs and deploy, in order: api-service from rag-widget 964f7a0 (tip
+9b2374d), then the worker from transcriptor 8056f4a (tip 3256da2). Both unpushed.
