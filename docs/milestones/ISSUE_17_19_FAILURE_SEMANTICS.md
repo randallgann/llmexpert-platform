@@ -186,3 +186,11 @@ Boolean(data.final)` (D1 compatibility); `interimFailure = status === 'failed' &
 `transcriptCacheService.onVideoTerminal` (D3); R1 warning on a transcriptor `completed` for an ingest video whose stored status is
 `failed`, with video and job ids, then today's flip (§7 default). Not verified by the planner: the lint/jest numbers (builder's run;
 reviewer's and lead's follow, one slot at a time).
+
+## 9. P1 rework R1 (lead, 2026-10-20 01:40Z)
+
+Reviewer repro at `648e066` (two new failing cases): a delayed interim `failed, final:false` for video A arriving after A's final failure
+rewrites A to `processing` (the write predicate excludes only `completed`), so a refunded video keeps the job open and a later
+sibling import counts it as 1 completed / 0 failed. The in-flight variant (interim write committing after the final write) does the same.
+**R1 (builder):** an interim status must never overwrite a terminal row — extend the guard to `failed` as well as `completed`
+(and the recount must treat the row as terminal); keep the reviewer's two cases as the regression tests. Then the usual verify.
