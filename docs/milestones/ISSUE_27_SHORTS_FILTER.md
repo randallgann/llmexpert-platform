@@ -153,3 +153,6 @@ says "Newest-first cap applied to each channel or playlist", which no longer say
 on eligible videos per channel or playlist (Shorts and videos below `min_duration_seconds` are skipped before the cap)." One string in
 `mcp-shim/src/tools.ts`, plus a test assertion if one pins the description. Re-run shim jest and lint after. One commit on 2656467; the
 reviewer reviews 2656467..tip.
+
+**R2 done:** 7a95d11 on 2656467 changes only the `max_videos_per_channel` description in `mcp-shim/src/tools.ts` plus one shim test
+(verified); builder: shim jest 78 / 78, lint 0 / 0. Reviewer reviews 2656467..7a95d11.
