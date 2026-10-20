@@ -156,3 +156,12 @@ reviewer reviews 2656467..tip.
 
 **R2 done:** 7a95d11 on 2656467 changes only the `max_videos_per_channel` description in `mcp-shim/src/tools.ts` plus one shim test
 (verified); builder: shim jest 78 / 78, lint 0 / 0. Reviewer reviews 2656467..7a95d11.
+
+**R3 (lead ruling from the reviewer's finding, recorded by the planner, 2026-10-20 20:55Z):** the scan limit must bound **inspected playlist
+entries**, which is what costs YouTube quota, not unique video ids. At 2656467 the loop runs `while (videos.length < maxVideos && seen.size <
+scanLimit)` with `pageSize = min(50, scanLimit − seen.size)` (`urlResolver.ts:289-295`), where `seen` holds unique ids; a playlist that repeats
+entries keeps paging past the limit, so quota is not bounded. My D4 said "`maxVideos × 4` ids … have been scanned" without distinguishing the
+two; the build took the unique reading. Rule: keep an `inspected` counter that every playlist entry adds to (duplicates included) and stop
+when it reaches `scanLimit`; dedupe separately through `seen`; each page requests `min(50, scanLimit − inspected)`, so the last page asks only
+for the remainder (a limit of 80 makes requests of 50 then 30). The reviewer's fixture becomes a test (a playlist with repeated entries
+stops at the limit of inspected entries, with the page sizes asserted). One commit on 7a95d11.
