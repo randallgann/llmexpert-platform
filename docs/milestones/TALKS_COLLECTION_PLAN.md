@@ -55,7 +55,7 @@ The lead reviews it and takes it to the owner before any build starts.
 Code read at rag-widget `release/stack-2026-10-20` @ 905b658. Paths are rag-widget-relative unless stated.
 
 **Base branch fact (lead correction, 2026-10-21).** 905b658 **is** rag-widget `origin/main` (pushed 2026-10-20, 9b2374d..905b658);
-the checkout has no local `main` ref, which is what made it look off-main. TC milestones branch off `origin/main`. main is ahead of
+the checkout's local `main` ref is stale at 0c4383b, which made it look off-main; always branch from `origin/main`. TC milestones branch off `origin/main`. main is ahead of
 live until the stack deploys.
 
 ### 1a. Collections and ownership today
