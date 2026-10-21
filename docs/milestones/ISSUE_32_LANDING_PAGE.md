@@ -305,3 +305,31 @@ On whether the existing $49/$149 widget plans stay, the owner said: "those price
   - Do not add a light theme. This replaces "light and dark" in §0b and R1.
 - **R6 (builder's note): accepted.** Reword the pricing subline "No hidden fees. Cancel anytime." for pay-as-you-go, e.g. "Pay
   only for what you use. Get a free quote before you transcribe." Wording within the §1.2 facts.
+
+## §1.6 Builder hand-off verified (planner, 2026-10-21 19:2xZ)
+
+Builder head **7090828** on `feat/issue32-api-mcp` (electric-landing-page-template; one commit off fde4caf, not pushed; to
+review-reviewer). Planner checks, read-only on the commit:
+- **Scope:** fde4caf is an ancestor. 8 files, +277/−137: `app/docs/page.tsx`, `app/layout.tsx`, `app/page.tsx`,
+  `components/{developers (new), faq, hero, navbar, pricing}.tsx`. No Dockerfile, nginx or `public/` change; `app/terms` untouched.
+- **`developers.tsx` facts:**
+  - the MCP URL, `Bearer YOUR_API_KEY` config, and "Settings → Developer API keys";
+  - all 13 tool names present;
+  - x402 "USDC on Base" for `transcribe`/`query_collection` only;
+  - no Smithery, Glama, PulseMCP, Talks, public collections or version string (grep).
+- **Prices:** `pricing.tsx` has $0.01 / $0.03 per minute, $0.02 per query, the 1-minute minimum and the free quote. No
+  `$49`/`$149`/`/month`/`intent=checkout` in `app/` or `components/` outside `app/terms` (git grep).
+- **Metadata:** the title covers all three offerings.
+- **Registry link** `https://registry.modelcontextprotocol.io/?q=io.llmexpert%2Ftranscription` returns 200. Whether its page
+  actually shows the listing was not checked (it is a client-side page).
+- **Builder-reported, not rerun by the planner:** tsc 1 → 1 (pre-existing), lint does not run (pre-existing), build 0, and the
+  `out/` fact grep passes.
+
+**R7 (builder flag 1): accepted.** Removing "Paid plan customers receive priority email support." from `/docs` follows §0c (a paid-plan
+mention).
+
+**R8 (builder flag 2): `/changelog` stays untouched.**
+- "Four pricing tiers: Free, Starter, Pro, and Business" (`app/changelog/page.tsx:20`) is a dated historical entry with no prices
+  in it.
+- Rewriting history is not what §0c asked.
+- Flagged to the lead with `/terms` as an owner item. If the owner wants it gone, it is a one-line follow-up.
