@@ -240,3 +240,12 @@ the screenshots before any frontend image build.
 **Not verified by the planner:** whether `pnpm lint` runs at all; the tsc baseline; the $49/$149 plans versus Stripe; the exact
 registry search URL format (the builder picks the link `registry.modelcontextprotocol.io` serves for a server name and checks it
 returns the listing).
+
+## §0c Owner decision: subscription plans (lead, 2026-10-21)
+
+On whether the existing $49/$149 widget plans stay, the owner said: "those prices should come off for now".
+- Remove every $49/$149 plan mention: pricing cards, tables, FAQ lines, and metadata or JSON-LD offers if present.
+- Remove the plan-selection or checkout buttons tied to them.
+- Their call to action becomes Log In / Sign Up.
+- The usage prices from §0 item 4 are now the only prices on the page.
+- Don't delete Stripe code or config beyond what the page renders.
