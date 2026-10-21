@@ -447,3 +447,35 @@ altogether, all accounts are the same and are top off and charged the same".
 
 **Consequence the owner was told about:** with Q2, every account can choose any model in the selector, including Opus-class at
 about $0.10 per message cost to us against the flat $0.02 (§1.4). The lead asked the owner whether to hide the loss-making models.
+
+## §3 Planner rulings on §2 (2026-10-21 23:3xZ)
+
+- **R1, Q1 in migration 020.** After the conversion (§1.2), for each user with `user_kind <> 'x402_payer'` and
+  `id <> '00000000-0000-0000-0000-000000000001'` (the demo account, which pays for nothing, §1.3 D6):
+  - If the balance is below 5,000,000 micros, credit the difference as one `signup_credit` row and add it to `balance_usd_micros`.
+    Nobody is lowered; a user above $5 gets nothing.
+  - **Idempotent:** skip a user who already has a `signup_credit` or `balance_conversion` row, so a rerun grants nothing twice.
+  - A user left with balance > 0 and `subscription_status = 'payment_required'` is set to `'none'` (the top-up clears the debt
+    flag, §1.1.3).
+  - New users from P1 on get the $5 in code (§1.3 D4), not from the migration.
+  - **Test in the both-orders validation:** fixture users at 0 tokens, a 10,000-token trial ($3.16 → $5), 20,000 tokens
+    ($6.32, untouched), an x402 payer, the demo account and a `payment_required` user. Rerun the migration and assert nothing
+    changes.
+- **R2, Q2 goes in P2,** with the plan retirement (the same files: webhooks, checkout, billing UI).
+  - Remove `useSurface` gating at every site in §2: everyone sees what Studio sees, and `adminOnly` is unchanged.
+  - Delete the Creator upsell card.
+  - Delete the surface flips in `webhookController.ts:268-285, 443-446` and the `{surface}` branch in `billingController.ts:473-493`.
+  - Drop the `App.tsx:254` `?intent=checkout&plan=…` handling. A login with that intent lands on the dashboard; no checkout, no error.
+  - Delete `useSurface` itself once it has no callers.
+  - **`users.product_surface` (column and enum) stays, unread, in #34.** Dropping it later loses nothing, since every live user is
+    `studio`. No migration in P2 for it.
+  - Tests: no surface-gated element is hidden for a user whose stored surface is `creator` (a fixture), and the old intent URL doesn't
+    start a checkout.
+- **R3, the model selector.** The owner's open question (hide Opus-class models) does **not** block P1 or P2. If the owner says
+  hide, it is a small change in the `model_pricing`-driven list and lands in P2 or P3, wherever the answer arrives. Until then,
+  no change.
+- **R4, Q3, Q4 and Q5 as recommended:**
+  - P3 probes the upload duration. The builder reports whether the upload path can read it cheaply, and if not, the ruling falls
+    back to (b).
+  - Widget cap default $1/day.
+  - Banner only.
