@@ -116,7 +116,7 @@ free" line.
 4. **Demo widgets.** The landing page's four sample-channel demos (`demo-*` widget IDs) must not drain a real account. The
    planner finds which account owns them and proposes an exemption or a house account.
 
-## §1 Planner (read-only at rag-widget `origin/main` 4bcc50e, 2026-10-21)
+## §1 Planner (read-only at rag-widget `origin/main` 4bcc50e, 2026-10-21; acked by the lead 23:20Z: storage USD micros, P1–P3, add_source charged)
 
 The facts come from four read-only sweeps of the code (wallet, Stripe, charge paths, widget). Line numbers are at 4bcc50e. I did
 not read the live DB.
@@ -388,6 +388,12 @@ electric-landing-page-template (§1.5).
   - Claude 3.5 Sonnet: about $0.02;
   - Claude Opus: about **$0.10**.
 - Long conversations grow the prompt with history, so a 20-turn chat on a premium model can run several times $0.02 per message.
+- **Live result (the lead ran the SQL read-only, 2026-10-21 23:2xZ):** `chat_messages` with `totalTokens`: **4 rows**, model NULL,
+  avg 3,349 tokens, p95 and max 4,309. `usage_logs`: **0 rows**.
+  - **Too little data to measure D5.** The averages are consistent with the ~4k-token estimate below, but with no model recorded
+    they say nothing about cost.
+  - A real measurement needs the model on each row. P1's server-side charge records `model` with the token usage it already
+    keeps, unpriced, so a later check can price it.
 - **Conclusion:** at $0.02, cheap models keep a margin, Sonnet-class roughly breaks even, and Opus-class loses money on each message.
   D5 stands (owner's choice). This is the data for a later decision, e.g. hiding Opus-class models from the selector. No change
   in #34.
