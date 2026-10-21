@@ -465,3 +465,20 @@ ignores; it lands on "Recently Updated". The UI has no per-server page and no se
 - **Builder-reported, not rerun by me:** tsc shows only the 1 pre-existing error; build 0. The `out/` greps: name 1, `?q=` 0,
   bare href 1, `$49`/`$149` 0. A stubbed-clipboard click test passes at both widths, and the config button is unaffected.
 - **Not verified:** a real (unstubbed) clipboard copy in a browser, and the live deploy.
+
+### §11.3 Reviewer clearance and artifacts (planner record)
+
+- **Cleared by review-reviewer at `d719005`.** The artifacts are committed docs-only at `b142b42`: 6 files under
+  `docs/review/issue-32-p2/`. `d719005` is an ancestor of `b142b42`, and nothing outside that folder changed.
+- **Nothing is missing.** The report's evidence list names five files (gates, browser output, browser script, two PNGs);
+  with the report itself that makes six.
+- **Gates, run by the reviewer:**
+  - tsc: exit 2, with only the pre-existing `final-cta.tsx:25` error;
+  - build: 0;
+  - `out/` facts: the name, the root href and the new label each appear once; there is no `?q=` URL and no `$49`/`$149`.
+- **Headless Chrome, stubbed clipboard:**
+  - the copy writes exactly `io.llmexpert/transcription`, and the config button is unaffected;
+  - a rejected clipboard leaves both buttons in their default state;
+  - there is no overflow at 390 (the name line's right edge is at 349).
+- **Left for the lead's live check:** the real system clipboard and navigating/searching on the Registry itself.
+- The deploy is the lead's (frontend image), on the owner's word already given.
