@@ -198,3 +198,17 @@ Reviewer artifacts committed docs-only as **d10aa22** on `fix/issue30-manage-bla
 5 files (+151), all under `docs/review/issue-30-p1/`. Code head stays **bb4520a**. The clearance verdict itself is the reviewer's
 and lead's record; the planner saw only the builder's report of the artifact commit. Awaiting the lead's close and the owner's
 deploy, then the §1.5 live checks, including the first-visit Details prediction (§1.1).
+
+## §5 Lead close (2026-10-21)
+
+Closed at code `bb4520a`. Reviewer artifacts are at `d10aa22`, and branch `fix/issue30-manage-blank-page` is not pushed.
+- **Diff read:**
+  - `AnimatedRoutes` pins each wrapper's child to its keyed location.
+  - The badge reads "Not processed" (zinc) or "Queued" (yellow, `waiting_cache`), per R1. The stored value is unchanged.
+  - The channels list button reads "Manage".
+- **Lead's independent run** (throwaway worktree, `NODE_OPTIONS` 2048): lint **0 / 1167**, tsc **exit 0**, jest **127 suites passed / 1
+  skipped, 2184 passed / 13 skipped / 0 failed**. This matches the reviewer.
+- **Not verified yet:**
+  - Live visibility in a real browser, including the planner's first-visit-Details prediction. Lead checks after deploy.
+  - The outgoing-page-motion residual, which is documented and accepted.
+- **Follow-up:** the Knowledge page badge is GitHub #31 (R2).
