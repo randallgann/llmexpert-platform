@@ -548,6 +548,7 @@ is recorded for TC5. Nothing else about the collection becomes visible to non-ow
 |---|---|
 | `database/migrations/019_public_collections.sql` (+ `019_public_collections.down.sql`) | `channels.visibility TEXT NOT NULL DEFAULT 'private'` with CHECK `('private','public')`, added `IF NOT EXISTS` and the constraint guarded idempotently. `collection_query_events` table (§8.3). |
 | `database/init.sql` | the same, mirrored (never init.sql alone) |
+| `scripts/validate-migration-019.sh` (added in build, R3) | throwaway Docker Postgres harness for §8.6 |
 | `src/db/models/Channel.ts` | `visibility` attribute |
 | `src/db/models/CollectionQueryEvent.ts` (new) | model; v1 code imports it lazily (`await import`) so suites that mock config/db do not break |
 | `src/services/pricing/pricingService.ts` | `publicQueryUsdMicros` (default 20_000, env `PRICE_PUBLIC_QUERY_USD`, same parsing as `PRICE_QUERY_USD`), `publicQueryFee(config)`, and `queryFeeFor(channel, config)` |
@@ -662,3 +663,24 @@ Record the commands and outputs in the handoff. Never against a real database.
   2. A keyless MCP `query_collection`: 3 free answers, then a payment-required result at $0.02.
   3. Two different client IPs get separate keyless counters.
   4. A non-owner's `get_transcript` on a talk in the collection → 404.
+
+### 8.9 TC1 rulings on the builder's handoff (planner, 2026-10-21; head cce552a)
+I verified the head read-only: cce552a is one commit on 905b658 (`git merge-base --is-ancestor`), 30 files, rag-widget
+only, with no mcp-shim path. `authorizeChannelAccess` is unchanged, and `authorizeCollectionQuery` matches D2.
+
+- **R1 (code change). `usage.fee_usd` on a free answer is `"0.00"`, not `"0"`.**
+  - Every outcome uses the one formatter, `microsToUsdString(feeCharged)`: free "0.00", uncharged "0.00", paid "0.02".
+    `usage.free: true` alone marks a free answer.
+  - This supersedes D7's literal `"0"`, which was my wording. The lead preferred one format, and a client that parses
+    the field should never see two shapes for zero.
+  - Code: `v1QueryService.ts:274` (at cce552a) becomes `fee_usd: microsToUsdString(feeCharged)`. Update the three test
+    expectations that assert `'0'` (`x402Payment.public.test.ts:56`, `v1QueryService.public.test.ts:111,183`).
+  - Goes back to the builder before the reviewer clears.
+- **R2 (no change). The 400-character cap includes the ellipsis.**
+  - `capSnippet` slices to `max − 1` and appends the single character "…", so a cut snippet is ≤400 characters in all.
+    That is the intended reading of D6.
+- **R3 (doc only).** `scripts/validate-migration-019.sh` is added to the §8.2 file list. It is the throwaway Docker
+  Postgres harness for §8.6: both orders, idempotence, down/up. It touches no real database.
+
+**Still unverified:** live check 3, whether `req.ip` is the real keyless caller on the MCP → shim → APISIX → app chain.
+The unit test (`trustProxyClientIp.test.ts`) covers only the Express `trust proxy 1` behaviour.
