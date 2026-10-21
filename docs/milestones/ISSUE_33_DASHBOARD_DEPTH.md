@@ -344,25 +344,20 @@ So `pending` is every `pending` row. That includes the `pending` + `processing_s
 `videoProcessor.ts:116` sets on the dashboard path too, and which `video-processing-status.tsx` already labels "Queued".
 The split needs no migration: `processing_stage` is already on `videos`.
 
-**Ruling.**
-1. Both queries also separate `processing_stage = 'waiting_cache'` among the `pending` rows. The builder picks the
-   mechanism: group by stage too, or a `CASE` expression. Either way, counts **accumulate** (`+=`). Today's code assigns
-   (`= count`), and with stage in the grouping, several `pending` groups would overwrite each other. A `NULL` status still
-   counts as `pending`, as today.
-2. The response gains `queued`, and `pending` now means pending and *not* waiting_cache. So `total` = processed (completed)
-   + processing + pending + queued + failed. Add `queued` to `VideoStats` in `src/types/api.ts`. The only consumers are
-   `channels/index.tsx` and `channels/detail.tsx`. This is the session `/api` surface, so there is no `/v1` or OpenAPI change.
-3. The list chips: `pending` → **"Not processed: N"** in zinc, and `queued` → **"Queued: N"** in yellow. Both are shown only when
-   N > 0, which matches the #30 badge colours and labels. Use the same label strings as `video-processing-status.tsx`. Export
-   them as constants if that is a one-line change; otherwise use literals with a comment that points at it. No refactor of
-   that component.
+**Ruling (corrected: the first version of R4, at `b10d0ed`, split the query. That broke §0's "No logic, route, API or data
+change", which the builder caught. It is withdrawn.)**
+1. **Frontend only.** The chip at `channels/index.tsx:40` reads **"Not processed: N" in zinc**, shown only when N > 0, which
+   matches #30's badge. Use the same label string as `video-processing-status.tsx`. Export it as a constant if that is a
+   one-line change; otherwise use a literal with a comment that points at it. No refactor of that component. The `pending`
+   field and the type stay as they are.
+2. **Known, accepted:** a transient `pending` + `waiting_cache` video is counted under "Not processed" until its cache
+   fills, although its own row badge reads "Queued". It is rare and short-lived.
+3. **Follow-up (the lead opens it if the owner wants it):** separate a "Queued: N" chip. That needs both stats queries to
+   separate `processing_stage = 'waiting_cache'` (no migration; the column exists), a `queued` field on `VideoStats`, and
+   counts that **accumulate** (`+=`). Today's code assigns `= count`, which would let split groups overwrite each other.
 
-**Tests.**
-- Unit, in `tests/unit/api/controllers/channelController.test.ts` (the `getAllChannels` describe, plus one for
-  `getChannelStats`): mocked `Video.findAll` rows with `pending`/null-stage, `pending`/`waiting_cache` and
-  `pending`/another stage. Assert that `pending` sums the non-waiting rows, that `queued` is separate, and that `total` is unchanged.
-- Component: assert in `tests/unit/components/channelsWidgetsColumn.test.tsx`, which already renders the channels page,
-  or in a sibling test. "Not processed: N" and "Queued: N" render, and no "Pending:" text appears.
+**Test.** A component assertion, in `tests/unit/components/channelsWidgetsColumn.test.tsx` (it already renders the channels
+page) or a sibling: "Not processed: N" renders and no "Pending:" text appears.
 
 ### R5: the detail-page stats label
 
