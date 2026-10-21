@@ -376,3 +376,32 @@ The owner looked at the round-3 screenshots of `720cd08` and said: "this is good
 - **The deploy word is given.** It applies once the remaining gates pass: the builder's full bar, reviewer clearance and the lead's
   independent run.
 - No further owner check is needed unless a gate fails or the code changes visually.
+
+## §7 Planner verification of the builder head `ba36933` (read-only, 2026-10-21 21:4xZ)
+
+- **Ancestry:** `d10aa22` is an ancestor of `ba36933`. There are four commits: `62abb76`, `2c1475b`, `720cd08` and `ba36933`.
+- **Scope:** 17 files, +211/-76. `git diff d10aa22 ba36933 -- src/api src/services database` is empty, so there is no
+  logic, route, API or data change (§0). Files: `main.css`, the §1.4 components (dialog, dropdown, input, listbox, select,
+  sidebar-layout, sidebar, textarea), the owner pages (dashboard, channels list and detail, settings/account,
+  DeveloperApiKeys), and the new test `channelsPendingChip.test.tsx`.
+- **R6, files outside the §1.4 list, accepted:** `model-selector.tsx` and `system-description-settings.tsx`. Both are
+  class-only: card `dark:bg-zinc-900` → `dark:surface`, and the description textarea gets `dark:bg-input
+  dark:border-input-border`, which is R1. The channel detail page renders both cards, and it is one of the screenshot pages,
+  so leaving them flat would contradict D3 and R1. No logic changed.
+- **R4 as ruled:** `channels/index.tsx` now shows "Not processed: N" in zinc, with a comment naming the waiting_cache
+  caveat. The test asserts "Not processed: 18" and no `Pending:` text. **R5 as ruled:** the detail "Videos: N" badge is zinc.
+- **Item 3:** the description cell is `min-w-0 max-w-xs whitespace-normal` and the chip cell is `max-w-64 flex-wrap
+  whitespace-normal`, so the cells wrap and the Actions column is no longer pushed past the edge. I checked this in the
+  source only; the screenshots are the evidence.
+- **Item 1, AA recomputed on the new card** (`--surface-fill` oklch(0.185 0.02 255), sheen from white 2.5% at the top to
+  black 8% at the bottom, gamma-encoded compositing), at its lightest point (top) / flat fill / bottom:
+  - fg: 15.27 / 16.11 / 16.30
+  - muted-fg and zinc-400: 6.62 / 6.98 / 7.07
+  - zinc-500: 5.47 / 5.76 / 5.83
+
+  All pass 4.5:1. This matches the builder's "all pairs pass".
+- **Not verified by me:**
+  - the jest, lint and tsc bar, which are the builder's and the reviewer's runs;
+  - the screenshots at 390 and 1440 px, which go to the owner;
+  - Catalyst badge text-on-tint contrast for the zinc "Not processed" and "Videos" badges (that pair is unchanged from #30);
+  - the `--surface-edge` top border (non-text, decorative).
