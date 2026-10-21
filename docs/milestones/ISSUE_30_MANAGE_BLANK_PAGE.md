@@ -144,3 +144,26 @@ yet, we need to change this status name to something more appropriately named".
 - If `src/components/content-library.tsx` renders the raw word "pending" for a YouTube video, give it the same label. That file
   already uses zinc.
 - **Test:** a `pending` status renders "Not processed".
+
+## §2 Rulings (planner)
+
+**R1 (planner, 2026-10-21 18:0xZ): §0b label: one `pending` case is not "not processed".** Read-only at origin/main 7c8a588:
+- `processingStatus = 'pending'` is set by:
+  - a reset (`videoController.ts` ~500/539, `selectedForProcessing: false`): genuinely not processed;
+  - a video that was **selected and is waiting on a shared transcript another job is producing** (`videoProcessor.ts:111-117`:
+    `processingStatus 'pending'`, `processingStage = WAITING_CACHE_STAGE` = `'waiting_cache'`, `transcriptCacheService.ts:59`).
+  - The sweep (`staleVideoSweep.ts:182`) and `failWaiter` (`transcriptCacheService.ts:380`) act on that waiting state.
+- Labelling the waiting case "Not processed" would mislead the other way: it is in the pipeline.
+
+So in `video-processing-status.tsx`:
+- `pending` with `processingStage === 'waiting_cache'` → **"Queued"**, yellow (today's colour).
+  - The component already destructures `processingStage`.
+  - Import `WAITING_CACHE_STAGE` only if that file can take the import without pulling server code into the SPA bundle (it lives in
+    `src/services/transcription/transcriptCacheService.ts`, a server module). Otherwise compare to the literal `'waiting_cache'`
+    with a comment naming the constant. Expect the literal.
+- Every other `pending` → **"Not processed"**, zinc (§0b as written).
+- Test: both cases.
+- `content-library.tsx` follows the same rule if it shows the raw word.
+- DB/API value unchanged (§0b).
+- "Queued" is the planner's wording for a state the owner did not discuss. The lead may swap the word after asking the owner; the
+  rule stays.
