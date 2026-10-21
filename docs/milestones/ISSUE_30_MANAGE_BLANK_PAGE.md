@@ -37,3 +37,96 @@ Update any test or e2e selector that matches "Details".
 **Hard stops:** as in culture. No deploy and no push. The lead runs the browser check after deploy, on the owner's word.
 
 ## §1 Planner
+
+Read-only at rag-widget `origin/main` 7c8a588 (framer-motion 12.34.3, react 19.2.4, react-router-dom 5.3.4).
+
+### 1.1 Root cause (from source; confirmed against the live evidence, not reproduced in a browser)
+
+1. `src/components/AnimatedRoutes.tsx:31-41` wraps `children` (App's `<Switch>`, `App.tsx:948-1150`) in one `motion.div` keyed on
+   `location.pathname` inside `AnimatePresence mode="wait"`. The `Switch` gets no `location` prop, so it reads the **live** router
+   location.
+2. On navigation, `AnimatePresence` keeps rendering the **exiting** wrapper (key `/dashboard`) alone until its exit finishes
+   (`framer-motion/dist/es/components/AnimatePresence/index.mjs`, `mode === "wait"` branch). Because its `Switch` reads the live
+   location, the exiting wrapper re-renders with the **new** route inside it: `/channels/:channelId`.
+3. That route is `React.lazy` with `<React.Suspense fallback={<PageLoader …/>}>` (`App.tsx:982-994`). On the first visit in a
+   session the lazy component suspends, so `PageLoader` mounts. `PageLoader` (`src/components/loading/PageLoader.tsx:13-18`) is
+   itself a `motion.div` with `exit`.
+4. A motion element that **mounts inside a non-present tree** runs `ExitAnimationFeature.mount()`
+   (`framer-motion/dist/es/motion/features/animation/exit.mjs:24-31`). It first calls `onExitComplete(id)`, then
+   `register(id)`, which sets its entry back to `false` in the `PresenceChild` map (`PresenceChild.mjs:20-31`). Its `update()`
+   never starts an exit, because `isPresent` never changes for it. So the entry stays `false`.
+5. The wrapper's own exit finishes (opacity 0) and calls `onExitComplete`, but the loader's `false` entry makes it return early.
+   When the chunk loads, `PageLoader` unmounts and its entry is deleted. Nothing calls `onExitComplete` again, so `AnimatePresence`
+   never swaps in the new wrapper.
+6. End state: one `div` at inline `opacity: 0` (the old wrapper, stuck after its exit) holding the fully rendered detail page,
+   because its live `Switch` now renders `ChannelDetailPage`. There is no error. This matches #30 exactly: "detail DOM fully
+   rendered under a single div at inline opacity 0, no console errors".
+
+**Why Details looked fine.** Nothing here depends on Dashboard being eager. It is a race: a motion element mounts inside the exiting
+wrapper during its 150 ms exit. That happens on the **first** visit to any lazy route whose fallback is a `PageLoader` (9 such
+routes in `App.tsx`). It also happens whenever the outgoing page mounts a motion element during its exit.
+- **Prediction (not verified):** Details, as the first visit in a fresh session, also blanks. Manage works once the detail chunk is
+  loaded. The lead likely clicked Details after Manage had loaded the chunk.
+- The lead can test this in the browser with a hard reload on `/channels`, then Details. Not needed before the build.
+- The `/channels` list route's fallback is `ChannelsSkeleton` (not motion), so entering the list does not trigger it.
+
+### 1.2 Fix (D1–D3)
+
+- **D1. Pin each wrapper to its own location.** `AnimatedRoutes` passes the `location` it keyed on to its child, so the exiting
+  wrapper keeps rendering the **old** route until it is removed.
+  - This is the standard react-router v5 pattern for `AnimatePresence`.
+  - Suggested shape: `React.isValidElement(children) ? React.cloneElement(children, { location }) : children`, typed for a
+    `Switch` child. Alternatively, a render-prop/`location` handed to the `Switch` in `App.tsx:949`. Builder's choice, same
+    effect.
+  - Nothing new mounts in a non-present tree. The lazy route suspends in the **new**, present wrapper, where `PageLoader` animates in
+    and out normally.
+  - This covers eager→lazy, lazy→eager, lazy→lazy, and the same route with a new id: the key is the pathname, and each wrapper
+    renders only its own pathname.
+- **D2. No change to framer-motion, `PageLoader`, `mode="wait"` or the transition.** Out of scope.
+  - Known residual: if an outgoing page itself mounts a new motion element during its own 150 ms exit (e.g. Dashboard flipping into
+    its `PageLoader`, `dashboard/index.tsx:458`), the same stall can still occur. That needs a state change in exactly that window.
+    Note it in a code comment, not in this fix.
+- **D3. Optional, builder's call:** add `data-route={location.pathname}` on the wrapper for the test below. It is harmless in the
+  DOM.
+
+### 1.3 Test ruling (replaces "opacity ending at 1": jsdom does not run framer-motion's animations)
+
+The planner's jsdom probe left every wrapper at opacity 0, including cases that cannot be broken, so opacity is not a usable
+assertion in jest here. The real-browser check stays with the lead after deploy.
+- **Required (structural, real framer-motion, no mock):** new `tests/unit/components/AnimatedRoutes.test.tsx`, jsdom project.
+  - Setup: `Router` + `createMemoryHistory` at `/dashboard`. `AnimatedRoutes` around a `Switch` with an eager `/dashboard` route
+    and a `React.lazy` `/channels/:id` route whose `Suspense` fallback is a motion element (or the real `PageLoader`).
+  - Push `/channels/abc`.
+  - Assert that, after the push, no wrapper renders a route other than its own key. The wrapper keyed `/dashboard` still shows the
+    dashboard marker and contains neither the detail marker nor the fallback.
+  - This fails on the current code (the exiting wrapper shows the fallback or detail) and passes with D1.
+  - Add a lazy→lazy and a same-route-new-id case on the same rule.
+- **If real framer-motion in jsdom proves unworkable** (e.g. the wrapper never re-renders), fall back to asserting that
+  `AnimatedRoutes` hands its own `location` to its child: a spy child records the `location.pathname` it received per wrapper key.
+  Report which one was used.
+- No e2e or selector depends on "Details": grep of `tests/` and `src/` finds none (the "Details" hits are problem-detail strings).
+  `channelsWidgetsColumn.test.tsx` does not match button text.
+
+### 1.4 Button rename
+
+- `src/views/channels/index.tsx:376-381`: label `Details` → **`Manage`**, same link.
+- Icon: swap `DocumentTextIcon` for `Cog6ToothIcon` from the same `@heroicons/react/16/solid` set. It reads as "manage", and the row's
+  other button keeps its icon. Drop `DocumentTextIcon` from the import if it becomes unused.
+- The dashboard button (`dashboard/index.tsx:683`) already reads "Manage": no change.
+
+### 1.5 Files, bar, branch
+
+- Branch `fix/issue30-manage-blank-page` off `origin/main` **7c8a588**.
+- Files: `src/components/AnimatedRoutes.tsx`, `src/views/channels/index.tsx`, new `tests/unit/components/AnimatedRoutes.test.tsx`,
+  and `src/views/App.tsx` only if the builder takes the `Switch location` route in D1.
+- No API, migration, ingress or CLAUDE.md change.
+- Bar: full jest `--maxWorkers=2` + `NODE_OPTIONS=--max-old-space-size=2048`, 0 failed; lint 0 errors, no new warnings; tsc 0;
+  `npm run build` 0 (webpack bundles the SPA). Heavy-verify slot via the lead. Stage named paths only.
+- Live after deploy (lead):
+  - hard reload → Dashboard → Manage shows the page;
+  - hard reload on `/channels` → Manage shows it;
+  - lazy→lazy (YouTube → API Transcriptions) and channel A → channel B are visible.
+
+**Not verified by the planner:** no browser run. The 1.1 mechanism is read from the installed framer-motion source and matches the
+#30 evidence, but it has not been watched happening. The Details-first prediction has not been tried. The jsdom probe was
+inconclusive (one run in the lead's slot, scratchpad only).
