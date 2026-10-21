@@ -197,3 +197,30 @@ uploads ≤ 3 min); `min_duration_seconds` optional; filters apply before the ca
 eligible videos; scan bounded by inspected entries, max(50, cap × 4) up to 1000, so small caps can miss eligible
 videos older than the newest 50 uploads; explicit video URLs are never filtered; rejected reasons `short` /
 `below_min_duration`. Live check after deploy: a channel expansion returns no video ≤ 180 s unless asked.
+
+## Stack + TC1 deploy (lead, 2026-10-21, owner: "deploy both")
+
+Built from rag-widget **e8351dc** (`feat/tc1-public-collections` = origin/main 905b658 + TC1; TC1 not yet on main) in a throwaway
+worktree, `--platform linux/amd64`. Rollback tags on the node before anything moved: `api-service:pre-stack-1020` (sha256:86ed9ec6…),
+`mcp-shim:pre-stack-1020` (sha256:1f50b403…). Live now: api-service sha256:4151c72e…, pod `api-service-5d6bf4676-cl24s`, init
+`run-migrations` "Migrations complete." (schema_migrations max 019; `channels.visibility` all 35 'private'; `collection_query_events` 0
+rows); mcp-shim sha256:b748fd1d…, serverInfo version **0.2.1**.
+
+Live checks:
+- #24: empty-Bearer `get_usage` and keyless `quote` return the Bearer wording (structuredContent keeps `upstream_detail`). ✔
+- #25: quote on @SterlingSky + @GoogleSmallBusiness → 0 accepted, two source-level `rejected` entries (`no_videos`), `wallet_usd` +
+  `sufficient_funds` present. ✔
+- #27: quote on @claude, cap 10 → 10 accepted, all > 180 s, 39 `short` rejections. ✔
+- #28: keyed `query_channel` on cc29b8c3 → one substantive citation with locator. ✔
+- #26: `list_channels` shows both library channels `ready` before any reset; the answered query cleared cc29b8c3's `failed` itself
+  (guarded clear-on-success). Owner-approved reset: `UPDATE channels SET kernel_status='created', kernel_error=NULL WHERE id IN
+  (cc29b8c3…, a90b9e4b…) AND kernel_status='failed'` → UPDATE 1 (a90b9e4b; cc29b8c3 already cleared). Before: both
+  `failed`/`fetch failed`. Three other `failed` rows (14213d40, 4176c787, bccd2676, the owner's second account) left as is.
+- #8: "Stale video sweep started" at startup. Startup kernel sync completed with no new failures.
+- #6: owner two-user dashboard smoke pending.
+- TC1: not exercised live (no public collection yet); live check 3 (keyless caller IP) pending.
+
+Finding during checks: a keyed `/v1/query` on a channel is token-metered at the gpt-4o ×5 multiplier — 5,585 tokens → 27,925 wallet
+tokens = **$8.82** (owner's wallet 66.70 → 57.88). Pre-existing (Oct 4: 29,445 tokens), not from this deploy; belongs to #16 repricing.
+
+Docker hygiene: before images 932.7 MB, volumes 405 MB, build cache 2.353 GB; after all 0 B (reclaimed ≈3.7 GB). Build worktree removed.
