@@ -684,3 +684,11 @@ only, with no mcp-shim path. `authorizeChannelAccess` is unchanged, and `authori
 
 **Still unverified:** live check 3, whether `req.ip` is the real keyless caller on the MCP → shim → APISIX → app chain.
 The unit test (`trustProxyClientIp.test.ts`) covers only the Express `trust proxy 1` behaviour.
+
+**R1 done at e8351dc, verified by the planner (read-only):**
+- e8351dc is one commit on cce552a: `v1QueryService.ts` plus the three test files, +6/−6. Line endings are unchanged
+  (all LF before and after).
+- `fee_usd: microsToUsdString(feeCharged)` applies to every outcome. `chargePublic` leaves `feeCharged = 0` on a free
+  answer, so a free answer reads "0.00".
+- Builder's bar: tsc 0, lint 0/1168, jest 2159/13/0 (not re-run by the planner).
+- Handed to review-reviewer.
