@@ -203,3 +203,14 @@ Builder-reported bar (not rerun by the planner): jest 2173 / 13 / 0 (baseline 21
 
 Reviewer cleared Issue #16 at **da8b9b5**; review artifacts committed docs-only as **7c8a588** (planner check: da8b9b5 is its parent,
 5 files, all under `docs/review/issue-16-p1/`, +191). Awaiting the lead's close and the owner's deploy; live checks per §2 and §5 R2.
+
+## Lead close (2026-10-21)
+Closed at code head **da8b9b5** (`feat/issue16-repricing`, off e8351dc; reviewer artifacts docs-only at 7c8a588; not pushed).
+- Reviewer cleared da8b9b5 (no blocking findings; offline x402 wire fixture 400000 / 1200000 for a 40-minute video).
+- Lead independent run on the shared tree at 7c8a588: tsc 0; lint 0 errors / 1167 warnings; jest 125 suites passed, 1 skipped;
+  2173 passed / 13 skipped / 0 failed. mcp-shim lint 0, build 0, jest 78/78.
+- Live api-service Deployment has no `PRICE_INGEST_*`/`PRICE_QUERY_*` env (checked 2026-10-21), so the new defaults ship.
+- Deploy (owner-gated): api-service + mcp-shim (0.2.2) images, no migration. Live checks: 40-minute quote $0.40; one channel query
+  debits $0.02 (one 64-token consumption row); `get_usage` queries +1 / cost +0.02; collection query $0.02; keyless 402 amount 20000.
+- After deploy the lead updates `openapi-v1.yaml` (rate card, `usage.fee_usd` on /v1/query) and `PRICING_COST_ANALYSIS.md`.
+  Registry republish of 0.2.2 is a separate owner word.
