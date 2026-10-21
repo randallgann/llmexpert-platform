@@ -116,3 +116,8 @@ to confirm the badge is empty today.
 - **Owner's word on the label rule:** one shared rule, and "pending" wording should only mean *selected*. That matches #30 R1 as
   built: `waiting_cache` → "Queued", any other `pending` → "Not processed".
 - The shared helper from §1.2 is not built here. It would only matter if the library badge comes back.
+
+## §3 Closed (recorded by the planner, 2026-10-21 18:20Z)
+
+The owner closed #31. GitHub #31 is closed as not planned, with the §1.1 findings kept. The planner closed the queue row
+qitem-20261021181248-d084e75ad233ab1b as done, closure reason `no-follow-on`. No rag-widget branch was created.
