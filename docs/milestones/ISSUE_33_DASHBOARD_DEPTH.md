@@ -369,3 +369,10 @@ videos. So the badge goes to **zinc**, matching the list's "Total" chip, and the
 
 These are layout and token work with no open question. The builder works from §5. If a value choice conflicts with the §1.3/§4 AA
 numbers (a lighter card fill under muted-fg or zinc-500 text), ask, and I recompute.
+
+## §7 Owner approval (lead, 2026-10-21)
+
+The owner looked at the round-3 screenshots of `720cd08` and said: "this is good, go ahead and deploy".
+- **The deploy word is given.** It applies once the remaining gates pass: the builder's full bar, reviewer clearance and the lead's
+  independent run.
+- No further owner check is needed unless a gate fails or the code changes visually.
