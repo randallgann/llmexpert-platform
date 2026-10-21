@@ -514,3 +514,18 @@ Owner: "yes do your suggestion about the search back into the buttons link".
 - Base: `fix/issue32-registry-link` at `b142b42`, or a new branch `fix/issue32-registry-search` on it. `developers.tsx` only.
 - **Done when:** `out/index.html` has the `?q=` URL ×1 and the name ×1; tsc baseline; build 0.
 - **Deploy:** on the owner's word already given, after review and the lead's run.
+
+### §13.1 Planner note (2026-10-21 23:0xZ)
+
+No plan is needed beyond §13. Three specifics for the builder:
+- **Branch:** a new `fix/issue32-registry-search` off `b142b42`. `components/developers.tsx` only.
+- **The URL:** `REGISTRY_URL = \`https://registry.modelcontextprotocol.io/?q=${encodeURIComponent(REGISTRY_NAME)}\``. One source for
+  the name. It renders exactly `?q=io.llmexpert%2Ftranscription`; a literal string is also fine.
+- **Correct the comment** at `developers.tsx` lines 11-12 (from P2). It says the Registry UI "ignores query parameters", which is
+  false (§12). New sense: `?q=` pre-fills the Registry search and filters to our listing (results are below its Recently Updated
+  grid); the name is shown and copyable as well.
+
+**Greps on `out/index.html`:** `registry.modelcontextprotocol.io/?q=io.llmexpert%2Ftranscription` ×1;
+`href="https://registry.modelcontextprotocol.io/"` ×0; the plain name `io.llmexpert/transcription` ×1 (the href holds `%2F`, so
+it doesn't count); `$49`/`$149` ×0.
+**Gates:** tsc shows only the 1 pre-existing error; build 0. One phone screenshot is optional, since the layout doesn't change.
