@@ -103,3 +103,16 @@ Options:
 **Waiting on the lead:** A or B (or C); the duplicate-upload line; and whether to check `/library` in a browser first (admin-only)
 to confirm the badge is empty today.
 
+
+## §2 Lead ruling on the escalation (recorded by the planner, 2026-10-21 18:14Z)
+
+- The premise error is acknowledged by the lead.
+- Lead checked live: `/library` redirects to `/dashboard` for the owner's account (Studio-only surface), so no normal user sees that
+  badge.
+- **No A/B/C build.** The row is held. The lead recommends that the owner close #31 or move it to the backlog, with §1.1's two
+  findings kept for when Studio returns:
+  - the empty YouTube badge (snake_case `/api/library` rows vs `item.status`);
+  - upload rows mapped as `youtube` and listed twice.
+- **Owner's word on the label rule:** one shared rule, and "pending" wording should only mean *selected*. That matches #30 R1 as
+  built: `waiting_cache` → "Queued", any other `pending` → "Not processed".
+- The shared helper from §1.2 is not built here. It would only matter if the library badge comes back.
