@@ -56,4 +56,73 @@ widget. No new route, so no ingress or SPA-fallback change.
 **Hard stops:** as in culture. No deploy and no push. Copy is outward-facing, so the lead shows the owner the final text (or a
 screenshot) before deploy.
 
-## §1 Planner
+## §1 Planner: verification and escalation (2026-10-21 ~18:40Z)
+
+**Status: escalated before any hand-off.** The packet targets the wrong codebase for what visitors see.
+
+### 1.1 `llmexpert.io/` is not served by rag-widget's `HomePage`
+
+- **Ingress.** The prod ingress (`kubernetes/overlays/production/ingress-prod.yaml:302-320`, inherited by the k3s overlay) sends the
+  `/` catch-all to the **`frontend`** service (:3003), not to api-service. That image is built as `rag-widget-frontend:latest`
+  (`scripts/production/prod-up.sh:342`) and renamed `llmexpert.local/frontend` in the k3s overlay.
+- **Live (GET, 2026-10-21).** `https://llmexpert.io/` returns a Next.js page (`_next/static`) titled "llmexpert.io — AI Chat Widget
+  for Your Website".
+- **Its source.** `/Users/rgann/source/llmexpert-platform/electric-landing-page-template` (git `randallgann/electric-landing-page-template`,
+  branch `master`, clean): Next.js `app/` with `page.tsx`, `docs/`, `changelog/`, `privacy/`, `terms/`, and `components/`
+  (`hero.tsx`, `pricing.tsx`, `faq.tsx`, …). None of it mentions MCP, x402 or the Transcription API (grep).
+- **`App.tsx`'s `HomePage`** (`GuestRoute exact path="/"`) is only reached on api-service's own `/`, i.e. local dev on :3001. In prod
+  the ingress never routes `/` there.
+  - A logged-out visitor on a dashboard path is sent to `getLandingPageUrl()` = `window.location.origin` (`urlUtils.ts:6-16`), i.e.
+    the Next.js site.
+  - So the packet's build (§0: `src/views/landing/` in rag-widget) would ship and **change nothing a visitor sees**.
+
+**Options for the lead/owner:**
+- **L1 (recommended).** Build the landing changes in **electric-landing-page-template**: new MCP/API sections, pricing additions, and
+  docs links in its Next.js components.
+  - That repo is outside the rig's packet scope today, so it needs the owner's word to add it.
+  - Its deploy is the `frontend` image (build, import, rollout), the lead's on the owner's word.
+  - It has its own toolchain: pnpm 10.28.2 pinned (commit fde4caf), Next.js; bar to be recorded before the first change.
+  - Base is that repo's `master`, which is independent of #30/bb4520a.
+- **L2.** Do as the packet says in rag-widget. Visible only in local dev; not recommended.
+- **L3.** Both: L1 for visitors, plus a minimal `HomePage` refresh for dev parity. Not needed.
+
+### 1.2 Verified facts for the copy (whichever repo)
+
+- **MCP server, live `POST https://llmexpert.io/mcp`:**
+  - Server: `initialize` returns `serverInfo {name: "llmexpert-mcp-shim", version: "0.2.2"}`, protocol `2025-06-18`.
+  - Transport: stateless Streamable HTTP, JSON responses (`mcp-shim/` CLAUDE.md section). It rejects anything but
+    `Content-Type: application/json`.
+  - Auth: `Authorization: Bearer <API key>` (a `ct_` collection token also works for `get_status`/`get_transcript`; server
+    instructions, mcp-shim CLAUDE.md).
+- **13 live tools** (`tools/list`, keyless):
+  - `query_channel`, `list_channels`, `list_sources`, `get_source`, `add_source`, `get_usage`;
+  - `quote` (free), `transcribe` (charged), `create_collection` (free), `add_sources` (charged), `get_status` (free),
+    `get_transcript` (free), `query_collection` (charged, $0.02 flat).
+- **x402, keyless pay-per-call in USDC.** Only `transcribe` and `query_collection` are payable this way.
+  - Live `/.well-known/x402` lists `POST /v1/transcribe` and `POST /v1/collections/{id}/query` on network `eip155:8453` (Base
+    mainnet), asset USDC `0x8335…2913`.
+  - Copy should say "USDC on Base". It should not print the pay-to address (public, but nothing to gain).
+- **Prices.** Source of truth is `DEFAULT_PRICING` at `src/services/pricing/pricingService.ts` (rag-widget, #16): standard $0.01/min,
+  Whisper $0.03/min, 1-minute minimum per video, every query (channel or collection) $0.02 flat, `quote` free.
+  - The lead verified no `PRICE_*` env on the live Deployment (#16 §3).
+  - Cached transcripts cost the same as fresh ones. Don't advertise a cache discount.
+  - The packet's "import the constants" only works inside rag-widget. Under L1 the Next.js site cannot import them, so the copy
+    states them, and a short comment there names `pricingService.ts` as the source.
+- **Registry.** `registry.modelcontextprotocol.io` lists **`io.llmexpert/transcription` 0.2.0 and 0.2.1, both `active`** (0.2.1
+  published 2026-10-20). The live server is 0.2.2, which is **not** published; publishing it is an owner word.
+  - Linking the listing is fine: the server name is stable across versions.
+  - Smithery, Glama and PulseMCP: not submitted. Don't claim them.
+- **Public API docs: none to link.**
+  - `GET /openapi.yaml` and `/openapi-v1.yaml` return 404 (edge). `/v1/openapi.yaml` returns 401 (auth).
+  - `/docs/` is the Next.js widget documentation (getting started, embed code). It has no `/v1` or MCP content.
+  - `/api-docs` returns the dashboard SPA shell (title "llmexpert.io — Dashboard"), not API docs.
+  - So the page can link the MCP endpoint, `/.well-known/x402` and the registry listing, but no `/v1` reference. Publishing the
+    OpenAPI spec or writing a docs page is a separate owner decision. The platform repo's `openapi/openapi-v1.yaml` is not served.
+- **Not to advertise:** public collections and Conference Talks (§0). Free-tier allowances are TC1 code but only apply to public
+  collections, so they are not advertised either.
+- **Noticed, not verified.** The existing Next.js `components/pricing.tsx` shows widget plans at $49 and $149/month. Whether they
+  match the dashboard's Stripe plans was not checked; flag it to the owner if the landing page is redone.
+
+**Waiting on the lead:** L1/L2/L3. If L1: the owner's word to add `electric-landing-page-template` to the rig's scope, who builds
+there, and its base/branch. Row held.
+
