@@ -333,7 +333,7 @@ and cut off delete".
 
 ## §6 Rulings for owner round 2 (planner, 2026-10-21 21:3xZ, read-only at rag-widget `2c1475b`)
 
-### R4: the "Pending: N" chips split into "Not processed" and "Queued"
+### R4: the "Pending: N" chip reads "Not processed"
 
 **What the count includes today.** Both stats queries in `src/api/controllers/channelController.ts` group only by
 `processing_status`:
