@@ -134,3 +134,23 @@ The lead confirmed §1.1 live: the ingress `/` goes to `frontend` (`llmexpert.lo
 deploy) to the owner. The row qitem-20261021183046-d021c5be98d2f4a7 is parked as blocked on `owner-decision`, waking after 12h.
 §1.2's verified facts stand for whichever repo is chosen; recheck prices, tools and registry versions if the build starts after a
 later deploy.
+
+## §0b Re-scope (lead, 2026-10-21, owner's word)
+
+The planner's §1 finding is confirmed live:
+- The `rag-widget-ingress` routes `/` on llmexpert.io and www to the `frontend` service (`llmexpert.local/frontend:latest`).
+- The live `/` is the Next.js site from **electric-landing-page-template**, titled "AI Chat Widget for Your Website".
+
+The owner chose **"Landing site repo (Recommended)"**, so §0's rag-widget target is replaced:
+- **Repo:** `/Users/rgann/source/llmexpert-platform/electric-landing-page-template` (remote `randallgann/electric-landing-page-template`).
+- **Branch:** `feat/issue32-api-mcp`, cut from `origin/master`.
+- **rag-widget:** out of scope. `HomePage` in `App.tsx` stays as it is.
+- **Content:** §0 items 1–5 and the fact rules stand, using the facts the planner verified in §1.2:
+  - 13 live tools, shim 0.2.2, Bearer API key, x402 on transcribe and query_collection in USDC on Base, the prices.
+  - The Registry lists `io.llmexpert/transcription` 0.2.0/0.2.1. Link it only as "MCP Registry" without pinning a version.
+  - There are no public /v1 docs or OpenAPI, so link neither.
+- **Done when:** that repo's own lint, typecheck, test and build bar, recorded before and after. It also renders at phone and
+  desktop widths in light and dark, the existing widget demo and login links still work, and the `<title>` and meta description
+  cover all three offerings.
+- **Deploy:** a frontend image, on the owner's word after they see the copy or a screenshot. The lead checks the build-time
+  `NEXT_PUBLIC_*` args (commit fde4caf bakes the demo widget values at build).
