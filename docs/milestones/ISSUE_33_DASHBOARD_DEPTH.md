@@ -226,3 +226,35 @@ Notes:
 - The zinc-500/600 uses' roles (body vs disabled).
 - How the translucent panel looks over the glow at 1440 px.
 
+
+## §2 Rulings
+
+**R1 (lead's call 2026-10-21 19:52Z, recorded and specified by the planner): form-input borders meet WCAG 1.4.11 (3:1).**
+Decorative hairlines on cards and dividers stay at about 1.4:1 (`--border`).
+- **The lead's "about 0.45 L" is not enough.** Computed with the §1.3 formula at hue 255, chroma 0.02, a border at
+  0.45 / 0.48 / 0.50 / 0.52 L gives:
+  - 2.44 / 2.77 / 3.02 / about 3.2 against the input fill (`--input` 0.20);
+  - 2.59 / 2.95 / 3.22 / about 3.4 against card;
+  - 2.73 / 3.11 / 3.39 / about 3.6 against background.
+  The binding pair is border vs the input's own fill.
+- **New token `--input-border: oklch(0.52 0.02 255)`** (≥3:1 against `--input` and every surface in D1).
+  - `@theme inline` exposes it as `--color-input-border`.
+  - Hover is about 0.60.
+  - Disabled controls are exempt under 1.4.11 (inactive components) and keep their current, dimmer border.
+- **Where today's input borders come from.** Not from the tokens: Catalyst's own alpha white, `dark:border-white/10` (hover `/20`),
+  at:
+  - `input.tsx:79`;
+  - `textarea.tsx:39`;
+  - `select.tsx:42`;
+  - `listbox.tsx:58` (button).
+  Replace those dark classes with the token (`dark:border-input-border`, hover a lighter step). Keep the light-mode classes as they
+  are.
+- **Hand-rolled inputs** (`<input`, `<select`, `<textarea` with their own border classes) in the five owner pages get the same token.
+  The builder greps them and lists them.
+- Re-run the 3:1 check on the final values (with the tuned `--input`) in the hand-off.
+
+**Also accepted by the lead (no change to §1):**
+- D2's translucent content panel;
+- D3's `.surface` class;
+- the pure-CSS texture with no asset;
+- moving body text over the glow to zinc-400 (§1.3).
