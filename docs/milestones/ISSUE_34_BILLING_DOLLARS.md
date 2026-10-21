@@ -420,3 +420,30 @@ message from their prepaid balance, with a $5 starting credit. It goes in its ow
   I propose **(a)**, if the upload path can read the duration cheaply, otherwise (b). Documents stay free.
 - **Q4, the default widget daily cap:** I propose **$1/day** (50 answers) per widget, which the creator can raise.
 - **Q5, a low-balance email:** there is no email sender in rag-widget. Is the dashboard banner enough for #34? I propose yes.
+
+## §2 Owner answers to §1.6 (lead, 2026-10-21)
+
+The owner said: "all recommendations are good, with the exception to just remove the distinction between creator and studio modes
+altogether, all accounts are the same and are top off and charged the same".
+- **Q1:** top every existing non-x402 user up to at least $5 (`signup_credit` row in migration 020; owner-gated backfill).
+- **Q2 (owner override): remove the creator/studio distinction.** Every account gets the same app, the same top-ups and the same
+  charges. Lead's facts (rag-widget `origin/main` 4bcc50e; live DB read-only):
+  - `useSurface` (`src/views/hooks/useSurface.ts`, default `'studio'`) gates:
+    - the AI model selector on channel and widget detail (`channels/detail.tsx:1223`, `widgets/detail.tsx:477`; Studio only);
+    - the AddContentModal non-YouTube tabs (`AddContentModal.tsx:261`; Studio only);
+    - the Upload and Library nav items (`DashboardLayout.tsx:56-57`; Studio and also `adminOnly`);
+    - the Creator-only "Studio features" upsell card (`dashboard/index.tsx:771`).
+  - The webhooks flip `product_surface` from plan rows (`webhookController.ts:268-285, 443-446`); `billingController.ts:473-493`
+    accepts `{surface}`.
+  - **Live: all 7 users are `product_surface = studio`.** So "everyone gets the Studio experience" changes nothing visible for any
+    current user.
+  - **Plan:** remove the `useSurface` gating (everyone sees what Studio sees today; `adminOnly` stays as it is), delete the
+    upsell card and the surface flips in the webhooks/checkout, and drop the landing `?plan=creator|studio` handling.
+  - The column and enum may stay unused, or be dropped in a later migration; planner's call, with no data loss.
+  - Landing copy that names Creator/Studio plans goes with the D6 landing change.
+- **Q3:** (a) probe the upload duration and quote before charging; (b) if the probe is not cheap. Documents stay free.
+- **Q4:** default widget daily cap of $1/day, creator-adjustable.
+- **Q5:** a dashboard banner only, no email in #34.
+
+**Consequence the owner was told about:** with Q2, every account can choose any model in the selector, including Opus-class at
+about $0.10 per message cost to us against the flat $0.02 (§1.4). The lead asked the owner whether to hide the loss-making models.
