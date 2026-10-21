@@ -296,3 +296,19 @@ good".
   0.35.
 - The builder re-runs this table on the final values in the hand-off. The script is at the planner's scratchpad
   `contrast33.py`; the sRGB compositing step is described above.
+
+**R3 (planner, on the builder's proposal, 2026-10-21 20:2xZ): R2 is implemented by a token tune, not per-use moves.** Accepted.
+- **The tune.** `--color-zinc-500` goes 0.60 → **0.65** (chroma 0.008). Gray-500 follows it.
+- **Builder's settings:** glow 0.30, panel `bg-card/55`.
+- **Planner recompute** (sRGB compositing, §4 method): zinc-500 at 0.65 is **4.71** on the bare glow peak, **5.47** on the panel over the
+  peak, and **5.96** on card. Every pass is at or above 4.5.
+- **Hierarchy.** zinc-400 stays at 0.70, so the hierarchy holds but is closer. The owner judges it in the next screenshots.
+- **Why this over per-use moves:** about 85 uses app-wide are covered by one line, on every page and not just the five.
+- **Non-text uses of the 500 step** (planner grep at d10aa22) get slightly lighter:
+  - `dark:hover:border-zinc-500` ×2 and `dark:hover:border-gray-500` ×1 (hover borders, fine);
+  - unprefixed `bg-gray-500` ×9 (e.g. the inactive status dots, which render in this dark-only app);
+  - `stroke-zinc-500` ×2 (icons).
+  None carries text, so no contrast concern. Watch the status dots in the screenshots.
+- **zinc-600/gray-600 text:** 2 uses, both icons (upload-zone disabled, home-view-settings empty state), exempt.
+- **Builder-reported at glow 0.30 / panel 0.55:** fg 15.3, muted-fg 6.6 (5.71 bare), blue-400 5.5 (4.72 bare), input-border 3.22.
+  Not all recomputed by the planner; zinc-500 was.
