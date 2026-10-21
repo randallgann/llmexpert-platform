@@ -330,3 +330,47 @@ and cut off delete".
 3. **Delete clipped.** On the channels table at 1440 px, the Actions column's Delete button is cut off at the table's right edge.
    This is pre-existing and more visible now that the table has a border. Fix the layout so all actions are fully visible at
    desktop width without horizontal page overflow at 390 px: wrap or stack the actions, or let the table scroll inside its card.
+
+## §6 Rulings for owner round 2 (planner, 2026-10-21 21:3xZ, read-only at rag-widget `2c1475b`)
+
+### R4: the "Pending: N" chips split into "Not processed" and "Queued"
+
+**What the count includes today.** Both stats queries in `src/api/controllers/channelController.ts` group only by
+`processing_status`:
+- `getAllChannels` (`GET /api/channels`, the list chips), around line 105;
+- `getChannelStats` (`GET /api/channels/:id/stats`, the detail page), around line 882.
+
+So `pending` is every `pending` row. That includes the `pending` + `processing_stage = 'waiting_cache'` waiters, which
+`videoProcessor.ts:116` sets on the dashboard path too, and which `video-processing-status.tsx` already labels "Queued".
+The split needs no migration: `processing_stage` is already on `videos`.
+
+**Ruling.**
+1. Both queries also separate `processing_stage = 'waiting_cache'` among the `pending` rows. The builder picks the
+   mechanism: group by stage too, or a `CASE` expression. Either way, counts **accumulate** (`+=`). Today's code assigns
+   (`= count`), and with stage in the grouping, several `pending` groups would overwrite each other. A `NULL` status still
+   counts as `pending`, as today.
+2. The response gains `queued`, and `pending` now means pending and *not* waiting_cache. So `total` = processed (completed)
+   + processing + pending + queued + failed. Add `queued` to `VideoStats` in `src/types/api.ts`. The only consumers are
+   `channels/index.tsx` and `channels/detail.tsx`. This is the session `/api` surface, so there is no `/v1` or OpenAPI change.
+3. The list chips: `pending` → **"Not processed: N"** in zinc, and `queued` → **"Queued: N"** in yellow. Both are shown only when
+   N > 0, which matches the #30 badge colours and labels. Use the same label strings as `video-processing-status.tsx`. Export
+   them as constants if that is a one-line change; otherwise use literals with a comment that points at it. No refactor of
+   that component.
+
+**Tests.**
+- Unit, in `tests/unit/api/controllers/channelController.test.ts` (the `getAllChannels` describe, plus one for
+  `getChannelStats`): mocked `Video.findAll` rows with `pending`/null-stage, `pending`/`waiting_cache` and
+  `pending`/another stage. Assert that `pending` sums the non-waiting rows, that `queued` is separate, and that `total` is unchanged.
+- Component: assert in `tests/unit/components/channelsWidgetsColumn.test.tsx`, which already renders the channels page,
+  or in a sibling test. "Not processed: N" and "Queued: N" render, and no "Pending:" text appears.
+
+### R5: the detail-page stats label
+
+`detail.tsx` fetches the `pending` stat but **never renders it**: no visible "Pending" label. Its header shows only
+`Status: {channel.status}` and **"Videos: N" in green**. Green reads as "done" next to a total that includes unprocessed
+videos. So the badge goes to **zinc**, matching the list's "Total" chip, and the label stays the same. No other detail-page change.
+
+### Item 3 (Delete clipped) and item 1 (cards pop)
+
+These are layout and token work with no open question. The builder works from §5. If a value choice conflicts with the §1.3/§4 AA
+numbers (a lighter card fill under muted-fg or zinc-500 text), ask, and I recompute.
