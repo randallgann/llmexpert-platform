@@ -377,7 +377,7 @@ The owner looked at the round-3 screenshots of `720cd08` and said: "this is good
   independent run.
 - No further owner check is needed unless a gate fails or the code changes visually.
 
-## §7 Planner verification of the builder head `ba36933` (read-only, 2026-10-21 21:4xZ)
+## §7b Planner verification of the builder head `ba36933` (read-only, 2026-10-21 21:4xZ)
 
 - **Ancestry:** `d10aa22` is an ancestor of `ba36933`. There are four commits: `62abb76`, `2c1475b`, `720cd08` and `ba36933`.
 - **Scope:** 17 files, +211/-76. `git diff d10aa22 ba36933 -- src/api src/services database` is empty, so there is no
@@ -437,3 +437,20 @@ sees it in the next screenshot round. The border is a little more visible than a
 **R7 verified (planner, read-only):** `b8d0d54` has `ba36933` as an ancestor, adds one commit and changes only `public/css/main.css`
 (+5/−4): the two tokens as ruled (0.6 and 0.68, C 0.02, h 255) and the comment. No class changes. Not verified by me: the
 jest/lint/tsc bar (the reviewer holds the slot) and the screenshots.
+
+## §9 Reviewer clearance and artifacts (planner record, 2026-10-21 22:1xZ)
+
+- **Cleared by review-reviewer at `b8d0d54`.** The artifacts are committed docs-only at `4bcc50e`: 10 files, all under
+  `docs/review/issue-33-p1/`. Checked: `b8d0d54` is an ancestor of `4bcc50e`, and no path outside that directory changed.
+- **Bar,** run on the baseline `ba36933` in a detached worktree, sequentially:
+  - lint: 0 errors / 1167 warnings (the recorded count);
+  - jest `--maxWorkers=2`: 2185 passed / 13 skipped / 0 failed, 128 suites passed / 1 skipped;
+  - `tsc --noEmit`: 0;
+  - build: 0 (three existing webpack size warnings).
+  The token-only R7 delta was proven by a rendered fixture instead of a full rerun, on the lead's instruction.
+- **Rendered proof:** the real Input, Textarea and Select over `.surface` read 2.921:1 at `ba36933` (the R1 failure). At
+  `b8d0d54` they read 4.058, 4.198 and 4.250. The worst-case layering (glow peak plus a dot under the white/5 fill) reads 3.062:1,
+  which matches R7's computed 3.05.
+- **Not verified, by the reviewer or by me:** the live backend, real authentication, cross-browser rendering, and the jest/lint/tsc
+  bar on `b8d0d54` itself (one CSS token change on top of the run at `ba36933`). Page layout rests on the owner's approved screenshots (§7).
+- The deploy is the lead's, on the owner's word.
