@@ -154,3 +154,89 @@ The owner chose **"Landing site repo (Recommended)"**, so §0's rag-widget targe
   cover all three offerings.
 - **Deploy:** a frontend image, on the owner's word after they see the copy or a screenshot. The lead checks the build-time
   `NEXT_PUBLIC_*` args (commit fde4caf bakes the demo widget values at build).
+
+## §1.3 Plan for electric-landing-page-template (planner, after §0b)
+
+Read-only at `origin/master` **fde4caf** (fetched 2026-10-21, equal to local `master`, tree clean). Next 16.0.10, React 19.2.0,
+static export (`next.config.mjs`: `output: 'export'`, `trailingSlash`, `images.unoptimized`).
+
+**Toolchain and bar (record BEFORE the first change, then after)**
+- pnpm **10.28.2** (Dockerfile pins it via corepack); `node_modules` is absent locally, so the first step is
+  `corepack pnpm@10.28.2 install --frozen-lockfile`.
+- Scripts: `pnpm lint` (`eslint .`), `pnpm build` (`next build` → `out/`). There is **no test runner and no typecheck script**, and
+  `next.config.mjs` has `typescript.ignoreBuildErrors: true`, so the build does not typecheck. Bar:
+  - `pnpm exec tsc --noEmit`: record the baseline count; no new errors.
+  - `pnpm lint`: record the baseline. `eslint` is not in `package.json` and there is no eslint config file, so it may not run at all.
+    If so, record "lint does not run (pre-existing)" and don't fix it here.
+  - `pnpm build`: must pass.
+- `pnpm build` is a heavy verify: ask the lead for the slot (the rig's rule), with `NODE_OPTIONS=--max-old-space-size=2048`.
+- **R1 (ruling): no test framework is added for this issue.** The repo has none, and adding one is out of scope. In its place:
+  - a fact check on the built HTML. After `pnpm build`, grep `out/index.html` for: `https://llmexpert.io/mcp`, `Authorization:
+    Bearer`, `$0.01`, `$0.03`, `$0.02`, `transcribe`, `query_collection`, `x402`, `USDC`, `Base`, and the title. Record the output
+    in the hand-off.
+  - screenshots at phone width (≤390 px) and desktop, light and dark, of `pnpm dev` or the built `out/` served locally. These are
+    for the owner's copy review, via the lead.
+
+**Where the copy lives**
+- `app/page.tsx` composes the sections.
+- `app/layout.tsx:17-40`: `metadata` title, description, openGraph and twitter.
+- `components/hero.tsx`, `components/navbar.tsx` (nav links; login via `useConfig().loginUrl`, `hooks/use-config.ts`),
+  `components/pricing.tsx` (plans at :10-40), `components/faq.tsx`, `components/footer.tsx`.
+
+**Build-time args (for the lead's deploy check)**
+- `NEXT_PUBLIC_*` used in source:
+  - `NEXT_PUBLIC_DEMO_WIDGET_{FREECODECAMP,CRASHCOURSE,3BLUE1BROWN,LEX_FRIDMAN}`: Dockerfile ARG/ENV, baked at build (fde4caf);
+  - `NEXT_PUBLIC_API_URL` (`use-config.ts`, server-side fallback only; the browser path uses `window.location.origin + '/api'`);
+  - `NEXT_PUBLIC_WALKTHROUGH_VIDEO_ID`.
+  The last two are **not** Dockerfile ARGs; that is unchanged by this issue.
+- This issue adds **no** new `NEXT_PUBLIC_*`: every fact is static copy.
+- Runtime env (`API_URL`, `CORS_ORIGIN`, `CLOUD_FUNCTION_URL`) only feeds nginx (`docker-entrypoint.sh`).
+
+**Decisions**
+- **D1 Hero** (`hero.tsx`).
+  - Headline and subcopy: turn YouTube videos, channels and playlists into searchable, cited knowledge, for your visitors (the
+    widget) and for AI agents (the Transcription API and MCP server).
+  - The existing primary CTA (login/sign-up via `useConfig`) and the demo flow stay as they are.
+  - A secondary link scrolls to `#developers`.
+- **D2 New section `components/developers.tsx`** (id `developers`), placed after `HowItWorks`. It covers:
+  - three offering cards: the Q&A widget, the Transcription API (`/v1`, API key, collections, cited answers), and the MCP server;
+  - an MCP block: the endpoint `https://llmexpert.io/mcp` (Streamable HTTP; auth `Authorization: Bearer <API key>`) and a
+    copy-paste config with a copy button:
+    `{"mcpServers":{"llmexpert":{"type":"http","url":"https://llmexpert.io/mcp","headers":{"Authorization":"Bearer YOUR_API_KEY"}}}}`;
+  - "Get an API key in your dashboard under Account → Developer API keys". This is where it lives today:
+    `rag-widget/src/views/settings/account.tsx:478`;
+  - the tool list (13), grouped:
+    - Transcribe and collections: `quote` (free), `transcribe`, `create_collection` (free), `add_sources`, `get_status`,
+      `get_transcript`, `query_collection`.
+    - Channels: `query_channel`, `list_channels`, `list_sources`, `get_source`, `add_source`.
+    - Account: `get_usage`.
+  - one x402 line: "No account? `transcribe` and `query_collection` can be paid per call in USDC on Base via x402." Do not print
+    the pay-to address;
+  - a link "Listed in the MCP Registry", to the registry's search for `io.llmexpert/transcription`, with no version pinned (§0b).
+    No Smithery, Glama or PulseMCP. No link to /v1 docs or OpenAPI (none public).
+- **D3 Pricing** (`pricing.tsx`). Add a "Transcription API & MCP: pay as you go" block next to or below the plans:
+  - standard transcription $0.01/min, Whisper $0.03/min, 1-minute minimum per video;
+  - each query $0.02 flat (channel or collection);
+  - `quote` free.
+  - A comment names `rag-widget/src/services/pricing/pricingService.ts` `DEFAULT_PRICING` as the source.
+  - The $49 / $149 plans are **untouched** (not verified against Stripe; §1.2 flag for the owner).
+- **D4 Nav** (`navbar.tsx`): add a "Developers" link to `#developers` (desktop and mobile lists).
+- **D5 Metadata** (`layout.tsx`): title and description cover all three offerings, e.g. title "llmexpert.io — AI widget,
+  Transcription API and MCP server for YouTube knowledge"; the same in openGraph and twitter. The OG image is unchanged (no
+  regeneration).
+- **D6 Not advertised:** public collections, Conference Talks, free allowances, cache discounts, other directories, any
+  version number.
+- **Style:** use the repo's own components (`components/ui/*`, `framer-motion` with `useReducedMotion` as `pricing.tsx` does) and its
+  theme tokens. Phone width: 16 px gutter, no horizontal scroll (`page.tsx` already has `overflow-x-hidden`; the config `<pre>`
+  must scroll inside itself).
+
+**Files** (expected): `components/hero.tsx`, `components/developers.tsx` (new), `app/page.tsx`, `components/pricing.tsx`,
+`components/navbar.tsx`, `app/layout.tsx`. Nothing in rag-widget. No Dockerfile, nginx or `public/` change (unless a static icon is
+needed; say so).
+
+**Branch:** `feat/issue32-api-mcp` off `origin/master` fde4caf. Stage named paths only. No push, no deploy. The lead shows the owner
+the screenshots before any frontend image build.
+
+**Not verified by the planner:** whether `pnpm lint` runs at all; the tsc baseline; the $49/$149 plans versus Stripe; the exact
+registry search URL format (the builder picks the link `registry.modelcontextprotocol.io` serves for a server name and checks it
+returns the listing).
