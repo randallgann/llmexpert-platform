@@ -333,3 +333,23 @@ mention).
   in it.
 - Rewriting history is not what §0c asked.
 - Flagged to the lead with `/terms` as an owner item. If the owner wants it gone, it is a one-line follow-up.
+
+## §9 Lead close (2026-10-21)
+
+Closed at electric-landing-page-template **`7090828`** on branch `feat/issue32-api-mcp`, which is not pushed. The reviewer cleared
+it; its report is under `docs/review/issue-32-p1/`.
+
+**Lead's independent run** (throwaway worktree, real `pnpm@10.28.2 install --frozen-lockfile`, NODE_OPTIONS 2048):
+- tsc: the 1 pre-existing error (`final-cta.tsx:25`), the same as the baseline.
+- `pnpm build`: exit 0, static export.
+- `out/`: no `$49`, `$149`, `/month` or `intent=checkout` anywhere. `index.html` contains `llmexpert.io/mcp` and the prices
+  $0.01, $0.02 and $0.03.
+- An earlier attempt with a symlinked `node_modules` failed in Turbopack ("Symlink node_modules is invalid"). That was the
+  instrument, not the code.
+
+**Owner reviewed the copy** in chat. "Free during early access" stays (owner: "yes free during early access is still true").
+`/terms` and the `/changelog` history line are left for later.
+
+**Not verified:**
+- That the MCP Registry link renders the listing. It returns 200 per the planner; the reviewer's lookup timed out.
+- The live demo widgets after deploy, which depend on the build-time `NEXT_PUBLIC_DEMO_WIDGET_*` values.
