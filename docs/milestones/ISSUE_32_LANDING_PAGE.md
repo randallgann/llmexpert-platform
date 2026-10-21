@@ -504,3 +504,13 @@ ignores; it lands on "Recently Updated". The UI has no per-server page and no se
 stubbed-clipboard test covers it.
 
 **Docker hygiene:** before, images 30.71 MB and build cache 887 MB; after, 0 B. **About 0.9 GB reclaimed.** Build worktree removed.
+
+## §13 Follow-up P3: put the search back on the registry link (owner's word 2026-10-21)
+
+Owner: "yes do your suggestion about the search back into the buttons link".
+- The button href becomes `https://registry.modelcontextprotocol.io/?q=io.llmexpert%2Ftranscription`. That pre-fills the search
+  and filters to our listing; the results sit below the "Recently Updated" grid (§12).
+- Keep the "Find us in the MCP Registry" label and the copyable name line.
+- Base: `fix/issue32-registry-link` at `b142b42`, or a new branch `fix/issue32-registry-search` on it. `developers.tsx` only.
+- **Done when:** `out/index.html` has the `?q=` URL ×1 and the name ×1; tsc baseline; build 0.
+- **Deploy:** on the owner's word already given, after review and the lead's run.
