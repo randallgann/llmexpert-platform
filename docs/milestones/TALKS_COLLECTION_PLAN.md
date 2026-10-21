@@ -692,3 +692,13 @@ The unit test (`trustProxyClientIp.test.ts`) covers only the Express `trust prox
   answer, so a free answer reads "0.00".
 - Builder's bar: tsc 0, lint 0/1168, jest 2159/13/0 (not re-run by the planner).
 - Handed to review-reviewer.
+
+**Reviewer clearance:** review-reviewer cleared TC1 at **e8351dc**. The artifacts were committed docs-only by the builder at
+**4db4d02**: 7 files under `docs/review/tc1/`, one commit on e8351dc, no other path; the planner verified this
+read-only.
+- **Reviewer's fresh gates on e8351dc:** lint 0/1168, tsc 0, jest 2159/13/0, build 0.
+- **Migration:** the harness ran 46 PASS on throwaway Postgres.
+- **Allowance Lua:** run on a real `redis:7-alpine`, including 16 concurrent callers against a global limit of 5.
+- **Transcript regression:** a non-owner's transcript request on a public collection → 404.
+- **Open for the owner's live checks:** live check 3 (`req.ip` on the MCP chain). The lead mirrors the OpenAPI changes
+  (`usage.free`, `fee_usd`, public pricing, the session_id 400).
