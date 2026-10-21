@@ -98,3 +98,22 @@ As in culture. In particular:
 - Screenshots of the dashboard badge, the Billing page and a 402 for the owner before deploy.
 
 ## §1 Planner
+
+## §0b Owner decision D6 (lead, 2026-10-21)
+
+Asked whether visitors' embedded-widget chats stay free, the owner said: "widget chats should also cost the creator". Embedded
+widget end-user chat debits the **widget owner's** balance a flat **$0.02 per message** (D5's price). This replaces §0's "stays
+free" line.
+
+**Consequences for the plan (planner proposes, lead takes them to the owner):**
+1. **Empty balance.** What a visitor sees when the creator's balance can't cover a message: a polite "this assistant is
+   unavailable right now" in the widget, never a billing error. The creator gets a dashboard notice and, if one exists, an email.
+   Consider a low-balance warning threshold.
+2. **Abuse.** A public widget lets anyone spend the creator's money.
+   - Inventory the existing per-widget/IP rate limits and the unenforced `tokenLimitDaily`.
+   - Propose a per-widget daily spend cap in $ that the creator can set, enforced before the charge.
+3. **Landing copy.** The landing page says the widget is "free during early access" (the owner confirmed that earlier today; D6
+   changes it). This is a separate change in electric-landing-page-template, shipped with or before the phase that turns widget
+   charging on. The lead routes it.
+4. **Demo widgets.** The landing page's four sample-channel demos (`demo-*` widget IDs) must not drain a real account. The
+   planner finds which account owns them and proposes an exemption or a house account.
