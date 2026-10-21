@@ -475,4 +475,4 @@ to the owner in chat. No new screenshot round was requested.
   table container (1659), so none is clipped.
 - **Not checked live:** phone width; the popover and dialog raised surfaces.
 
-**Docker hygiene:** recorded in the output below this section's commit. Build worktree removed.
+**Docker hygiene:** before, images 208.4 MB and build cache 2.111 GB; after, 0 B. **About 2.3 GB reclaimed.** Build worktree removed.
