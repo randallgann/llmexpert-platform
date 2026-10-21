@@ -482,3 +482,25 @@ ignores; it lands on "Recently Updated". The UI has no per-server page and no se
   - there is no overflow at 390 (the name line's right edge is at 349).
 - **Left for the lead's live check:** the real system clipboard and navigating/searching on the Registry itself.
 - The deploy is the lead's (frontend image), on the owner's word already given.
+
+## §12 P2 lead close and deploy (2026-10-21)
+
+**Close:** at `d719005`, `developers.tsx` only. The reviewer cleared it (artifacts `b142b42`).
+- **Lead's run** (throwaway worktree, real pnpm install): tsc shows the 1 pre-existing error, build 0. `out/index.html` has
+  `io.llmexpert/transcription` ×1, `registry…/?q` ×0, `$49`/`$149` ×0.
+
+**Deploy:** frontend from `d719005`, no build args; the node has `sha256:40909a66bc35…`. Rollback tag `frontend:pre-issue32p2` =
+`sha256:e3325ed038f5…` (the #32 image). Live `/` has "Find us in the MCP Registry", the name, and the bare registry URL.
+
+**Correction to §10.** The Registry UI *does* honour `?q=`.
+- `?q=io.llmexpert%2Ftranscription` pre-fills the search box and shows "Showing 1 servers" with our listing.
+- The search box and its results sit about 5,500 px down the page, below the "Recently Updated" grid. The lead's §10 check read
+  only the top of the page.
+- So the old link was not broken; its result was just far below the fold. The bare URL now shipped is a step backwards on that
+  point: the visitor must type or paste the name.
+- Proposed P3: put `?q=io.llmexpert%2Ftranscription` back on the button and keep the copyable name line. Owner decides.
+
+**Not verified live:** the real clipboard copy. Not clicked, to avoid overwriting the owner's clipboard; the reviewer's
+stubbed-clipboard test covers it.
+
+**Docker hygiene:** before, images 30.71 MB and build cache 887 MB; after, 0 B. **About 0.9 GB reclaimed.** Build worktree removed.
