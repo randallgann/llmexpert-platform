@@ -702,3 +702,13 @@ read-only.
 - **Transcript regression:** a non-owner's transcript request on a public collection → 404.
 - **Open for the owner's live checks:** live check 3 (`req.ip` on the MCP chain). The lead mirrors the OpenAPI changes
   (`usage.free`, `fee_usd`, public pricing, the session_id 400).
+
+### 8.10 Lead close (2026-10-21)
+TC1 closed at code head **e8351dc** (`feat/tc1-public-collections`, rag-widget; reviewer artifacts docs-only at 4db4d02; not pushed).
+- Reviewer cleared e8351dc: lint 0/1168, jest 2159/13/0, tsc 0, build 0, migration 019 46 PASS (fresh, psql, compiled runner, down/up),
+  real-Redis atomic/concurrent/refund check, transcript-on-public 404 proof (`docs/review/tc1/01-review-reviewer.md`).
+- Lead independent run on the shared tree at e8351dc: tsc 0; lint 0 errors / 1168 warnings; jest 125 suites passed, 1 skipped;
+  2159 passed / 13 skipped / 0 failed. Migration not re-run by the lead (builder and reviewer both ran it in throwaway containers).
+- Not verified: the keyless caller IP on the live MCP → shim → APISIX → app chain (§8.8 live check 3).
+- Deploy (owner-gated): api-service image + migration 019. Stacks on top of the undeployed 2026-10-20 release. Lead updates
+  `openapi-v1.yaml` (public pricing, `usage.free`, `session_id` 400 on public) when it ships.
