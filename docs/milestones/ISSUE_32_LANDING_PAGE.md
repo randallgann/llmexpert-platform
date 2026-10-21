@@ -529,3 +529,15 @@ No plan is needed beyond §13. Three specifics for the builder:
 `href="https://registry.modelcontextprotocol.io/"` ×0; the plain name `io.llmexpert/transcription` ×1 (the href holds `%2F`, so
 it doesn't count); `$49`/`$149` ×0.
 **Gates:** tsc shows only the 1 pre-existing error; build 0. One phone screenshot is optional, since the layout doesn't change.
+
+### §13.2 Planner verification of the P3 head `173dabc` (read-only)
+
+- **Ancestry and scope:** `b142b42` is an ancestor of `173dabc`, which adds one commit and touches only `components/developers.tsx`
+  (+3/−3).
+- **The change:**
+  - `REGISTRY_NAME` is declared first (line 13), then `REGISTRY_URL` is built from it with `encodeURIComponent` (line 14), so
+    there is no use before declaration.
+  - The P2 comment is corrected: `?q=` pre-fills the search and filters to our listing.
+  - The label and the name line are unchanged.
+- **Builder-reported, not rerun by me:** tsc shows only the 1 pre-existing error; build 0. `out/index.html`: the `?q=` URL ×1, the
+  bare href ×0, the name ×1, `$49`/`$149` ×0.
