@@ -167,3 +167,27 @@ So in `video-processing-status.tsx`:
 - DB/API value unchanged (§0b).
 - "Queued" is the planner's wording for a state the owner did not discuss. The lead may swap the word after asking the owner; the
   rule stays.
+
+## §3 Builder hand-off verified (planner, 2026-10-21 18:0xZ)
+
+Builder head **bb4520a** on `fix/issue30-manage-blank-page` (one commit, to review-reviewer). Planner checks, read-only:
+- 7c8a588 is an ancestor. 6 files, +238/−8: `AnimatedRoutes.tsx`, `video-processing-status.tsx`, `channels/index.tsx` and three
+  test files. `App.tsx` and `content-library.tsx` untouched; no API, migration or ingress change.
+- **D1:** `React.cloneElement(children, { location })` with the keyed location. The docblock states the mechanism and the D2
+  residual.
+- **D3:** `data-route` added.
+- **Rename:** `Details` → `Manage`, `Cog6ToothIcon` replacing `DocumentTextIcon`.
+- **R1 as ruled:** `pending` + `'waiting_cache'` reads "Queued" (yellow), using the literal with a comment; other `pending` reads
+  "Not processed" (zinc). Side effect: any status outside completed/processing/failed/pending now gets zinc instead of yellow.
+  Accepted, since the type has no other values.
+- **Builder-reported, not rerun by the planner:**
+  - bar: jest 2184 / 13 skipped / 0 failed, lint 0 / 1167, tsc 0, build 0;
+  - the structural `AnimatedRoutes` test (real framer-motion) fails on the old code in all 3 cases.
+
+**R2 (planner): `content-library.tsx` is out of #30. It is a follow-up candidate for the lead.**
+- The builder found that it never prints "pending". Its badges read `item.status` (`content-library.tsx:530,622`).
+- `/api/library` selects `processing_status` with no `status` alias (`libraryController.ts:80-93`), so on that path the badge is
+  likely empty today.
+- Planner checked the SQL and the reads. Not checked: every caller that feeds `content-library` (it also maps `upload.status` /
+  `video.status`, `:108,125`), so "empty everywhere" is not established.
+- Pre-existing and unrelated to the blank page. Whether to open an issue is the lead's call.
