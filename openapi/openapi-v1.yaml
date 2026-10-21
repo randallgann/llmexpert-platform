@@ -66,18 +66,34 @@ info:
 
     | Item | Price |
     |---|---|
-    | Standard transcription | $0.10 per billed minute |
-    | Whisper transcription (`quality: whisper`) | $0.25 per billed minute |
-    | Collection query (`POST /collections/{id}/query`) | $0.05 flat, **no** token multiplier |
-    | `POST /query` (channels) | unchanged: token metering |
+    | Standard transcription | $0.01 per billed minute |
+    | Whisper transcription (`quality: whisper`) | $0.03 per billed minute |
+    | Collection query (`POST /collections/{id}/query`), private or public | $0.02 flat, **no** token metering |
+    | `POST /query` and `POST /chat` (channels) | $0.02 flat, **no** token metering |
 
-    Billed minutes = `ceil(duration / 60)`, minimum 1 per video. Videos already in
-    the collection are free. Per-video failures are credited back.
+    Rate card of 2026-10-21 (Issue #16); every price is an env-overridable
+    default. Billed minutes = `ceil(duration / 60)`, minimum 1 per video. A
+    transcript-cache hit is charged the full price. Videos already in the
+    collection are free. Per-video failures are credited back (see `credits`
+    on the job).
 
     Limits per job (env-overridable): video ≤ 4 h · ≤ 25 videos per channel by
     default (`max_videos_per_channel`, hard cap 200) · ≤ 10 channels · ≤ 500
     videos · ≤ 3000 minutes. Live, upcoming and private videos are rejected per
-    video with a reason. A quote is valid for 15 minutes.
+    video with a reason. Channel and playlist expansion skips Shorts (≤ 180 s)
+    by default (`exclude_shorts`, `min_duration_seconds`) before the per-channel
+    cap. A quote is valid for 15 minutes.
+
+    ### Public collections (TC1)
+    A collection marked public (set by the owner, not through this API) can be
+    queried by any caller through `POST /collections/{id}/query` (with the
+    `query` scope, or keyless via x402). The **caller** pays $0.02, or uses a
+    daily free allowance (UTC day): 20 per keyed account, 3 per client IP for
+    keyless callers, 500 in total. A free answer has `usage.fee_usd` `"0.00"`
+    and `usage.free: true`. Public queries are single-turn (`session_id` →
+    `400`), and citation snippets are cut to ≤ 400 characters. Every other route
+    (reads, sources, transcripts, jobs, `POST /query`, `POST /chat`) stays
+    owner-only.
 
     Ingest spend is charged to the key's wallet at accept time inside the job
     transaction and counts toward the key's period spend cap; the exact budget
@@ -135,6 +151,13 @@ paths:
         Runs a retrieval-augmented query against a channel's vector index and
         returns a generated answer with citations. Retrieval is source-agnostic;
         each citation carries a type-specific locator (timestamp, page, or URL).
+
+        Billing (Issue #16): a flat `$0.02` per call charged to the channel owner
+        after the answer, with no token metering; reported as `usage.fee_usd`
+        (`"0.02"`) and `usage.cost_usd` (`0.02`). If the wallet cannot cover the
+        fee the answer is still returned with `fee_usd` `"0.00"`. Owner-only: on
+        the owner's own public collection this route keeps the private rules (no
+        free allowance, `session_id` accepted).
       security:
         - ApiKeyAuth: []
         - OAuth2M2M: [query]
@@ -199,6 +222,10 @@ paths:
 
         Pass a prior `session_id` to continue a conversation; the mapping to the
         model's chat context is persisted, so resume survives a service restart.
+
+        Billing (Issue #16): a flat `$0.02` per turn charged to the channel owner,
+        like `POST /query`, with no token metering. The `done` event is unchanged:
+        it carries token counts only, never a cost.
       security:
         - ApiKeyAuth: []
         - OAuth2M2M: [query]
@@ -544,12 +571,30 @@ paths:
       summary: Query a collection (flat fee)
       description: |
         Same retrieval and response as `POST /query`, scoped to the collection.
-        Billing is a flat `$0.05` per call with no token multiplier; the fee is
+        Billing is a flat `$0.02` per call with no token metering; the fee is
         charged after the answer and reported as `usage.fee_usd`. If the wallet
         cannot cover the fee the answer is still returned and `fee_usd` is `"0.00"`.
-        Payable by x402 (`X402Payment`) only by the address that paid for the
-        collection (`403` otherwise, decided before any settlement), at the same
-        flat fee settled before the answer.
+
+        **Private collection:** owner only; the owner is billed. Payable by x402
+        (`X402Payment`) only by the address that paid for the collection (`403`
+        otherwise, decided before any settlement), at the same flat fee settled
+        before the answer.
+
+        **Public collection (TC1):** any caller with the `query` scope (a `ct_`
+        token has only `read` and is refused), or any keyless x402 caller, with no
+        owner or channel-allowlist check. The **caller** is billed `$0.02` (keyed:
+        the key's owner; x402: the payer), unless a daily free unit (UTC day) is
+        available: 20 per keyed account (shared by all its keys), 3 per client IP
+        for keyless callers (only for a request without `PAYMENT-SIGNATURE`, on a
+        collection with at least one completed video), 500 across all callers. All
+        limits are env-overridable defaults; when the allowance store is unavailable
+        the query is paid, never free. A free answer has `usage.fee_usd` `"0.00"`
+        and `usage.free: true`; a free keyless answer is a plain `200` with no
+        `PAYMENT-REQUIRED`/`PAYMENT-RESPONSE`. Once the allowance is spent a keyless
+        caller gets the normal `402` at `$0.02`. Public queries are single-turn: a
+        supplied `session_id` answers `400` before anything is charged (each answer
+        still carries its own new `session_id`). Each citation `snippet` is cut at a word
+        boundary to at most 400 characters, including a trailing "…" when cut.
       security:
         - ApiKeyAuth: []
         - OAuth2M2M: [query]
@@ -563,11 +608,13 @@ paths:
             schema: { $ref: '#/components/schemas/CollectionQueryRequest' }
       responses:
         '200':
-          description: Generated answer with citations and usage (`usage.fee_usd` set).
+          description: >
+            Generated answer with citations and usage (`usage.fee_usd` set;
+            `usage.free: true` on a public collection's free answer).
           headers:
             PAYMENT-RESPONSE:
               schema: { type: string }
-              description: x402 settlement receipt (base64 JSON), x402 callers only.
+              description: x402 settlement receipt (base64 JSON), paid x402 callers only.
           content:
             application/json:
               schema:
@@ -599,6 +646,13 @@ paths:
         `POST /collections/{id}/sources` or `POST /transcribe` charges this price
         and does no further YouTube expansion. Pass `collection_id` to price
         against an existing collection (videos already in it are free).
+
+        Every channel, handle or playlist that contributes no accepted video gets
+        a source-level `rejected` entry (`no_videos`, `no_eligible_videos`,
+        `all_duplicates`, `job_cap`). A quote that accepts nothing is still `200`
+        with `videos_accepted: 0` and the reasons. Keyed callers also get
+        `wallet_usd` and `sufficient_funds`; the quote never fails on funds (the
+        `402` on accept stays the enforcement point).
       security:
         - ApiKeyAuth: []
         - OAuth2M2M: [read]
@@ -955,8 +1009,8 @@ components:
               - type: object
                 properties:
                   quote_id: { type: [string, 'null'] }
-                  price_usd: { type: string, example: "1.20" }
-                  price_usd_micros: { type: integer, example: 1200000 }
+                  price_usd: { type: string, example: "0.12" }
+                  price_usd_micros: { type: integer, example: 120000 }
                   billed_minutes: { type: integer, example: 12 }
     PaymentRequiredKeyedOrX402:
       description: >
@@ -1073,6 +1127,15 @@ components:
           description: >
             Populated for transcript-grounded answers since T2 (collection queries,
             channel queries and chat); empty when retrieval returned no transcript passages.
+            Filtered (Issue #28): the most relevant supporting passages, at most five,
+            one per source (its best substantive passage), ordered by score descending.
+            A passage is kept when its snippet has at least 40 characters and 5 words
+            and its score is at least 0.8 × the top score (the floor is skipped when no
+            passage has a positive score); fragments are omitted. Exception: when
+            sources were retrieved but no passage is substantive, the single
+            top-scoring passage is returned, even if short or empty. On a public
+            collection each `snippet` is at most 400 characters.
+          maxItems: 5
           items: { $ref: '#/components/schemas/Citation' }
         session_id:
           type: string
@@ -1177,17 +1240,29 @@ components:
 
     QueryUsage:
       type: object
-      description: Per-request cost attribution.
+      description: >
+        Per-request cost attribution. Every query is a flat fee (Issue #16); the
+        token counts are informational and not billed.
       properties:
-        input_tokens: { type: integer }
-        output_tokens: { type: integer }
-        cost_usd: { type: number }
+        input_tokens: { type: integer, description: Informational; not billed. }
+        output_tokens: { type: integer, description: Informational; not billed. }
+        cost_usd:
+          type: number
+          description: The fee actually charged, in USD (equals `fee_usd`; `0` when free or uncharged).
+          example: 0.02
         fee_usd:
           type: string
           description: >
-            Collection queries only: the flat fee actually charged, as an exact
-            decimal string (`"0.05"`, or `"0.00"` if the wallet could not cover it).
-          example: "0.05"
+            `POST /query` and collection queries: the flat fee actually charged, as
+            an exact decimal string (`"0.02"`; `"0.00"` if the wallet could not
+            cover it, or on a public collection's free answer).
+          example: "0.02"
+        free:
+          type: boolean
+          enum: [true]
+          description: >
+            Present (and `true`) only on a public collection's free-allowance answer
+            (TC1); absent otherwise.
 
     ChatRequest:
       type: object
@@ -1444,6 +1519,8 @@ components:
             Billable tokens spent this period, in the platform's native unit
             (raw tokens × ModelPricing multiplier). Source of truth (B5).
             Includes Transcription API ingest debits net of ingest refunds (T1).
+            Since Issue #16 each query is debited as its flat fee converted to
+            tokens (64 tokens for $0.02 at the default rate), not by model tokens.
         cost_usd:
           type: number
           description: Derived USD view of tokens_consumed (not the billing unit).
@@ -1508,7 +1585,29 @@ components:
           minimum: 1
           maximum: 200
           default: 25
-          description: Newest-first cap applied to each channel or playlist.
+          description: >
+            Newest-first cap on **eligible** videos per channel or playlist: Shorts
+            and videos below `min_duration_seconds` are skipped before the cap
+            (Issue #27). The scan is bounded to max(50, cap × 4) playlist entries,
+            at most 1000, so at small caps eligible videos older than the newest 50
+            uploads may be missed (the source then gets `no_eligible_videos`).
+        exclude_shorts:
+          type: boolean
+          default: true
+          description: >
+            Skip Shorts when expanding a channel, handle or playlist (Issue #27). A
+            Short is any video of 180 seconds or less, so regular uploads of 3
+            minutes or less are skipped too; pass `false` to keep them. Skipped
+            videos are listed in `rejected` with reason `short`. Explicit video URLs
+            are never filtered.
+        min_duration_seconds:
+          type: integer
+          minimum: 0
+          maximum: 14400
+          description: >
+            Optional. Skip expanded videos shorter than this many seconds (reason
+            `below_min_duration`); the maximum is the per-video length limit (4 h by
+            default). Explicit video URLs are never filtered.
         quality:
           type: string
           enum: [standard, whisper]
@@ -1651,9 +1750,26 @@ components:
         minutes: { type: integer, description: "Billable minutes, reported even when free." }
         usdMicros: { type: integer }
         free: { type: boolean, description: True when the video is already in the collection. }
+        title: { type: string, description: "The video's title (Issue #25)." }
+        duration_seconds: { type: integer, description: "The video's duration in seconds (Issue #25)." }
+        source:
+          type: string
+          description: >
+            The input string this video came from, exactly as sent; when several
+            sources yield the same video, the first one wins (Issue #25).
+        source_channel_title: { type: string, description: "Title of the YouTube channel that published the video (Issue #25)." }
 
     RejectedSource:
-      description: One source or video that will not be processed, with the reason.
+      description: >
+        One source or video that will not be processed, with the reason.
+        Per-video entries carry `videoId`; `short` and `below_min_duration` apply
+        to channel/playlist expansion only (Issue #27). Source-level entries carry
+        `source`; besides the parse/resolve reasons, a channel, handle or playlist
+        that contributes no accepted video gets the first applicable of (Issue #25):
+        `no_videos` (it listed nothing), `no_eligible_videos` (every listed video
+        was rejected per video; those per-video entries are listed too),
+        `all_duplicates` (every eligible video was already taken by an earlier
+        source), `job_cap` (the job caps dropped them all).
       oneOf:
         - type: object
           required: [videoId, reason]
@@ -1661,7 +1777,7 @@ components:
             videoId: { type: string }
             reason:
               type: string
-              enum: [private, live, upcoming, too_long, not_found, job_video_cap, job_minute_cap]
+              enum: [private, live, upcoming, too_long, short, below_min_duration, not_found, job_video_cap, job_minute_cap]
         - type: object
           required: [source, reason]
           properties:
@@ -1680,7 +1796,12 @@ components:
                 - invalid_playlist_id
                 - channel_not_found
                 - playlist_not_found
+                - unsupported_kind
                 - too_many_channels
+                - no_videos
+                - no_eligible_videos
+                - all_duplicates
+                - job_cap
 
     IngestQuote:
       type: object
@@ -1691,10 +1812,14 @@ components:
           description: Null when there is nothing chargeable to cache.
         videos_accepted: { type: integer, description: "New, chargeable videos." }
         videos_already_in_collection: { type: integer }
-        videos_rejected: { type: integer }
+        videos_rejected:
+          type: integer
+          description: >
+            Per-video `rejected` entries only (Issue #25); source-level entries are
+            listed in `rejected` but not counted.
         billed_minutes: { type: integer, description: Sum over charged lines only. }
-        price_usd_micros: { type: integer }
-        price_usd: { type: string, description: Exact decimal string., example: "1.20" }
+        price_usd_micros: { type: integer, example: 400000 }
+        price_usd: { type: string, description: Exact decimal string., example: "0.40" }
         lines:
           type: array
           items: { $ref: '#/components/schemas/IngestQuoteLine' }
@@ -1702,10 +1827,24 @@ components:
           type: array
           items: { $ref: '#/components/schemas/RejectedSource' }
         expires_at: { type: [string, 'null'], format: date-time }
+        wallet_usd:
+          type: string
+          description: >
+            Keyed callers only (omitted for x402 callers, and when the wallet read
+            fails): the owner's spendable wallet balance (trial + paid), as an exact
+            decimal string (Issue #25).
+          example: "57.88"
+        sufficient_funds:
+          type: boolean
+          description: >
+            Keyed callers only, alongside `wallet_usd`: whether the wallet covers
+            `price_usd` (false when the account is `payment_required`). Wallet only:
+            a per-key period spend cap is not reflected and can still answer `402`
+            on accept. The quote never fails on insufficient funds.
 
     IngestJob:
       type: object
-      required: [job_id, collection_id, status, quality, videos, billed_minutes, price_usd, price_usd_micros, credited_usd, credited_usd_micros, rejected, created_at]
+      required: [job_id, collection_id, status, quality, videos, billed_minutes, price_usd, price_usd_micros, credited_usd, credited_usd_micros, credits, rejected, created_at]
       properties:
         job_id: { type: string, format: uuid }
         collection_id: { type: string }
@@ -1721,6 +1860,9 @@ components:
         language: { type: [string, 'null'] }
         videos:
           type: object
+          description: >
+            `requested` and `rejected` count per-video entries only; source-level
+            rejections are not videos (Issue #25).
           properties:
             requested: { type: integer }
             accepted: { type: integer }
@@ -1728,21 +1870,51 @@ components:
             completed: { type: integer }
             failed: { type: integer }
         billed_minutes: { type: integer }
-        price_usd: { type: string, example: "1.20" }
-        price_usd_micros: { type: integer }
+        price_usd: { type: string, example: "0.40" }
+        price_usd_micros: { type: integer, example: 400000 }
         credited_usd: { type: string, example: "0.00" }
         credited_usd_micros: { type: integer }
+        credits:
+          type: array
+          description: >
+            One item per credited (refunded) video, explaining `credited_usd`
+            (Issue #25); `usd_micros` values sum to `credited_usd_micros`, except
+            an `unknown` item. Always present; `[]` when nothing was credited. If
+            reading the credits fails on a `202`, `credits` is `[]` (logged);
+            `GET /jobs/{id}` returns the error instead.
+          items: { $ref: '#/components/schemas/JobCredit' }
         rejected:
           type: array
-          items:
-            type: object
-            properties:
-              videoId: { type: string }
-              reason: { type: string }
+          description: Per-video and source-level rejections, as on the quote.
+          items: { $ref: '#/components/schemas/RejectedSource' }
         error: { type: [string, 'null'] }
         created_at: { type: string, format: date-time }
         updated_at: { type: [string, 'null'], format: date-time }
         completed_at: { type: [string, 'null'], format: date-time }
+
+    JobCredit:
+      type: object
+      description: >
+        A credited video on an ingest job (Issue #25). `reason` is derived from the
+        video's **current** state, not stored at refund time.
+      required: [source_id, youtube_id, reason, detail, usd, usd_micros]
+      properties:
+        source_id: { type: string, description: The video's source id in the collection. }
+        youtube_id: { type: [string, 'null'], description: Null only for an `unknown` item. }
+        reason:
+          type: string
+          enum: [queue_failed, timed_out, import_failed, transcription_failed, completed_after_refund, unknown]
+          description: >
+            `queue_failed`: the video could not be queued; `timed_out`: a stale-video
+            sweep gave up on it; `import_failed`: failed while importing/embedding;
+            `transcription_failed`: any other failure; `completed_after_refund`: it
+            was refunded and later completed (the refund stands); `unknown`: the
+            video row no longer exists (amounts null).
+        detail:
+          type: [string, 'null']
+          description: The stored failure text, cut to 200 characters; null for `completed_after_refund`, `unknown`, or when none is stored.
+        usd: { type: [string, 'null'], example: "0.40" }
+        usd_micros: { type: [integer, 'null'], example: 400000 }
 
     CollectionQueryRequest:
       type: object
@@ -1754,7 +1926,10 @@ components:
           maxLength: 4000
         session_id:
           type: string
-          description: Optional session for multi-turn context continuity.
+          description: >
+            Optional session for multi-turn context continuity. Private collections
+            only: on a public collection a supplied `session_id` answers `400`
+            ("session_id is not supported on public collections").
 
     Pagination:
       type: object
