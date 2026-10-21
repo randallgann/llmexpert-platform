@@ -402,3 +402,263 @@ All ten §5 recommendations are adopted:
 10. 30-day success bar: ≥50 unique callers, ≥10 repeat callers, ≥5 paying callers.
 
 Unchanged: deploys, migrations on real databases, ingest runs and submissions each need the owner's word when they come up.
+
+## §7 TC0 pilot list (planner, 2026-10-21)
+
+**How the list was built:**
+- §5 Q5 rule: drop anything under 10 minutes, keynotes and highlight clips; prefer the most-viewed.
+- The quota follows the §3 shares (3/2/3/2/2/2/2/3/1).
+- Every id and duration was read from the playlist page on the Invidious mirror (YouTube pages do not load in the
+  research tools; no Data API key).
+- View counts came from the AI Engineer channel's popular list and from view-sorted search for Build, PyCon and I/O.
+  No views are shown for KubeCon, Cloud Next, Code with Claude or DevDay; those were picked by playlist position.
+- **Likely main-stage swaps:** two AI Engineer picks looked like main-stage slots ("Why Software Factories Fail" and
+  "Building pi in a World of Slop"), so they were swapped for the next most-viewed breakouts (rows 2 and 4).
+- Speakers are given where the title or page shows them. Row 1's speaker is not shown.
+
+| # | Conference | URL | Title | Speaker(s) | Duration |
+|---|---|---|---|---|---|
+| 1 | AI Engineer World's Fair 2026 | https://www.youtube.com/watch?v=cJ0EOzey--o | Jev CEO: I made ChatGPT, now I'm building what's next | — | 18:05 |
+| 2 | AI Engineer World's Fair 2026 | https://www.youtube.com/watch?v=eZ8WWZzoaR0 | Homa: The End of TCP for AI Clusters | John Ousterhout | 18:48 |
+| 3 | AI Engineer World's Fair 2026 | https://www.youtube.com/watch?v=Sir59K8ZDPU | Why Agentic Systems Need Ontologies | Frank Coyle | 21:18 |
+| 4 | AI Engineer Europe 2026 | https://www.youtube.com/watch?v=ow1we5PzK-o | The Multi-Agent Architecture That Actually Ships | Luke Alvoeiro | 18:31 |
+| 5 | AI Engineer Europe 2026 | https://www.youtube.com/watch?v=C_GG5g38vLU | Harnesses in AI: A Deep Dive | Tejas Kumar | 20:27 |
+| 6 | KubeCon + CloudNativeCon EU 2026 | https://www.youtube.com/watch?v=9ebYq4cbjIY | OpenFeature Update From the Maintainers (title truncated on the page) | Lukas Reining, André Silva, Thomas Poignant, Alexandra Oberaigner | 29:57 |
+| 7 | KubeCon + CloudNativeCon EU 2026 | https://www.youtube.com/watch?v=SEBoBbyUdz0 | Achieving Resilient Multi-Cluster AI Inference on Kubernetes (title truncated on the page) | Wei-Cheng Lai, Han-Ju Chen | 28:56 |
+| 8 | KubeCon + CloudNativeCon EU 2026 | https://www.youtube.com/watch?v=VCNxcBjVOIk | Unleashing Event Driven Capabilities With KEDA | Jorge Turrado, Zbynek Roubalik | 31:51 |
+| 9 | Google Cloud Next '26 | https://www.youtube.com/watch?v=u0zMGoRFW2U | Defend web, API, and AI services from internet-based attacks | — | 36:45 |
+| 10 | Google Cloud Next '26 | https://www.youtube.com/watch?v=x-5sKEClzlM | Build production-ready and hybrid AI apps with Gemini and Firebase | — | 38:01 |
+| 11 | Microsoft Build 2026 | https://www.youtube.com/watch?v=1h8UU_OVRTE | Scott and Mark learn…how agents reshape software engineering (BRK247) | Scott & Mark | 46:52 |
+| 12 | Microsoft Build 2026 | https://www.youtube.com/watch?v=ZsPq5ZVj3fE | Data, apps, and agents: the future of app dev with Rayfin (BRK225) | — | 31:45 |
+| 13 | PyCon US 2026 | https://www.youtube.com/watch?v=LIEsWtEUxrQ | Fall In Love With CSS | Piper Thunstrom | 32:11 |
+| 14 | PyCon US 2026 | https://www.youtube.com/watch?v=PZu6LyiZVbM | Free threaded Python past, present and future | Thomas Wouters | 30:26 |
+| 15 | Google I/O 2026 | https://www.youtube.com/watch?v=2n41YjR5QfU | Software engineering at the tipping point | — | 39:39 |
+| 16 | Google I/O 2026 | https://www.youtube.com/watch?v=uT7MVcCQ4rw | What's new in Web UI | — | 43:55 |
+| 17 | Code with Claude 2026 (SF) | https://www.youtube.com/watch?v=IMZa42k6L6M | What's new in Claude Code | — | 24:56 |
+| 18 | Code with Claude 2026 (SF) | https://www.youtube.com/watch?v=DlTCu_pNDHE | Live coding session with Boris Cherny and Jarred Sumner | Boris Cherny, Jarred Sumner | 32:00 |
+| 19 | Code with Claude 2026 (London) | https://www.youtube.com/watch?v=tuY2ChJIx48 | Beyond the basics with Claude Code | — | 47:20 |
+| 20 | OpenAI DevDay 2026 | https://www.youtube.com/watch?v=wZYnJfL4c2Y | ClawLabs: Building Open Source Together | — | 34:50 |
+
+**Totals:**
+- 37,593 s ≈ **627 minutes**; **634 billed minutes** (per-video `ceil`).
+- Quote at standard: **≈$63.40**, an internal debit to the house account.
+
+**Bandwidth estimate (the §3 model):**
+- Captions: 20 × 2.25 MB + 627 min × 0.03 MB ≈ **64 MB**.
+- At a 5% Whisper fallback: +31 min × 0.45 MB ≈ 14 MB, so **≈78 MB in all**.
+- §5 Q7's "≈45 MB" assumed 20 average talks; these run longer, about 31 min each. The figure is still about 1.5% of the
+  5 GB cap.
+- Worst case, if every talk fell back to Whisper: ≈330 MB.
+
+**Owner steps.** The rig does none of these. The key lives only in the owner's shell as `LLMX_KEY` and is never pasted
+into chat or a doc.
+1. **Account:** sign up "LLMExpert Talks" (§6 Q2). Grant it admin credit of at least $65. Create an API key with
+   read, write and query scopes and all channels. `export LLMX_KEY=…` in the owner's shell.
+2. **Quiet proxy:** confirm no other ingest is running. `GET /v1/jobs` on the owner's other accounts, or check that
+   no other video is processing.
+3. **Webshare before:** note the bandwidth used (exact value and UTC time) on the Webshare dashboard.
+4. **Quote** (free; it should show 20 accepted, 634 billed minutes, ≈$63.40):
+   ```bash
+   curl -s https://llmexpert.io/v1/quote -H "X-API-Key: $LLMX_KEY" -H 'Content-Type: application/json' \
+     -d '{"urls":["https://www.youtube.com/watch?v=cJ0EOzey--o", "…the 20 URLs above…"],"quality":"standard"}'
+   ```
+5. **Create the collection** and record its `id` here (TC1 flips this same collection public; no rename, no re-ingest):
+   ```bash
+   curl -s https://llmexpert.io/v1/collections -H "X-API-Key: $LLMX_KEY" -H 'Content-Type: application/json' \
+     -d '{"title":"Conference Talks 2026"}'
+   ```
+6. **Add the 20 URLs** at standard quality (explicit video URLs are never filtered):
+   ```bash
+   curl -s https://llmexpert.io/v1/collections/<id>/sources -H "X-API-Key: $LLMX_KEY" -H 'Content-Type: application/json' \
+     -d '{"urls":[…the 20 URLs…],"quality":"standard"}'
+   ```
+7. **Poll** `GET /v1/jobs/<job_id>` every 30 s until `completed`, `partial` or `failed`.
+8. **Webshare after:** wait about 15 minutes for the dashboard to catch up, then note the bandwidth used again.
+9. **Report to the lead:**
+   - before and after values
+   - the job's final counts
+   - `GET /v1/channels/<id>/sources`, which gives each talk's `transcript_source` (captions or whisper) and duration
+   - any failures with their reason
+
+**What the pilot answers:** MB per talk (after − before, ÷ 20, split by captions and whisper), caption coverage
+(captions ÷ completed), and whether any talk failed. The lead re-projects §3's full ingest from these numbers before
+the §6 Q8 run.
+
+## §8 TC1 build plan: public collections core (planner, 2026-10-21)
+
+**Branch:** `feat/tc1-public-collections` off rag-widget `origin/main` @ 905b658 (the local `main` ref is stale at 0c4383b;
+do not use it). Repo: rag-widget only, mcp-shim untouched. No push, deploy or real-DB write. Heavy verifies need the
+lead's slot, with jest `--maxWorkers=2` and `NODE_OPTIONS=--max-old-space-size=2048`.
+
+**Goal:** a collection marked public can be queried by anyone through the existing
+`POST /v1/collections/{id}/query`. The caller pays (keyed wallet or x402) or uses a daily free allowance. Every outcome
+is recorded for TC5. Nothing else about the collection becomes visible to non-owners (§6 Q1).
+
+### 8.1 Decisions (planner; the lead can veto)
+- **D1. Price of a public-collection query in TC1 is `PRICE_PUBLIC_QUERY_USD` ($0.02, default 20_000 micros).**
+  - `search_talks` (TC3) is a filtered front end over the same collection and the same answer. Two prices for one
+    answer would let an agent pick the cheaper door.
+  - The price follows the collection's visibility, not the route. Private collections keep `queryFee()` ($0.05)
+    exactly as today.
+- **D2. The public bypass lives in a new `authorizeCollectionQuery(principal, collectionId)`, used only by the
+  collection-query route (keyed controller and the x402 halves). `authorizeChannelAccess` is not changed.**
+  - So `POST /v1/query` (token-metered, would bill the owner), every read, `get_transcript`, `list_sources`,
+    `get_source` and `get_status` stay owner-only by construction.
+  - Rule: the `query` scope is still required (`ct_` tokens carry only `read`, so they stay refused). A public collection
+    skips the owner and allowlist checks: the allowlist scopes the caller's own channels, and a public collection is
+    not one of them. A private or missing collection behaves exactly as `authorizeCollectionAccess` does today
+    (404/403).
+- **D3. Bill-to is the caller on public collections.**
+  - Keyed: `principal.ownerUserId`. x402: the payer's shadow user, which the payer principal already carries as
+    `ownerUserId`.
+  - Private collections keep billing `channel.userId`, unchanged.
+  - The owner (house account) querying its own public collection follows the public rules too: it bills itself at
+    $0.02 and has the same allowance.
+- **D4. Free allowance, Redis counters per UTC day:**
+  - per keyed **user** (not per key) `PUBLIC_FREE_QUERIES_PER_USER_DAY=20`
+  - per keyless client IP `PUBLIC_FREE_QUERIES_PER_IP_DAY=3`
+  - global `PUBLIC_FREE_QUERIES_GLOBAL_DAY=500`
+  - Keys: `v1:free:u:{userId}:{yyyymmdd}`, `v1:free:ip:{ipHash}:{yyyymmdd}`, `v1:free:all:{yyyymmdd}`, TTL 48 h.
+  - A unit is **consumed atomically at answer time**, one Lua script incrementing caller and global together: if either
+    is over its limit, both are rolled back and the query is paid. If the query then fails, the unit is refunded
+    (best effort).
+  - **Pre-gates only peek.**
+  - **Redis down, or any counter error, means "no free allowance": fail closed to paid**, never open to free (§6).
+  - A value of 0 disables that tier.
+  - x402 *paid* callers never use the IP allowance: a request that carries `PAYMENT-SIGNATURE` is paid.
+- **D5. Sessions: public-collection queries are single-turn.** A supplied `session_id` on a public collection → **400**
+  "session_id is not supported on public collections". The response still returns its new `session_id`, as the contract
+  requires. This closes the cross-caller session leak (§1b) with no new column. Binding sessions to callers can come
+  later if multi-turn is wanted.
+- **D6. Excerpts:** on public collections each citation `snippet` is cut to ≤400 characters at a word boundary, with "…"
+  appended when cut. Private collections are unchanged.
+- **D7. Response:** `usage.fee_usd` is `"0"` on a free answer and `"0.02"` on a paid one. A free answer adds `usage.free: true`
+  (additive; the lead adds both to `openapi-v1.yaml`). A free x402-path answer carries no `PAYMENT-RESPONSE`.
+- **D8. Correction to §2 TC1:** "`priceQuery` refuses a non-owner of a private collection with 403 before any 402" is
+  **not possible**. An unsigned keyless request has no payer identity (§1f), and private collections are queried by
+  their paying owner through exactly that 402.
+  - TC1 keeps today's order for private collections: a 402, then a 403 before settle, with no money moved.
+  - For public collections the 403 at `x402PaidRequest.ts:280` is skipped.
+- **D9. No shim change in TC1.** `query_collection`'s description says "$0.05 flat per call by default", which stays
+  true for private collections. Public pricing and the free allowance reach agents through `search_talks` and its
+  description in TC3. The house collection id is not published before TC3.
+
+### 8.2 Files
+| File | Change |
+|---|---|
+| `database/migrations/019_public_collections.sql` (+ `019_public_collections.down.sql`) | `channels.visibility TEXT NOT NULL DEFAULT 'private'` with CHECK `('private','public')`, added `IF NOT EXISTS` and the constraint guarded idempotently. `collection_query_events` table (§8.3). |
+| `database/init.sql` | the same, mirrored (never init.sql alone) |
+| `src/db/models/Channel.ts` | `visibility` attribute |
+| `src/db/models/CollectionQueryEvent.ts` (new) | model; v1 code imports it lazily (`await import`) so suites that mock config/db do not break |
+| `src/services/pricing/pricingService.ts` | `publicQueryUsdMicros` (default 20_000, env `PRICE_PUBLIC_QUERY_USD`, same parsing as `PRICE_QUERY_USD`), `publicQueryFee(config)`, and `queryFeeFor(channel, config)` |
+| `src/services/programmaticApiKey/authorization.ts` | `authorizeCollectionQuery` (D2) |
+| `src/services/v1/publicAllowance.ts` (new) | `peekFree(caller)`, `consumeFree(caller)` (Lua, D4), `refundFree(caller)`, `ipHash(ip)`; fail closed |
+| `src/services/v1/publicQueryEvents.ts` (new) | `recordPublicQueryEvent(...)`; failures are logged, never thrown |
+| `src/services/v1/v1QueryService.ts` | flat billing takes the bill-to user and the fee from `queryFeeFor`; free path skips the debit; D6 snippet cap; D5 check; event write for public collections |
+| `src/api/controllers/v1/v1CollectionController.ts` | `queryCollection` uses `authorizeCollectionQuery`; passes the caller identity |
+| `src/api/controllers/v1/v1ForwardAuthController.ts`, `src/api/middlewares/v1SpendPreGate.ts` | on `POST /v1/collections/{id}/query` for a public collection with free allowance remaining (peek), skip `checkQueryBudget`; everything else unchanged |
+| `src/api/middlewares/x402Payment.ts` | `priceQuery` returns the public fee for a public collection. Keyless free branch before `sendPaymentRequired` (8.4). |
+| `src/api/middlewares/x402PaidRequest.ts` | skip the ownership 403 (`:280`) when the collection is public; the "no completed video" 409 stays; the query bills the payer at the public fee (the credit equals the price) |
+
+`authorizeChannelAccess`, the resolver, `widgetService` naming and `nameGuardrail.test.ts` are not touched.
+
+### 8.3 `collection_query_events`
+Columns:
+- `id UUID PK DEFAULT uuid_generate_v4()`
+- `collection_id UUID NOT NULL REFERENCES channels(id) ON DELETE CASCADE`
+- `caller_kind TEXT NOT NULL CHECK (caller_kind IN ('key','payer','anon'))`
+- `user_id UUID NULL REFERENCES users(id) ON DELETE SET NULL` (the keyed account or the payer's shadow user)
+- `api_key_id UUID NULL REFERENCES programmatic_api_keys(id) ON DELETE SET NULL`
+- `payer_address TEXT NULL`
+- `ip_hash TEXT NULL`: sha256 hex of the client IP. **It is pseudonymous, not anonymous**, because the IPv4 space is
+  small enough to reverse.
+- `outcome TEXT NOT NULL CHECK (outcome IN ('free','paid','uncharged','failed'))`. 'uncharged' is the existing overshoot
+  policy: answered, fee not collectable.
+- `fee_usd_micros BIGINT NOT NULL DEFAULT 0`
+- `x402_payment_id UUID NULL REFERENCES x402_payments(id) ON DELETE SET NULL`
+- `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`
+
+Indexes: `(collection_id, created_at)`, `(user_id)`, `(ip_hash)`.
+
+One row per public-collection query that reaches the query service (answered or failed). Requests refused at a pre-gate
+(rate limit, 402) are not rows in TC1. The `ip_hash` is recorded for every caller kind, so TC5 can link a keyless free
+caller to a later payer from the same IP. Private collections write nothing.
+
+### 8.4 Keyless free branch (x402 path, no `PAYMENT-SIGNATURE`)
+For an eligible collection query:
+1. Validate the body first; a bad body → 400 as today.
+2. Load the collection. If it is **public** and has ≥1 completed video:
+   - `consumeFree({ ip })`. If it succeeds, answer through `v1QueryService.query` with free billing and the
+     anonymous caller (`caller_kind 'anon'`, `ip_hash`). Bill-to is none; nothing is debited. Return 200.
+   - Otherwise send the normal 402 at the public price.
+3. Private or not ready → today's behaviour.
+
+**Client IP:** `req.ip` (`app.set('trust proxy', 1)`) behind the x402 route's APISIX `real-ip`. The builder confirms in a
+unit test that `req.ip` is the last `X-Forwarded-For` hop under that setting. **Not verified:** that this is the real
+caller and not a gateway or shim address on the live MCP → shim → APISIX → app chain. If it were the shim, every keyless
+MCP caller would share one 3/day counter. That is TC1 live check 3.
+
+### 8.5 Tests (jest `--maxWorkers=2`)
+- **Authorization matrix** for `authorizeCollectionQuery`: owner and non-owner × private and public; key with and
+  without `query` scope; allowlisted key on a public collection; `ct_` principal → 403; missing or malformed id → 404;
+  `kind='channel'` → 404.
+- **Regression:** `POST /v1/query`, `GET /v1/videos/:id/transcript`, `GET /v1/channels/:id/sources`,
+  `GET /v1/sources/:id` and `GET /v1/jobs/:id` by a non-owner on a public collection all still → 404.
+- **Billing:**
+  - a non-owner paid query debits the caller $0.02 and leaves the owner's wallet untouched
+  - a private collection still debits `channel.userId` $0.05
+  - the x402 payer is credited and debited the same 20_000 micros
+  - `PRICE_PUBLIC_QUERY_USD` override and invalid values handled like `PRICE_QUERY_USD`
+- **Allowance:**
+  - the 21st keyed call in a day is paid
+  - two keys of one user share the counter
+  - the IP limit is 3
+  - the global cap stops both kinds
+  - a counter rollback when either side is over
+  - a refund on query failure
+  - **Redis down → paid** (keyed: budget check runs; keyless: 402)
+  - 0 disables a tier
+  - the day key rolls at UTC midnight
+- **Pre-gates:** forward-auth and `v1SpendPreGate` let an empty-wallet caller through only when the target is public and
+  allowance remains. A private target or an exhausted allowance → today's 402.
+- **x402:**
+  - a public query without a signature is answered free while allowance remains, with no `PAYMENT-REQUIRED` and no
+    `PAYMENT-RESPONSE`
+  - when exhausted: a 402 at 20_000
+  - signed on public: settles and answers with no ownership 403
+  - signed on private by a non-owner: the 403 before settle still holds
+  - the paid-half re-price (`x402PaidRequest.ts:179`) matches the public 402
+- **Sessions:** a supplied `session_id` on public → 400; private unchanged.
+- **Snippets:** public cut at ≤400 chars on a word boundary with "…"; short ones untouched; private unchanged.
+- **Events:** one row per outcome (free, paid, uncharged, failed) with the right caller fields; none for private; an
+  insert failure never fails the answer.
+- **Response:** `usage.fee_usd` "0" or "0.02"; `usage.free` present only when free.
+- `nameGuardrail.test.ts` green, unchanged.
+
+### 8.6 Migration validation (throwaway Docker Postgres only)
+1. A fresh DB from the new `init.sql`: `visibility` defaults to 'private'; the table, indexes and CHECKs exist.
+2. The previous release: `init.sql` at 905b658, then the runner applies 019. Same end schema, compared with
+   `pg_dump --schema-only` of the two.
+3. 019 applied twice is a no-op (idempotent).
+4. `019 .down.sql` reverses it and 019 re-applies cleanly.
+
+Record the commands and outputs in the handoff. Never against a real database.
+
+### 8.7 Done when
+- Every 8.5 test passes.
+- Root bar at least as good as 905b658: lint 0 errors (warnings ≤1168), tsc 0, jest no new failures over 2058/13/0 plus
+  the new tests.
+- The 8.6 migration checks pass in both orders.
+- Committed on `feat/tc1-public-collections` (not pushed).
+- Handoff to the reviewer with the head hash, the bar numbers, the migration evidence and anything not verified.
+
+### 8.8 Deploy and live checks (owner-gated, after review)
+- **Deploy:** api-service image, with migration 019 via the init container. No APISIX, shim or chat-copilot change.
+- **Making the pilot collection public** is a one-row `UPDATE channels SET visibility='public' WHERE id=…`, run by the
+  owner on the real database after deploy.
+- **Live checks:**
+  1. A second account's key queries it: 20 free, then $0.02 from that account. The house wallet is unchanged. Event
+     rows are written.
+  2. A keyless MCP `query_collection`: 3 free answers, then a payment-required result at $0.02.
+  3. Two different client IPs get separate keyless counters.
+  4. A non-owner's `get_transcript` on a talk in the collection → 404.
