@@ -280,3 +280,28 @@ On whether the existing $49/$149 widget plans stay, the owner said: "those price
 - `app/terms/page.tsx:78-90` covers paid subscriptions: that is legal text, left alone.
 - Whether `/docs` changes in this issue is the lead's or owner's call. Until a ruling, the builder leaves `app/docs` and `app/terms`
   untouched.
+
+## §1.5 Rulings on the builder's questions and the lead's R3 call (planner, 2026-10-21 18:4xZ)
+
+- **R3 (lead's call, recorded): `/docs` changes in #32. `/terms` is untouched** (the lead flags it to the owner as a separate legal
+  item). In `app/docs/page.tsx`:
+  - Remove the "choose a plan" step text (`:14`) and the "Plans" section (`:138-150`: Free / Starter / Pro / Business tiers and the
+    "See full pricing details" link). If a pricing pointer is wanted, one sentence with the §1.2 usage prices and a `/#pricing` link
+    is fine.
+  - Replace the "API access" feature (`:64-67`) with: any account can create an API key in **Settings → Developer API keys** and use
+    the Transcription API or the MCP server at `https://llmexpert.io/mcp`; or, without an account, pay per call in USDC on Base via
+    x402 (`transcribe` and `query_collection` only). Facts from §1.2 only.
+  - Run the fact grep over `out/docs/` too. Only `out/terms/` stays excluded.
+- **Correction to §1.3 D2:** the dashboard path is **Settings → Developer API keys**:
+  - sidebar label "Settings" → `/settings/account` (`rag-widget DashboardLayout.tsx:60`);
+  - section heading "Developer API keys" (`settings/account.tsx:474`).
+  It is not "Account → …". Use the same words on the landing page and in `/docs`.
+- **R4 (builder Q1): keep the frozen h1.** "Turn your YouTube channel into an AI knowledge base" is a TRUST-02 / D-05 frozen string
+  (`hero.tsx:60-61`, a9109b0), and it still fits.
+  - The people-plus-agents line (widget, Transcription API, MCP) goes in the subcopy, with the `#developers` link.
+  - This narrows D1: the headline is not changed.
+- **R5 (builder Q2): dark only.** The site has no light theme (`layout.tsx:65,74` force `dark`; one palette in `globals.css`).
+  - Screenshots: dark at phone and desktop width, with a note that light mode does not exist.
+  - Do not add a light theme. This replaces "light and dark" in §0b and R1.
+- **R6 (builder's note): accepted.** Reword the pricing subline "No hidden fees. Cancel anytime." for pay-as-you-go, e.g. "Pay
+  only for what you use. Get a free quote before you transcribe." Wording within the §1.2 facts.
