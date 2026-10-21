@@ -249,3 +249,34 @@ On whether the existing $49/$149 widget plans stay, the owner said: "those price
 - Their call to action becomes Log In / Sign Up.
 - The usage prices from §0 item 4 are now the only prices on the page.
 - Don't delete Stripe code or config beyond what the page renders.
+
+## §1.4 Rulings after §0c (planner, 2026-10-21 18:3xZ)
+
+**R2: where §0c lands in the repo** (read-only at fde4caf; grep for `$49`, `$149`, `planKey`, `checkout`, `/month`, `Pricing`,
+`ld+json`):
+- `components/pricing.tsx:8-40,44-50,112`: the two plan cards, `handleCTA` (`?intent=checkout&plan=…`) and its buttons.
+  - Remove the cards and the checkout handler.
+  - The section keeps id `pricing` and becomes the D3 pay-as-you-go block, plus one Log In / Sign Up CTA via `useConfig().loginUrl`
+    (as `navbar.tsx:32-33` does).
+  - The "legacy-plans" link to `#faq-token-plans` (`faq.tsx:7`) goes with the cards.
+- `components/faq.tsx`:
+  - `:43-45` "What happens when I hit my plan's conversation limit?" is a plan line: remove it.
+  - `:53-56` "Looking for usage-based pricing?" (id `faq-token-plans`) points at plans and billing settings: **replace** it with
+    one usage-pricing answer that states the §1.3 D3 prices and that `quote` is free (same id is fine).
+  - Delete the `TOKEN_PLANS_ANCHOR_ID` constant only if nothing else uses it.
+- `components/navbar.tsx:12` and `components/footer.tsx:7` keep the "Pricing" → `#pricing` link (the section stays).
+  `app/docs/page.tsx:148` also links `/#pricing`, which still resolves.
+- Metadata and JSON-LD: there is no `ld+json` and no offers anywhere (grep), and `app/layout.tsx` metadata has no prices. Nothing
+  to remove; D5 still applies.
+- **Fact grep (R1) adds:** `out/` must contain no `$49`, `$149`, `/month` or `intent=checkout`.
+  - Check the whole `out/` tree with `grep -rE`, not just `index.html`, excluding `out/docs/` and `out/terms/` (see R3).
+  - Report any hit.
+- No Stripe code exists in this repo beyond that link (grep). Nothing else to touch.
+
+**R3: the `/docs` and `/terms` pages are outside §0c's "landing page"; flagged to the lead, not built.**
+- `app/docs/page.tsx` still says "choose a plan" (`:14`).
+- It also has a "Plans" section naming Free / Pro / Business (`:138-166`), and claims "Pro and Business plan users get API access"
+  (`:66`), which is false for today's /v1 (any account with an API key).
+- `app/terms/page.tsx:78-90` covers paid subscriptions: that is legal text, left alone.
+- Whether `/docs` changes in this issue is the lead's or owner's call. Until a ruling, the builder leaves `app/docs` and `app/terms`
+  untouched.
