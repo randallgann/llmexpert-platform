@@ -555,3 +555,16 @@ it doesn't count); `$49`/`$149` ×0.
   not the *UI*'s `?q=` behaviour, so P2 shipped a step backwards. Lesson: a premise that decides the fix gets checked at its
   source, all the way to the result. Here that meant scrolling the live page.
 - **Left for the lead's live check:** the Registry navigation and search. The deploy is the lead's, on the owner's word already given.
+
+## §14 P3 lead close and deploy (2026-10-21)
+
+**Close:** at `173dabc`, `developers.tsx` only. The reviewer cleared it (artifacts `3484b84`).
+- **Lead's run:** tsc baseline 1, build 0. `out/` has `registry.modelcontextprotocol.io/?q=io.llmexpert%2Ftranscription` ×1.
+
+**Deploy:** frontend from `173dabc`; the node has `sha256:7787cfd819de…`. Rollback tag `frontend:pre-issue32p3` = `sha256:40909a66bc35…`.
+- **Live `/`:** "Find us in the MCP Registry" plus the `?q=` URL ×1.
+- **The `?q=` behaviour** (pre-fills, "Showing 1 servers") was verified live by the lead in §12.
+- **Docker hygiene:** all images and build cache removed; build worktree removed.
+
+The landing repo branches are not pushed: P2 `fix/issue32-registry-link` (`b142b42`) and P3 `fix/issue32-registry-search` (`3484b84`).
+GitHub #32 is closed.
