@@ -454,8 +454,8 @@ Unchanged: deploys, migrations on real databases, ingest runs and submissions ea
 into chat or a doc.
 1. **Account:** sign up "LLMExpert Talks" (§6 Q2). Grant it admin credit of at least $65. Create an API key with
    read, write and query scopes and all channels. `export LLMX_KEY=…` in the owner's shell.
-2. **Quiet proxy:** confirm no other ingest is running. `GET /v1/jobs` on the owner's other accounts, or check that
-   no other video is processing.
+2. **Quiet proxy:** confirm no other ingest is running, so the Webshare delta is the pilot's alone. There is no
+   job-list route, so check the dashboard for videos still processing, or ask the lead to check with read-only SQL.
 3. **Webshare before:** note the bandwidth used (exact value and UTC time) on the Webshare dashboard.
 4. **Quote** (free; it should show 20 accepted, 634 billed minutes, ≈$63.40):
    ```bash

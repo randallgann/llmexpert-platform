@@ -6,40 +6,42 @@
 > KbStats tool-calling mechanism. In the diagram viewer, use the **Documents** switcher in
 > the sidebar.
 
-## Programmatic Layer — Decisions & Implementation Status
+## Programmatic Layer — Features & Status
 
-**Status: SHIPPED (M1–M4).** The programmatic-access architecture below is built and running on Vultr. All six blockers (B1–B6) were resolved **and delivered** across milestones M1–M4 (see [`docs/milestones/`](./docs/milestones/README.md)): the `/v1` REST surface (read + query + write), the APISIX + etcd gateway with forward-auth enforcement, the Redis spend/rate pre-gate, and the thin stateless MCP shim. The diagrams here reflect the **as-built** system — nodes styled **solid green (implemented)** are built and deployed; the few still **dashed blue (proposed)** are explicitly deferred (SDK/CLI, Auth0 M2M, `document`/`website` ingestion, a managed edge). Live-validated end-to-end at `https://llmexpert.io/v1` and `/mcp`.
+**Status: live (as of 2026-10-20).** The programmatic-access layer runs on the Vultr k3s node and is live-validated at `https://llmexpert.io/v1` and `/mcp`. Milestones M1–M4 built its six core features (see [`docs/milestones/`](./docs/milestones/README.md)). The Transcription API (T1–T4, see [`TRANSCRIPTION_API_PLAN.md`](./docs/milestones/TRANSCRIPTION_API_PLAN.md)) extended it with collections, a shared transcript cache, x402 payments and paid MCP. In the diagrams, **solid green** nodes are built and deployed; **dashed blue** nodes are not built yet (SDK/CLI, Auth0 M2M, `document`/`website` ingestion, a managed edge).
 
-**Blockers — all resolved and implemented:**
+**Core features (M1–M4):**
 
-- **B1 · Canonical API contract — RESOLVED + SHIPPED (M1).** OpenAPI 3.1 `/v1` at `openapi/openapi-v1.yaml`, implemented by the API service.
-- **B2 · Gateway = APISIX, self-hosted — RESOLVED + SHIPPED (M3).** Data plane + etcd config store in-cluster, fronting `/v1` and `/mcp`.
-- **B3 · API auth = self-issued keys now — RESOLVED + SHIPPED (M1).** Deterministic-lookup programmatic keys; Auth0 M2M remains an additive **Phase 2** (not yet built).
-- **B4 · Authz = User-as-tenant + channel-scoped keys — RESOLVED + SHIPPED (M1).** `programmatic_api_keys` + `api_key_channels` + audit table; enforcement split (gateway coarse, app `authorizeChannelAccess` fine).
-- **B5 · Cost governance = token engine + Redis pre-gate — RESOLVED + SHIPPED (M1/M2).** Two-phase authorize→capture; `402`/`429` produced at the edge.
-- **B6 · MCP = thin stateless JSON-RPC→REST shim — RESOLVED + SHIPPED (M4).** Six tools over `/v1`, key forwarded through the gateway.
+- **`/v1` REST API (M1/M2).** OpenAPI 3.1 contract at `openapi/openapi-v1.yaml`, implemented by the API service: read, query and write. T1 added collections, quote, transcribe, jobs and transcripts.
+- **APISIX gateway (M3).** Self-hosted data plane and etcd config store in-cluster, fronting `/v1` and `/mcp`. Key auth runs through forward-auth.
+- **API keys (M1).** Deterministic-lookup programmatic keys. Since T1, the dashboard mints them (shown once) and revokes them at `/settings/account`.
+- **Channel-scoped authorization (M1).** The user is the tenant. Keys carry `query`/`read`/`write` scopes and a channel allowlist (`programmatic_api_keys`, `api_key_channels`, audit table). The gateway checks the scope; the app checks channel access with `authorizeChannelAccess`.
+- **Cost governance (M1/M2).** Token engine plus a Redis pre-gate, two-phase authorize→capture; `402`/`429` are returned at the edge.
+- **MCP server (M4, extended in T4).** Thin, stateless JSON-RPC→REST shim with 13 tools over `/v1`; the caller's key is forwarded through the gateway. Keyless callers pay per call with x402. Listed in the MCP Registry as `io.llmexpert/transcription`.
 
-**Gaps — status after M1–M4:**
+**Added by the Transcription API (T1–T4):** collections with any-URL ingest and per-key metering (T1), a shared transcript cache with cross-tenant dedupe (T2), x402 USDC payments on Base mainnet for keyless transcribe and query (T3), and paid MCP via `_meta['x402/payment']` (T4). Captions-first transcription is built but blocked on a residential proxy.
+
+**Gaps — current status:**
 
 - **G1 · Redis — CLOSED.** In-cluster Redis backs the rate-limit windows, spend pre-gate, and idempotency store (M2/M3).
-- **G2 · Metering pipeline — PARTIAL.** Per-key token ledger (`TokenTransaction.api_key_id`) and live `GET /v1/usage` shipped; the usage→billing/Stripe rollup for an API tier is not wired yet.
+- **G2 · Metering pipeline — PARTIAL.** Per-key token ledger (`TokenTransaction.api_key_id`) and live `GET /v1/usage` shipped; keyless calls settle per request in USDC via x402 (T3). The usage→billing/Stripe rollup for an API tier is not wired yet.
 - **G3 · Data model — MOSTLY CLOSED.** `programmatic_api_keys`, `api_key_channels`, `programmatic_api_key_audit`, and `api_key_id` on `TokenTransaction` exist; a first-class Org/Account and Plan/Quota entity remain deferred.
 - **G4 · API robustness — CLOSED.** RFC 9457 problem+json, `Idempotency-Key`, cursor pagination, and size/timeout limits are implemented.
 - **G5 · Observability — PARTIAL.** Gateway-issued `X-Request-Id` correlates through to app logs and the problem `instance`; APISIX Prometheus metrics + access logs; an audit table exists. Full distributed tracing across Chat→Qdrant→OpenAI is still partial (see [`CHATCOPILOT_TELEMETRY.md`](./CHATCOPILOT_TELEMETRY.md)).
-- **G6 · Key lifecycle — PARTIAL.** Keys carry `is_active`/`expires_at` and an audit trail; self-serve issuance (show-once), rotation, and revocation UI/endpoints are not built (keys are provisioned directly for now).
+- **G6 · Key lifecycle — MOSTLY CLOSED.** Keys carry `is_active`/`expires_at` and an audit trail. Since T1 the dashboard mints keys (shown once) and revokes them; rotation is not built.
 - **G7 · Security posture — PARTIAL.** Edge rate-limit + spend pre-gate + a two-layer trust boundary (shared secret + NetworkPolicy) ship; Cloud Armor/WAF and RAG prompt-injection/exfiltration defenses remain deferred.
 - **G8 / G9 · Versioning-deprecation policy and SDK strategy — OPEN.** Only `/v1` exists; no SDK/CLI is built yet.
 
-**Deferred by design (next-milestone candidates):** Auth0 M2M / OIDC (B3 Phase 2), `document`/`website` source ingestion (DM1 — currently returns `501`), official SDKs + CLI, a developer portal, and a managed edge (Cloud Armor) for public launch.
+**Not built yet (next-milestone candidates):** Auth0 M2M / OIDC (API auth Phase 2), `document`/`website` source ingestion (DM1 — currently returns `501`), official SDKs + CLI, a developer portal, and a managed edge (Cloud Armor) for public launch.
 
-**Resolved decisions (rationale record — kept as the original decision log):**
+**Design decisions (rationale record):**
 
-- **B6 · MCP = a thin, stateless JSON-RPC→REST shim (for now).** Scope: expose a small set of **MCP tools** that map 1:1 onto existing `/v1` operations (`query_channel`, `list_channels`, `list_sources`, `get_source`, `add_source`, `get_usage`) — the shim translates MCP JSON-RPC ↔ REST and returns results as MCP content. Decisions: **(1)** **tools only** — no `resources`/`prompts`/`sampling`/subscriptions yet (reserved); **(2)** **stateless Streamable HTTP** transport (each request independent, no server-managed session / no SSE), so the shim is a plain stateless Deployment behind APISIX — **no session affinity, HPA-friendly**, which dissolves the stateful-vs-HPA concern; **(3)** **reuse the same key auth** — the MCP client presents the `/v1` API key; the shim forwards it so the *same* gateway auth, scopes (B4), rate-limit, and spend-cap (B5) apply — no MCP-native OAuth yet; **(4)** write tools (`add_source`) require the key's `write` scope, identical to REST. **Promote-to-full-MCP-server trigger:** need for resources/prompts/streaming/sampling or MCP-native OAuth — additive, becomes a dedicated stateful MCP service. See *MCP Shim* below.
-- **B5 · Cost governance = reuse the existing token engine + a Redis pre-gate.** Grounded in `rag-widget`: `tokenTrackingService.consumeTokens`/`consumeTokensWithMultiplier` is already an atomic (DB-transaction), `ModelPricing`-multiplier-aware engine with a **hard kill-switch already present** (`payment_required`/token-debt blocks consumption). So B5 is extend-not-build. Decisions: **(1)** reuse `tokenTrackingService` as the source of truth, add nullable **`api_key_id` on `TokenTransaction`** for per-key attribution; **(2)** enforce in the **native token unit** (the wallet + `ModelPricing` multipliers); **USD is a derived view** — so the key's spend cap is a **token-denominated period budget**, not USD; **(3)** **layered limits**: per-request max → per-key period budget (new on programmatic keys) → per-tenant wallet (`tokenBalance`); **(4)** **two-phase (authorize→capture):** APISIX + **Redis** pre-gate rejects exhausted/over-rate keys (`402`/`429`) *before* any LLM spend (this makes **Redis / gap G1 load-bearing**), then the app post-consumes via the token engine (Postgres = truth), reconciling Redis↔Postgres; **(5)** overshoot completes in-flight then blocks the **next** call via a **per-key `payment_required`-style** state; and the `User` read in `consumeTokens` gets a **`SELECT … FOR UPDATE` (row lock)** to be race-safe under agent concurrency. `402` = budget exhausted; `429` = rate limit. See *Cost Governance* below. *(Revises B4: key field `spend_cap_usd` → token period budget.)*
-- **B4 · Authorization = User-as-tenant + channel-scoped programmatic keys.** Grounded in the real `rag-widget` schema: there is **no Org/Tenant entity** (everything hangs off `user_id`), channels are single-owner, and authz is ad-hoc per-controller `where:{userId}` scoping. Decisions: **(1)** keep the **User as the tenant**, defer any Org (design the key's owner as an indirection so an Account can be layered later — a milestone change); **(2)** add a **new `programmatic_api_keys` table** rather than overloading the existing widget-locked `api_keys` (different semantics: origin-scoped widget key vs. channel-scoped programmatic key); **(3)** keys carry two scoping dimensions — **action scopes `query`/`read`/`write`** (shared with the Phase-2 Auth0 OAuth scopes) and a **channel allowlist defaulting to least-privilege** (explicit `api_key_channels`, opt-in "all owner channels"); **(4)** **deterministic key lookup** (`llm_live_<key_id>_<secret>`, indexed `key_id` + secret hash) — not the O(n) bcrypt scan the widget keys use; **(5)** **enforcement split** — the APISIX gateway checks the action scope + limits (coarse), the API service enforces channel ownership via a new shared `authorizeChannelAccess(principal, channelId, action)` helper (fine). See *Programmatic Authorization Model* below. *(Follow-on: gap **G3** — adds `programmatic_api_keys`, `api_key_channels`, `programmatic_api_key_audit` to the data model.)*
-- **B3 · API auth = self-issued API keys now; Auth0-for-API (M2M + device-code) as an additive Phase 2.** Rationale: keeping the gateway self-contained avoids a *second* layer integrating with Auth0 while the API is pre-launch (today only the app service calls Auth0). The gateway validates keys locally — no new Auth0 dependency, and B4's Auth0 scope modeling is deferred. It's not a lock-in: the gateway can later accept an Auth0 bearer *alongside* keys (the OpenAPI already lists both schemes), so Phase 2 is additive, not a migration. **Flip/Phase-2 trigger:** external/partner consumers or the need to see all authentications (website vs API, per-human) consolidated in the Auth0 dashboard. Real token shapes and the required Auth0 setup are captured in `docs/auth-phase2-reference.md`. Tenant scouting confirmed both Auth0 paths are greenfield (no M2M app, no device grant, no scopes defined) and the website is authorization-code + PKCE + refresh.
-- **B1 · Canonical API contract = OpenAPI 3.1 `/v1`, produced.** The draft contract lives at `openapi/openapi-v1.yaml` (rendered at `/openapi/`). It is the source of truth the SDK, gateway normalization, versioning, and contract tests derive from, and it already encodes the domain model (DM1/DM2), the auth schemes (B3), the RFC 9457 error contract, idempotency, pagination, and the usage/spend endpoint (B5). Living draft — it evolves as remaining blockers resolve, but the gating artifact now exists.
-- **B2 · Gateway = APISIX (Apache APISIX), self-hosted.** Chosen over Kong because the features needed for a metered public API — OSS OIDC/JWKS validation of Auth0 tokens, rich rate-limiting, and native dynamic API-key issuance — are all OSS in APISIX but Enterprise in Kong. **Data plane is self-hosted in-cluster** (data residency for customer content + keys, LLM-cost/abuse enforcement adjacent to the API, and MCP streaming under our control). **Control plane is deferred** to the launch milestone. **Flip condition:** if at launch we want a polished managed developer portal + analytics and to offload control-plane ops, revisit **Kong + Konnect** (hybrid) — but migrating gateways after routes/plugins/keys are written is the expensive path. **Cluster impact:** APISIX uses **etcd** as its config store, so it adds an etcd StatefulSet alongside the gateway Deployment (see *Kubernetes Deployment Architecture*). MCP stays a separate self-controlled service (B6), not an APISIX plugin.
+- **MCP = a thin, stateless JSON-RPC→REST shim.** Scope: expose a small set of **MCP tools** that map 1:1 onto existing `/v1` operations (`query_channel`, `list_channels`, `list_sources`, `get_source`, `add_source`, `get_usage`) — the shim translates MCP JSON-RPC ↔ REST and returns results as MCP content. Decisions: **(1)** **tools only** — no `resources`/`prompts`/`sampling`/subscriptions yet (reserved); **(2)** **stateless Streamable HTTP** transport (each request independent, no server-managed session / no SSE), so the shim is a plain stateless Deployment behind APISIX — **no session affinity, HPA-friendly**, which dissolves the stateful-vs-HPA concern; **(3)** **reuse the same key auth** — the MCP client presents the `/v1` API key; the shim forwards it so the *same* gateway auth, scopes, rate-limit, and spend-cap apply — no MCP-native OAuth yet; **(4)** write tools (`add_source`) require the key's `write` scope, identical to REST. **Promote-to-full-MCP-server trigger:** need for resources/prompts/streaming/sampling or MCP-native OAuth — additive, becomes a dedicated stateful MCP service. M4 shipped these six tools; T4 extended the shim to 13 (transcription, collections and x402-paid calls) on the same design. See *MCP Shim* below.
+- **Cost governance = reuse the existing token engine + a Redis pre-gate.** Grounded in `rag-widget`: `tokenTrackingService.consumeTokens`/`consumeTokensWithMultiplier` is already an atomic (DB-transaction), `ModelPricing`-multiplier-aware engine with a **hard kill-switch already present** (`payment_required`/token-debt blocks consumption). So cost governance is extend-not-build. Decisions: **(1)** reuse `tokenTrackingService` as the source of truth, add nullable **`api_key_id` on `TokenTransaction`** for per-key attribution; **(2)** enforce in the **native token unit** (the wallet + `ModelPricing` multipliers); **USD is a derived view** — so the key's spend cap is a **token-denominated period budget**, not USD; **(3)** **layered limits**: per-request max → per-key period budget (new on programmatic keys) → per-tenant wallet (`tokenBalance`); **(4)** **two-phase (authorize→capture):** APISIX + **Redis** pre-gate rejects exhausted/over-rate keys (`402`/`429`) *before* any LLM spend (this makes **Redis / gap G1 load-bearing**), then the app post-consumes via the token engine (Postgres = truth), reconciling Redis↔Postgres; **(5)** overshoot completes in-flight then blocks the **next** call via a **per-key `payment_required`-style** state; and the `User` read in `consumeTokens` gets a **`SELECT … FOR UPDATE` (row lock)** to be race-safe under agent concurrency. `402` = budget exhausted; `429` = rate limit. See *Cost Governance* below. *(Revised the authorization design: key field `spend_cap_usd` → token period budget.)*
+- **Authorization = User-as-tenant + channel-scoped programmatic keys.** Grounded in the real `rag-widget` schema: there is **no Org/Tenant entity** (everything hangs off `user_id`), channels are single-owner, and authz is ad-hoc per-controller `where:{userId}` scoping. Decisions: **(1)** keep the **User as the tenant**, defer any Org (design the key's owner as an indirection so an Account can be layered later — a milestone change); **(2)** add a **new `programmatic_api_keys` table** rather than overloading the existing widget-locked `api_keys` (different semantics: origin-scoped widget key vs. channel-scoped programmatic key); **(3)** keys carry two scoping dimensions — **action scopes `query`/`read`/`write`** (shared with the Phase-2 Auth0 OAuth scopes) and a **channel allowlist defaulting to least-privilege** (explicit `api_key_channels`, opt-in "all owner channels"); **(4)** **deterministic key lookup** (`llm_live_<key_id>_<secret>`, indexed `key_id` + secret hash) — not the O(n) bcrypt scan the widget keys use; **(5)** **enforcement split** — the APISIX gateway checks the action scope + limits (coarse), the API service enforces channel ownership via a new shared `authorizeChannelAccess(principal, channelId, action)` helper (fine). See *Programmatic Authorization Model* below. *(Follow-on: gap **G3** — adds `programmatic_api_keys`, `api_key_channels`, `programmatic_api_key_audit` to the data model.)*
+- **API auth = self-issued API keys now; Auth0-for-API (M2M + device-code) as an additive Phase 2.** Rationale: keeping the gateway self-contained avoids a *second* layer integrating with Auth0 while the API is pre-launch (today only the app service calls Auth0). The gateway validates keys locally — no new Auth0 dependency, and Auth0 scope modeling is deferred. It's not a lock-in: the gateway can later accept an Auth0 bearer *alongside* keys (the OpenAPI already lists both schemes), so Phase 2 is additive, not a migration. **Flip/Phase-2 trigger:** external/partner consumers or the need to see all authentications (website vs API, per-human) consolidated in the Auth0 dashboard. Real token shapes and the required Auth0 setup are captured in `docs/auth-phase2-reference.md`. Tenant scouting confirmed both Auth0 paths are greenfield (no M2M app, no device grant, no scopes defined) and the website is authorization-code + PKCE + refresh.
+- **Canonical API contract = OpenAPI 3.1 `/v1`.** The draft contract lives at `openapi/openapi-v1.yaml` (rendered at `/openapi/`). It is the source of truth the SDK, gateway normalization, versioning, and contract tests derive from, and it already encodes the domain model (DM1/DM2), the auth schemes, the RFC 9457 error contract, idempotency, pagination, and the usage/spend endpoint. It evolves with each milestone; T1–T4 added the collections, transcription and x402 paths.
+- **Gateway = APISIX (Apache APISIX), self-hosted.** Chosen over Kong because the features needed for a metered public API — OSS OIDC/JWKS validation of Auth0 tokens, rich rate-limiting, and native dynamic API-key issuance — are all OSS in APISIX but Enterprise in Kong. **Data plane is self-hosted in-cluster** (data residency for customer content + keys, LLM-cost/abuse enforcement adjacent to the API, and MCP streaming under our control). **Control plane is deferred** to the launch milestone. **Flip condition:** if at launch we want a polished managed developer portal + analytics and to offload control-plane ops, revisit **Kong + Konnect** (hybrid) — but migrating gateways after routes/plugins/keys are written is the expensive path. **Cluster impact:** APISIX uses **etcd** as its config store, so it adds an etcd StatefulSet alongside the gateway Deployment (see *Kubernetes Deployment Architecture*). MCP stays a separate self-controlled service, not an APISIX plugin.
 
 - **DM1 · Domain boundary — generic `Source`, not per-type endpoints.** A channel holds `Source` members discriminated by `type` (`video` now; `document`, `website` reserved). The retrieval core (query) is source-agnostic; only ingestion input and citation provenance are polymorphic. Ships video-only today; new types are additive, never breaking. Reflected in `openapi/openapi-v1.yaml`. *(Follow-on: the data model gap **G3** must add a generalized `Source` entity replacing the video-specific one.)*
 - **DM2 · Container stays `Channel`.** "Channel" is video-flavored but is kept as the container name for product continuity — renaming would cascade through the existing data model and dashboard for little gain while it still holds mixed sources. Revisit at a milestone, not now.
@@ -50,31 +52,47 @@
 - **D2 · `Ingress → Chat Copilot` exposes Chat directly** — programmatic (ideally all) access should be mediated by the API/gateway. Flag as possible exposure.
 - **D3 · "API Service — business logic only"** contradicts it also serving the Dashboard UI (`:3001`) and the session `/api` path.
 
-All six blockers cleared and were delivered across milestones M1–M4 — the gate is behind us.
+The programmatic layer is live on the Vultr k3s node: six core features from M1–M4, extended by the Transcription API (T1–T4) with collections, a transcript cache, x402 payments and paid MCP. As of 2026-10-20.
 
 ```mermaid
 graph LR
-    subgraph "Blockers — resolved & shipped"
-        B1[B1 · OpenAPI /v1 contract ✓ M1]
-        B2[B2 · Gateway = APISIX ✓ M3]
-        B3[B3 · API auth = keys now ✓ M1]
-        B4[B4 · Authz = channel-scoped keys ✓ M1]
-        B5[B5 · Cost governance = token engine ✓ M1/M2]
-        B6[B6 · MCP = thin REST shim ✓ M4]
+    Clients[Agents · scripts · MCP clients]
+
+    subgraph "Programmatic layer — live"
+        GW[APISIX gateway + etcd<br/>fronts /v1 and /mcp]
+        MCP[MCP server · stateless shim<br/>13 tools · listed in the MCP Registry]
+        API["/v1 REST · OpenAPI 3.1 contract<br/>read · query · write"]
+        KEYS[API keys<br/>self-serve from the dashboard]
+        AUTHZ[Channel-scoped keys<br/>query · read · write scopes]
+        COST[Cost governance<br/>token engine + Redis pre-gate · 402 / 429]
     end
 
-    B1 --> SHIPPED
-    B2 --> SHIPPED
-    B3 --> SHIPPED
-    B4 --> SHIPPED
-    B5 --> SHIPPED
-    B6 --> SHIPPED
+    subgraph "Added by the Transcription API (T1–T4)"
+        COLL[Collections + any-URL ingest<br/>quote · transcribe · jobs]
+        CACHE[Shared transcript cache<br/>cross-tenant dedupe]
+        X402[x402 · USDC on Base mainnet<br/>keyless pay-per-call]
+        PMCP[Paid MCP<br/>x402 via _meta]
+    end
 
-    SHIPPED["/v1 + gateway + shim<br/>built and deployed to Vultr"] --> NEXT["Next milestone:<br/>M2M · doc/website · SDK/CLI"]
+    NEXT["Not built yet:<br/>Auth0 M2M · document/website sources · SDK/CLI"]
+
+    Clients -->|/v1| GW
+    Clients -->|/mcp| GW
+    GW -->|/mcp| MCP
+    MCP -->|forwards the key| GW
+    GW -->|/v1| API
+    GW --- KEYS
+    GW --- AUTHZ
+    GW --- COST
+    API --- COLL
+    API --- CACHE
+    GW --- X402
+    MCP --- PMCP
+    API -.-> NEXT
 
     classDef done stroke:#2f9e44,stroke-width:2px,color:#2b8a3e;
     classDef next stroke:#4a9eff,stroke-width:2px,stroke-dasharray:5 5;
-    class B1,B2,B3,B4,B5,B6,SHIPPED done;
+    class GW,MCP,API,KEYS,AUTHZ,COST,COLL,CACHE,X402,PMCP done;
     class NEXT next;
 ```
 
@@ -221,7 +239,7 @@ sequenceDiagram
 
 ## Programmatic Auth — API Keys (shipped) / M2M (Phase 2)
 
-**Status:** the **API-key** path is implemented and live (M1/M3) — the gateway verifies a key via forward-auth against the app's deterministic key lookup. The **OAuth2 M2M (Auth0)** path is the deferred **Phase 2** (not yet built); it is drawn below as the eventual second scheme the gateway will accept alongside keys.
+**Status:** the **API-key** path is implemented and live (M1/M3) — the gateway verifies a key via forward-auth against the app's deterministic key lookup. Since T3 the gateway also accepts two keyless credentials: a **collection token** (`Authorization: Bearer ct_…`, returned once by `transcribe` or `create_collection`) for status and transcript reads, and an **x402 payment** (USDC on Base) for pay-per-call transcribe and collection query. The **OAuth2 M2M (Auth0)** path is still the deferred **Phase 2** (not yet built; any other bearer token is ignored); it is drawn below as a future scheme the gateway would accept alongside these.
 
 The PKCE flow above **does not apply to programmatic clients** — PKCE presumes a human at a browser performing an interactive redirect and consent. Take away the user and the redirect and PKCE has nothing to protect. It also stores the refresh token in an HttpOnly cookie and the access token in memory (both browser constructs), so it is physically unusable headless anyway.
 
@@ -597,7 +615,7 @@ graph TB
 
 ## Programmatic Authorization — Key & Scoping Model (implemented)
 
-The B4 authorization model, **implemented in M1** as the `programmatic_api_keys`, `api_key_channels`, and `programmatic_api_key_audit` tables. Grounded in the real `rag-widget` schema (no Org entity; the **User is the tenant**; channels are single-owner). A programmatic key is owned by a user and carries two independent scoping dimensions:
+The authorization model, **implemented in M1** as the `programmatic_api_keys`, `api_key_channels`, and `programmatic_api_key_audit` tables. Grounded in the real `rag-widget` schema (no Org entity; the **User is the tenant**; channels are single-owner). A programmatic key is owned by a user and carries two independent scoping dimensions:
 
 - **Action scopes** — `query` / `read` / `write` (shared with the Phase-2 Auth0 OAuth scopes).
 - **Channel scope** — a **least-privilege allowlist** (`api_key_channels`), or an opt-in `all_channels` flag for all of the owner's channels.
@@ -621,7 +639,7 @@ erDiagram
         enum scopes "array of query|read|write"
         boolean all_channels "true bypasses allowlist"
         int rate_limit_per_minute
-        int token_budget_period "B5 spend cap — native tokens; USD derived"
+        int token_budget_period "spend cap — native tokens; USD derived"
         boolean is_active
         timestamp expires_at
         timestamp last_used_at
@@ -669,7 +687,7 @@ graph LR
 
 ## Cost Governance — Spend Caps & Kill-Switch (implemented)
 
-**Implemented in M1 (DB-based) + M2 (Redis pre-gate).** B5 reuses the existing token engine rather than building new. `tokenTrackingService` already meters against a prepaid **token wallet** (`User.tokenBalance`), applies `ModelPricing` multipliers, and **already has a kill-switch** — `payment_required` (token debt) blocks consumption. B5 extends it to the programmatic path and adds a fast pre-gate for agent concurrency.
+**Implemented in M1 (DB-based) + M2 (Redis pre-gate).** Cost governance reuses the existing token engine rather than building new. `tokenTrackingService` already meters against a prepaid **token wallet** (`User.tokenBalance`), applies `ModelPricing` multipliers, and **already has a kill-switch** — `payment_required` (token debt) blocks consumption. It extends that engine to the programmatic path and adds a fast pre-gate for agent concurrency.
 
 **Two-phase enforcement (authorize → capture):**
 - **Pre-gate (APISIX + Redis):** a fast counter check rejects keys that are already over budget (`402`) or over rate (`429`) **before** any LLM spend. This is what makes **Redis (gap G1) load-bearing**.
@@ -703,9 +721,9 @@ graph LR
 
 ## MCP Shim — Thin JSON-RPC→REST (implemented)
 
-**Implemented and deployed in M4** (`mcp-shim/` in the `rag-widget` repo; live at `https://llmexpert.io/mcp`). The B6 decision: MCP is a **thin, stateless shim** that exposes a small set of tools mapping 1:1 onto `/v1`, not a full MCP server (yet). It translates an MCP tool call into a REST call, forwarding the **same API key** back through the gateway, so all the `/v1` auth, scopes, rate-limits, and spend-caps apply unchanged.
+**Implemented and deployed in M4** (`mcp-shim/` in the `rag-widget` repo; live at `https://llmexpert.io/mcp`). MCP is a **thin, stateless shim** whose tools map 1:1 onto `/v1`, not a full MCP server. T4 extended it from 6 to 13 tools and added keyless, x402-paid calls; it is listed in the MCP Registry as `io.llmexpert/transcription`. It translates an MCP tool call into a REST call, forwarding the **same API key** back through the gateway, so all the `/v1` auth, scopes, rate-limits, and spend-caps apply unchanged.
 
-**Why thin + stateless wins here:** using **stateless Streamable HTTP** (each request independent, no server-managed session, no SSE) means the shim is a plain Deployment with **no session affinity — HPA-friendly**, which removes the stateful-vs-HPA conflict that made MCP a blocker. Tools only; `resources`/`prompts`/`sampling`/subscriptions and MCP-native OAuth are reserved. **Promote to a full (stateful) MCP server** only when those are actually needed.
+**Why thin + stateless wins here:** using **stateless Streamable HTTP** (each request independent, no server-managed session, no SSE) means the shim is a plain Deployment with **no session affinity — HPA-friendly**, which avoids the conflict between a stateful MCP server and autoscaling. Tools only; `resources`/`prompts`/`sampling`/subscriptions and MCP-native OAuth are reserved. **Promote to a full (stateful) MCP server** only when those are actually needed.
 
 **Tool → endpoint mapping:**
 - `query_channel` → `POST /v1/query` (scope: `query`)
@@ -913,7 +931,7 @@ graph LR
 
 **Does the gateway have to live in the cluster?** No — but co-locating it is the right default for now. NGINX being in-cluster doesn't *force* the gateway there; they're different edges. The tradeoff:
 
-- **Option A — In-cluster, self-hosted APISIX (chosen — B2).** One internal hop from the API service, fits the existing GitOps/k8s ops model, and keeps **MCP streaming (SSE / long-lived JSON-RPC) under your control**. Portable, no lock-in. You own upgrades/HA/scaling, plus an **etcd** StatefulSet for APISIX config.
+- **Option A — In-cluster, self-hosted APISIX (chosen).** One internal hop from the API service, fits the existing GitOps/k8s ops model, and keeps **MCP streaming (SSE / long-lived JSON-RPC) under your control**. Portable, no lock-in. You own upgrades/HA/scaling, plus an **etcd** StatefulSet for APISIX config.
 - **Option B — GCP-managed edge.** **Cloud Load Balancing + Cloud Armor** in front of the cluster add global anycast, DDoS, and WAF *before* traffic reaches the cluster. **Google Cloud API Gateway** (managed Envoy) is cheap for stateless REST + keys but weak on streaming — a poor fit for MCP. **Apigee** adds monetization + a developer portal, but is heavy and likely premature.
 
 **Recommended path is layered, not either/or:** run the gateway in-cluster now; when the programmatic surface goes public, add Cloud LB + Cloud Armor *in front* for DDoS/WAF without pulling the gateway logic out of the cluster. Even under Option B, keep the **MCP adapter as a service you control** — don't force long-lived MCP connections through a stateless managed REST gateway.
