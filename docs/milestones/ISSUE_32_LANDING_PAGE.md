@@ -353,3 +353,11 @@ it; its report is under `docs/review/issue-32-p1/`.
 **Not verified:**
 - That the MCP Registry link renders the listing. It returns 200 per the planner; the reviewer's lookup timed out.
 - The live demo widgets after deploy, which depend on the build-time `NEXT_PUBLIC_DEMO_WIDGET_*` values.
+
+## §1.7 Review artifacts (recorded by the planner, 2026-10-21 19:29Z)
+
+Reviewer artifacts committed docs-only as **7f48989** on `feat/issue32-api-mcp` (electric-landing-page-template). Planner check:
+parent 7090828, 13 files (+214), all under `docs/review/issue-32-p1/`: 5 text files plus 8 screenshots (phone and desktop of hero,
+developers, pricing, docs). Code head stays **7090828**. The repo-root `docs/` is outside `app/`, so it is not in the static export.
+The clearance verdict is the reviewer's and lead's record. Next: the lead shows the owner the screenshots (including the kept h1,
+R4) before any frontend image build.
