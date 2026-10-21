@@ -68,4 +68,161 @@ keep values in tokens so they are cheap to tune.
 
 **Hard stops:** as in culture. No deploy and no push. The owner sees screenshots before deploy.
 
-## §1 Planner
+## §1 Planner (read-only at rag-widget origin/main d10aa22, 2026-10-21)
+
+### 1.1 Inventory: flat backgrounds that bypass the tokens
+
+**Short answer: there are no hard-coded flat-black page backgrounds.** The flatness comes from the tokens themselves.
+- **`main.css` retints the scales.** `@theme` at `public/css/main.css:~95-130` re-points Tailwind's **zinc** and **gray** scales at
+  the chroma-0 neutrals: 950 = background 0.08, 900 = card 0.11, 800 = muted 0.18, 400 = muted text 0.6, …
+  - So every `dark:bg-zinc-9xx`, `dark:bg-gray-8xx` and `dark:text-zinc-400` in views is already on-token.
+  - Retinting the neutral tokens **and those two scales** reaches every page at once.
+- **Grep** of `src/views` and `src/components` for `bg-black`, `bg-neutral-`, `bg-slate-`, `bg-stone-`, `bg-[#…]`,
+  `bg-[rgb…]`, `bg-[oklch…]`, and for inline `background:` / `backgroundColor:` with hex, rgb or black, finds only **modal scrims**:
+  - `bg-black/50` at `DeveloperApiKeys.tsx:300,373,409`, `userApiKeys/index.tsx:395`, `AddContentModal.tsx:264`,
+    `ProgrammaticApiKeys.tsx:328,376,417`, `WidgetApiKeys.tsx:236,283,324`, `widgets/index.tsx:492,687,781`;
+  - `bg-black/30` at `sidebar-layout.tsx:28`, `stacked-layout.tsx:28`.
+  These dim the page behind a dialog. **Leave them**, as they are correct as black-alpha.
+- There is no other CSS file (`public/css/main.css` is the only one).
+- **What actually paints the page** (`sidebar-layout.tsx`, used by `DashboardLayout.tsx:140`):
+  - root `:61`: `dark:bg-zinc-900 dark:lg:bg-zinc-950`;
+  - sidebar column `:63`: `dark:bg-sidebar`;
+  - the big content panel `:82`: `dark:lg:bg-card dark:lg:shadow-none dark:lg:ring-border`, opaque.
+  The panel covers the whole main area at desktop width, so **any backdrop behind it is invisible** unless the panel becomes
+  translucent (D2).
+- **There is no Catalyst card primitive.** Cards are hand-rolled `div`s in views, e.g. `bg-white dark:bg-zinc-900 rounded-lg border
+  …` at `settings/account.tsx:470-473`. Counts of `dark:bg-zinc-900|800` / `dark:bg-gray-800|900` in the five owner pages:
+  - `dashboard/index.tsx` 12;
+  - `settings/account.tsx` 9, `DeveloperApiKeys.tsx` 4, `billing.tsx` 2;
+  - `channels/detail.tsx` 4, `channels/index.tsx` 2;
+  - `collections/index.tsx` 1.
+  The lit-edge treatment reaches them only by a class on each container (D3).
+- **Popovers:** `dropdown.tsx:41` and `listbox.tsx:92` use `dark:bg-zinc-800/75 backdrop-blur-xl`; `dialog.tsx:41` has its own
+  panel.
+- **Reference correction.** The landing page's depth is not a dot field. It is a masked `bg-primary` corner radial (opacity 0.75)
+  plus a `grade.png` texture (`electric-landing-page-template/app/page.tsx`), and `.hero-glow`. `hero.tsx` has no dot or grid code.
+  - Don't copy `grade.png`. A new root asset would route to the **frontend** service in prod: the ingress sends only listed static
+    paths to api-service (#32 §1.1).
+  - Do the texture in pure CSS.
+
+### 1.2 Decisions
+
+- **D1 Tokens: tinted ladder, hue 255, low chroma.** Starting values, tuned at the owner checkpoint. Token names unchanged.
+  - Surfaces:
+    - `--background` 0.12 0.014
+    - `--sidebar` 0.145 0.016
+    - `--card` 0.165 0.018
+    - `--popover` 0.19 0.018
+    - `--secondary` and `--input` 0.20 0.016
+    - `--muted` and `--sidebar-accent` 0.23 0.016
+    - `--border` and `--sidebar-border` 0.30 0.022
+  - Text:
+    - `--foreground` and the card, popover and sidebar foregrounds 0.95 0.006
+    - `--secondary-foreground` 0.86 0.01
+    - `--muted-foreground` **0.70** 0.018 (up from 0.6)
+  - Blue tokens: `--primary`, `--accent` and `--ring` stay as they are.
+  - The `@theme` zinc and gray retint follows the ladder, same hue:
+    - 950 = background, 900 = card, 800 = muted, 700 = border (0.30), 600 ≈ 0.40;
+    - **500 = 0.60** (up from 0.5: it is used as text, see 1.3), 400 = muted-foreground (0.70), 300 0.80, 200 0.88, 100 0.95,
+      50 0.985;
+    - chroma about 0.016 for ≤ 600, about 0.008 for 500–300, about 0.004 above.
+  - These are the first knobs to tune at the checkpoint.
+- **D2 Backdrop.**
+  - Add one `aria-hidden` `div.app-backdrop` as the first child of the `relative isolate` root in `sidebar-layout.tsx:61`, styled in
+    `main.css`:
+    - `position: fixed; inset: 0; z-index: -10; pointer-events: none`;
+    - a top-weighted radial of `--primary` at **≤ 0.15** alpha at its peak (the 1.3 contrast cap);
+    - a dot texture `radial-gradient(oklch(1 0 0 / 0.035) 1px, transparent 1px)` at about 24px, faded downward with a
+      `mask-image` linear gradient.
+  - No animation at all (so nothing to gate on `prefers-reduced-motion`), no image, no `backdrop-filter` on the page panel (it
+    repaints on scroll).
+  - The root's `dark:bg-zinc-900 dark:lg:bg-zinc-950` becomes `dark:bg-background` so the layer sits on the background.
+  - The content panel (`:82`) becomes **translucent**, e.g. `dark:lg:bg-card/70` or a `color-mix` utility, so the glow reads through
+    at the top. On phone there is no panel, so the backdrop shows behind content directly.
+  - `stacked-layout.tsx` is not used by `DashboardLayout`. Leave it.
+- **D3 Layered surfaces: one `.surface` utility in `main.css`.**
+  - It sets:
+    - the `--card` background with a very subtle top-to-bottom gradient (card to about −0.01 L);
+    - `1px solid var(--border)`;
+    - an inset top highlight, `inset 0 1px 0 0 oklch(1 0 0 / 0.06)` (the lit edge);
+    - a soft shadow, `0 1px 2px oklch(0 0 0 / 0.4), 0 12px 32px -16px oklch(0 0 0 / 0.7)`.
+    Values live as custom properties (`--surface-highlight`, `--surface-shadow`) for cheap tuning.
+  - A `.surface-raised` variant uses `--popover`.
+  - Apply it:
+    - the desktop content panel (`sidebar-layout.tsx:82`);
+    - the hand-rolled card containers in the **five owner pages** (`dashboard/index.tsx`, `channels/index.tsx`,
+      `channels/detail.tsx`, `collections/index.tsx`, `settings/account.tsx` + `settings/components/DeveloperApiKeys.tsx`);
+    - `.surface-raised` on the dropdown, listbox and dialog panels (`dropdown.tsx:41`, `listbox.tsx:92`, `dialog.tsx:41`).
+  - Class additions only, with no layout change. Other pages get the tint from D1 now and can take `.surface` later.
+  - This is the "per-page edit" §0 allows, because those cards are not a shared primitive.
+- **D4 Sidebar plane.** The sidebar column (`sidebar-layout.tsx:63`) gets:
+  - a subtle vertical gradient (`--sidebar` to about +0.015 L at the top);
+  - a right edge, `border-r` `--sidebar-border`, plus a 1px inner highlight.
+  The mobile drawer panel (`:34`) gets the same.
+- **D5 Accent.** The active nav already has a blue indicator bar (`sidebar.tsx:110-113`, `dark:bg-primary`).
+  - Add a faint blue tint to the active item's background: `--sidebar-accent` mixed with about 12% `--primary`, as its own token
+    `--sidebar-accent-active` or similar.
+  - Focus rings already use `--ring` (blue).
+  - **Page-heading accent is deferred to the owner checkpoint.** Don't add one before the owner sees the rest.
+  - No blue on body text.
+
+### 1.3 AA contrast pairs (computed in OKLab → linear sRGB, WCAG relative luminance; D1 values)
+
+| Pair | Ratio | Need |
+|---|---|---|
+| foreground on background / sidebar / card / popover / muted | 17.6 / 17.1 / 16.7 / 16.0 / 14.6 | 4.5 |
+| muted-foreground (= zinc-400) on background / card / popover / muted | 7.6 / 7.2 / 6.9 / 6.3 | 4.5 |
+| secondary-foreground on secondary | 11.8 | 4.5 |
+| zinc-500 text (`dark:text-zinc-500` ×7, `dark:text-gray-500` ×8) on card / background | 4.50 / 4.74 | 4.5 |
+| primary-foreground on primary (buttons; unchanged) | 4.52 | 4.5 |
+| blue-400 links on card / background | 6.0 / 6.3 | 4.5 |
+| ring on card / background (focus, UI) | 5.3 / 5.6 | 3 |
+| foreground / muted-foreground / zinc-500 on background + glow peak at 0.15 | 16.1 / 7.0 / 4.36 | 4.5 |
+| border on card / background (hairlines) | 1.4 / 1.5 | see note |
+
+**Today's values for comparison:** muted-foreground on card 5.18, on muted 4.76; **zinc-500 text on card 3.41 (fails AA today)**;
+border on card 1.13.
+
+Notes:
+- **zinc-500 as body text is marginal** even at D1 (4.50 on card, 4.36 at the glow peak).
+  - Its uses: `dark:text-zinc-500`/`gray-500` ×15 and `dark:text-zinc-600` ×4 (fails; probably disabled text). The builder lists
+    them.
+  - Where one is body text sitting over the glow area, move it to `zinc-400`. Where it is disabled or placeholder text it is exempt.
+  - The builder re-runs the table on the final tuned values.
+- **Hairline borders are decorative** (1.4:1), as today. Controls are identified by their fill and the blue focus ring (≥5.3:1),
+  not their border.
+  - Raising every border to 3:1 would make the UI bright-lined, against the brief.
+  - **Lead's call** whether WCAG 1.4.11 must hold for input borders here. If yes, only `--input`'s border becomes about 0.45 L.
+- The builder adds `scripts/contrast-check` **only if trivial**. Otherwise they paste this table recomputed with the same formula in
+  the hand-off. The planner's script is in the planner's scratchpad and can be pasted on request.
+
+### 1.4 Tests, bar, checkpoint, files
+
+- **Tests that pin classes:** `widgetsChannelFilter.test.tsx:162,181,194` and `widgetsEmptyState.test.tsx:135` pin
+  `border-blue-500`, which is untouched by D1–D5. No test pins `bg-zinc-*`, `bg-card` or `bg-sidebar` (grep of `tests/`). Expect no
+  test edits; list any that turn up.
+- **Bar:**
+  - full jest `--maxWorkers=2` with `NODE_OPTIONS=--max-old-space-size=2048`, 0 failed;
+  - lint 0 errors, no new warnings over 1167;
+  - tsc 0;
+  - `npm run build` 0.
+  Heavy-verify slot via the lead. Stage named paths only.
+- **Owner checkpoint (from §0).** After D1, D2, D4 and the D3 panel treatment land on the shell, **stop before the per-page `.surface`
+  pass**:
+  - capture Dashboard, YouTube channels, one channel detail, API Transcriptions and Settings at 390 px and 1440 px;
+  - hand them to the lead and wait.
+  - Capture method: the builder's choice. The local dev server needs auth, so use the existing compose or dev recipe without real
+    secrets (memory `compose-without-real-secrets`), or a mocked-auth harness. Say which.
+- **Files:**
+  - `public/css/main.css`;
+  - `src/components/sidebar-layout.tsx`, `sidebar.tsx` (D5 only if the token is not enough), `dropdown.tsx`, `listbox.tsx`,
+    `dialog.tsx`;
+  - the five owner pages' card containers (class additions).
+  Not `stacked-layout.tsx`, `widget/`, `widget-vanilla/`, chat-copilot, the landing repo, or any logic, route or API code.
+
+**Not verified by the planner:**
+- No visual check. The values are computed, not seen.
+- Whether every hand-rolled card in the five pages is a single container.
+- The zinc-500/600 uses' roles (body vs disabled).
+- How the translucent panel looks over the glow at 1440 px.
+
