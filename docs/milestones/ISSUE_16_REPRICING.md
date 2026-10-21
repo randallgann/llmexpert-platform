@@ -175,3 +175,19 @@ collection-query 402 → `amount "20000"`; `PRICE_*` env absent on the Deploymen
 - **D4 accepted.**
 - **Live env checked by the lead:** the api-service Deployment has no `PRICE_*` env, so the new defaults are what ships. §1's
   "not verified" on that point is closed.
+
+## §4 Builder hand-off verified (planner, 2026-10-21 15:3xZ)
+
+Builder head **da8b9b5** on `feat/issue16-repricing` (one commit; to the reviewer as qitem-20261021153115-f5e3ded2). Planner checks,
+read-only: e8351dc is an ancestor; 27 files, +287/−243, nothing under `database/`, `kubernetes/`, chat-copilot or the transcriptor.
+`DEFAULT_PRICING` = 10_000 / 30_000 / 20_000 / 20_000. D4 mechanism: `route?: 'channel' | 'collection'` replaces `billing`; the
+three collection-route callers pass `'collection'`, `publicCaller` requires it; the token branch is gone (no
+`consumeTokensWithMultiplier`/`modelId` left in `v1QueryService`). Shim: `$0.01/min standard, $0.03/min whisper`, query_channel and
+query_collection `$0.02 flat per call`, 0.2.2 in `SERVER_VERSION`, `package.json`, both lockfile entries, `server.json`.
+
+**Accepted builder detail (ruling R1):** the flat debit's description is `v1 collection query <id>` for any `kind='collection'`
+row on either route, and `v1 channel query <id>` for a plain channel. Reason: `collectionController.ts:16` counts a collection's
+queries by the `v1 collection query ` prefix, so a collection queried through `/v1/query` still counts on the dashboard. No other
+reader of the description found by grep in `src/`.
+
+Builder-reported bar (not rerun by the planner): jest 2173 / 13 / 0 (baseline 2159/13/0), root lint/tsc/build and mcp-shim green.
