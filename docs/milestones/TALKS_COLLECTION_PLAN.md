@@ -380,3 +380,25 @@ are owner-gated as in §0.
    into 0.3.0.
 10. **Test success bar:** **Recommend** judging the 30-day test on ≥50 unique callers, ≥10 repeat callers and ≥5 paying
     callers. Below that, keep the collection queryable but stop the refresh work.
+
+## §6 Owner decisions (2026-10-21, in the lead's pane: "go with the recommendations")
+
+All ten §5 recommendations are adopted:
+1. Public covers **queries only**. `get_transcript`, `list_sources`, `get_source` and `get_status` stay owner-only; public answers carry
+   excerpts of ≤400 chars with video URL and start time.
+2. A dedicated **"LLMExpert Talks"** account owns the house collection; an admin credit grant covers the list-price ingest debit. The owner
+   creates the account (the rig does not create accounts or handle its credentials).
+3. TC3 **may change chat-copilot**: an optional, additive `contentIds` filter on the chat request.
+4. **$0.02** per `search_talks` call (`PRICE_PUBLIC_QUERY_USD`); free allowance 20/day per keyed account, 3/day per IP keyless, global
+   500/day; private-collection queries stay $0.05.
+5. The §3 source set and selection rule (drop <10 min, keynote-only and highlight clips; top-N by views; CSV reviewed before ingest;
+   AGNTCon + MCPCon added if its channel is confirmed; re:Invent and KubeCon NA via the refresh path).
+6. `curate.ts` runs in-cluster by `kubectl exec` with the API pod's existing `YOUTUBE_API_KEY`; the key is never copied.
+7. **TC0 pilot approved**: 20 talks, ≈45 MB proxy, owner-run, Webshare usage read before and after.
+8. Full ingest approved **after TC0**, re-projected from the pilot's measurement, hard stop at 3.5 GB measured proxy use. The lead brings
+   the re-projection to the owner before the run.
+9. Directories after TC3 is live: official MCP Registry at 0.3.0 (folds in the 0.2.1 republish), Smithery, Glama (DNS claim); PulseMCP
+   skipped while paused. Every submission is done by the owner, in chat, at that time.
+10. 30-day success bar: ≥50 unique callers, ≥10 repeat callers, ≥5 paying callers.
+
+Unchanged: deploys, migrations on real databases, ingest runs and submissions each need the owner's word when they come up.
