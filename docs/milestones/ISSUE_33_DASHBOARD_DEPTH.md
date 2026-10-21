@@ -405,3 +405,31 @@ The owner looked at the round-3 screenshots of `720cd08` and said: "this is good
   - the screenshots at 390 and 1440 px, which go to the owner;
   - Catalyst badge text-on-tint contrast for the zinc "Not processed" and "Videos" badges (that pair is unchanged from #30);
   - the `--surface-edge` top border (non-text, decorative).
+
+## §8 R7: input border corrected (planner, 2026-10-21 22:0xZ; the reviewer's R1 concern)
+
+**The error is mine (R1, §2).** I proved `--input-border` oklch(0.52 0.02 255) against the `--input` fill. But Catalyst
+Input, Textarea, Select and Listbox fill with `dark:bg-white/5` (input.tsx:81, textarea.tsx:41, select.tsx:44,
+listbox.tsx:60), a translucent white over whatever surface is behind them. The reviewer flagged it, and the builder
+confirmed it. I recomputed it the same way (sRGB-encoded compositing, white/5 over each base); the builder's figures match mine to the second
+decimal.
+
+The border against the white/5 fill, on each base:
+
+| border L (C 0.02, h 255) | bare glow peak | + backdrop dot | panel (card/55) over glow | surface top | surface fill | popover | card |
+|---|---|---|---|---|---|---|---|
+| 0.52 (R1) | 2.41 ✗ | — | 2.84 ✗ | 2.82 ✗ | 3.02 | 2.98 ✗ | 3.16 |
+| 0.58 (builder's proposal) | 3.10 | **2.81 ✗** | 3.65 | 3.63 | 3.88 | 3.83 | 4.06 |
+| **0.60 (ruled)** | 3.37 | **3.05** | 3.96 | 3.94 | 4.21 | 4.16 | 4.40 |
+
+"Bare glow peak" is the phone layout: below lg there is no panel, so an input sits on the backdrop. "+ backdrop dot" adds the
+`.app-backdrop` dot texture (white 3.5%, masked to the top 60%), which shows through the translucent white/5 fill. At
+0.58 that pixel is 2.81:1, so 0.58 passes everywhere except where a dot lands next to the border.
+
+**Ruling R7.** `--input-border: oklch(0.6 0.02 255)` and `--input-border-hover: oklch(0.68 0.02 255)`. The hover keeps the
+0.08 step it had (0.52 → 0.60), and hover is lighter, so it passes wherever the rest state does. This is a token-only change in
+`main.css`, with no class change. Disabled stays exempt (`dark:group-data-disabled:border-white/15`, unchanged). The owner
+sees it in the next screenshot round. The border is a little more visible than at 0.52, which is the point of 1.4.11.
+
+**Not covered:** the light theme (dark-only per #33 D-rules), the invalid state (red borders, unchanged), and focus rings
+(unchanged).
