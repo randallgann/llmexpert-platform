@@ -49,3 +49,333 @@ nearly free; the limit is the **5 GB proxy cap** the owner set.
 - **§5 Owner questions**: numbered, each with a recommended answer.
 
 The lead reviews it and takes it to the owner before any build starts.
+
+## §1 Investigation (planner, 2026-10-20, read-only)
+
+Code read at rag-widget `release/stack-2026-10-20` @ 905b658. Paths are rag-widget-relative unless stated.
+
+**Base branch fact.** 905b658 is **not on rag-widget `main`** (main is 0c4383b); it is the release branch tip. Each TC
+milestone branches off `release/stack-2026-10-20` until the lead merges it to main, then off main.
+
+### 1a. Collections and ownership today
+- A collection is a `channels` row with `kind='collection'` (migration 015) plus a `knowledge_contexts` row and its own
+  Qdrant collection from the resolver. `createCollectionRow` (`v1CollectionController.ts:52-87`) sets
+  `userId = principal.ownerUserId` and **`channelType: 'public'`**, which already means "monitored YouTube channel".
+  **`channel_type` must not be reused** for visibility.
+- x402 payers are shadow users (`user_kind='x402_payer'`, `payerIdentity.ts:51-79`, trial tokens 0).
+- Every check is "caller owns the channel":
+  - `authorizeChannelAccess` (`programmaticApiKey/authorization.ts:18-44`): scope, then
+    `channel.userId !== principal.ownerUserId` → 404 (`:35`), then the key allowlist → 403 (`:39`).
+    `authorizeCollectionAccess` (`:50-60`) wraps it.
+  - Keyed `POST /v1/query` (`v1QueryController.ts:63`) and `POST /v1/collections/{id}/query` (`v1CollectionController.ts:367`)
+    both go through it.
+  - x402 `POST /v1/collections/{id}/query`: `x402PaidRequest.ts:278-282` refuses a payer that does not own the
+    collection (403, before settle). `priceQuery` (`x402Payment.ts:238-258`) does **not** check ownership, so a
+    non-owner gets a 402 first, signs, and only then gets the 403. No money moves, but the 402 is misleading.
+  - `ct_` tokens (`collectionTokenPrincipal.ts:24-49`, `v1GatewayTrust.ts:158-187`) are read-only and pinned to one collection.
+- **No visibility column exists.** The latest migration is `018_x402.sql`, so the next one is **019**.
+- **Where "public" plugs in:** a new `channels.visibility` (`'private' | 'public'`, default private) and one branch in
+  `authorizeChannelAccess`: for `action === 'query'` on a public collection, skip the owner and allowlist checks. The x402
+  ownership check at `x402PaidRequest.ts:280` and `priceQuery` get the same rule. `list_channels`/`list_collections`
+  filter by owner (`v1ChannelController.ts:64`), so outsiders never see a public collection there. Discovery is the
+  dedicated tool (§2 TC3).
+
+### 1b. Billing and naming follow the owner: the blocking finding
+- The flat query fee is `DEFAULT_PRICING.queryUsdMicros = 50_000` (`pricingService.ts:47-51`, env `PRICE_QUERY_USD`).
+- `chargeFlatFee` (`v1QueryService.ts:287-315`) debits **`channel.userId`**, the owner. Keyed token metering also bills
+  `channel.userId` (`:230-237`). The spend pre-gate checks the **caller's** wallet
+  (`costGovernance.ts:148`, `v1ForwardAuthController.ts:121-125`).
+- So a naive public flag would **bill us for every outsider's query**. The x402 payer's credit would be left unused,
+  because the code assumes payer = owner.
+- **Fix:** an explicit bill-to user (the caller: `principal.ownerUserId` for a key, the payer's shadow user for x402) passed
+  into `chargeFlatFee`.
+- **Naming needs no resolver change.** Retrieval sends `X-User-Id: channel.userId` with the owner's context
+  (`widgetService.ts:130,177,250-258`). The collection name stays `cc-{ownerId}-{contextId}-default`, whoever asks.
+  `nameGuardrail.test.ts` is untouched.
+- **Session leak on a shared collection:** session reuse only checks the `v1:${channel.id}` sentinel
+  (`v1QueryService.ts:183-186`). Caller B could pass caller A's `session_id` and continue A's conversation. Public
+  queries must bind the session to the caller (key id or payer id) or refuse a supplied `session_id`.
+
+### 1c. What the read tools would expose
+| Tool | Route | Returns | Risk if "public" covered reads |
+|---|---|---|---|
+| `get_transcript` | `GET /v1/videos/:yt/transcript` (`v1TranscriptController.ts:61-131`) | the **full transcript**, timed segments, free | the whole curated corpus, one talk at a time, free; ToS/copyright exposure |
+| `list_sources` / `get_source` | `GET /v1/channels/:id/sources`, `/v1/sources/:id` | metadata only (title, URL, duration, source) | low |
+| `get_status` | `GET /v1/jobs/:id` | job counts and **our ingest spend** | leaks internal cost |
+
+**Plan rule:** public covers `action === 'query'` only. All reads stay owner-only. Exposing transcripts is Q1.
+Citation snippets are currently uncapped chunk text (`v1QueryService.ts:377,470`). For public collections TC1 caps each
+snippet (proposed 400 chars) so answers behave like search results.
+
+### 1d. Metadata storage and filtering
+- `videos` holds title, `duration_seconds`, `published_at`, `source_youtube_channel_title`, language, `transcript_source`,
+  plus an unused `tags TEXT[]` (init.sql:144-166, 015:101-107). Collection ingest does not fill `description` or `tags`
+  (`ingestJobService.ts:766-780`). There is **no conference, year or speaker column**.
+- The Qdrant chunk payload is set by chat-copilot's `TranscriptImportController.cs:276-331`. Its tags include `content_id`
+  (the video uuid), `content_title`, `content_url`, `start_time`, `end_time`, `channel_name` and `upload_date`.
+  There are no conference or speaker tags.
+- **Citations already carry what `search_talks` needs:** `locator.start_seconds`, `end_seconds` and a `url` with `&t=`
+  (`v1QueryService.ts:14-25,112-124,444-473`; capped at 5, issue #28).
+- **There is no metadata filtering at all today.** `top_k`/`source_types` are not forwarded (`widgetService.ts:268-276`).
+  chat-copilot searches with no tag filter (`KernelMemoryRetriever.cs:268-273`, "Don't filter by document ID").
+- **Proposed storage:** a Postgres `talk_metadata` table (video_id FK, conference, year, speakers TEXT[], event label),
+  the source of truth that is filtered with SQL.
+- **Proposed filtering:** Postgres pre-filter → list of `content_id`s → passed to chat-copilot as a Kernel Memory
+  `MemoryFilter` (OR over `content_id`). This needs a **small chat-copilot change** (Q3).
+  - Not re-tagging Qdrant: that would mean a re-import, which is a hard stop.
+  - Not one collection per conference: an unfiltered question would fan out to ~9 chat-copilot calls.
+  - Not post-filtering citations: it returns empty answers whenever the top-5 miss the filter.
+
+### 1e. Measurement today
+- Per call we record `token_transactions` (bill-to user, `api_key_id`, `x402_payment_id`; **no channel column**; the
+  flat fee names the collection only in `description`). Also `programmatic_api_key_audit` (keyed only, no channel),
+  `x402_payments` (payer, amount, resource URL) and a `chat_sessions` row per new session.
+- Nothing links (collection, caller, free/paid, fee) in one row.
+- **Proposed:** `collection_query_events(id, collection_id, caller_kind key|payer|anon, user_id, api_key_id,
+  payer_address, ip_hash, free BOOLEAN, fee_usd_micros, x402_payment_id, status, created_at)`, written on every public
+  query outcome. Calls, unique callers, repeat callers and free→paid conversion are then `GROUP BY` queries (TC5).
+
+### 1f. Free allowance today
+- None. The only free thing is the signup trial (`users.trial_tokens_remaining`, payers 0). Redis `v1:rl:` is a per-minute
+  rate limit, not an allowance.
+- **Keyed hook:** forward-auth (`v1ForwardAuthController.ts:121`) and `v1SpendPreGate` must let a public query with free
+  allowance through before `checkQueryBudget`, or an empty wallet gets a 402. Then `chargeFlatFee` consumes a free unit
+  (Redis `v1:free:u:{userId}:{yyyymmdd}`) instead of debiting.
+- **Keyless hook:** `x402Payment.ts:293-301`, before `sendPaymentRequired` when there is no `PAYMENT-SIGNATURE`.
+  - **Identity gap:** an unsigned keyless request has no payer identity. The address exists only after verify, so the
+    only per-caller key is the client IP (APISIX real-ip, `v1-x402-pay.json`). A keyless free allowance is therefore
+    per IP, with a global daily cap as backstop (Q4).
+
+### 1g. Ingest and bandwidth facts
+- Captions-first runs in the transcriptor worker (`cloud-vm-processor.py:1418-1465`). It does a metadata probe, then one
+  json3 caption track (manual before auto; `captions.py:116-138`), and falls back to proxied audio at ≤64 kbps plus Whisper.
+- All three yt-dlp calls go through the Webshare residential proxy. Datacenter IPs fail the bot check
+  (`PROXY_CHAIN_PLAN.md:8-9`).
+- **Playlist expansion and video metadata use the YouTube Data API from the API pod** (`YOUTUBE_API_KEY`,
+  `services/youtube/fetcher.ts`), **not the proxy**. So curation listing costs no proxy bandwidth.
+- Ingest limits: ≤4 h per video, ≤200 per channel, ≤10 channels and ≤500 videos per job (`ingestJobService.ts:186-190`).
+  `min_duration_seconds` and the Shorts filter (#27) apply to expansion. Explicit video URLs are never filtered.
+- `transcript_cache` records `source` (captions|whisper) but **no bytes**. No measured proxy MB-per-video exists
+  anywhere in the repos or docs. The captions figure in `ISSUE_18_AUDIO_BITRATE.md:117-119` ("a few KB") covers the
+  subtitle file only, not the probe.
+- Ingest into a collection debits the owner's wallet at the rate card: $0.10/min standard
+  (`pricingService.ts:88-104`). For a house collection that is an internal debit, not spend (Q2).
+
+## §2 Milestones
+
+Each milestone is one branch per repo off the base above. Deploys, migrations on real DBs, ingest runs and submissions
+are owner-gated as in §0.
+
+### TC0. Measured pilot (owner-run, no code)
+- **Scope:** create the house collection with the existing `create_collection` + `add_sources` on **20 talks** chosen
+  across the §3 sources, standard quality. The owner reads the Webshare usage before and after.
+- **Output:** measured MB per talk (captions and any Whisper fallback), caption coverage from `transcript_source`, and
+  minutes. §3's estimate is then replaced with the measurement and the full-ingest projection is re-checked against the cap.
+- **Expected:** ~45 MB of proxy (≈20 × 2.25 MB), ~550 min, ≈$55 internal wallet debit at list price; real cost under $1.
+- **Gate:** owner approval (Q7). This collection becomes the public one later. No rename and no re-ingest; TC1's
+  migration only flips `visibility`.
+
+### TC1. Public collections core (rag-widget)
+- **Migration 019** (idempotent, mirrored in init.sql, `.down.sql`):
+  - `channels.visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private','public'))`
+  - the `collection_query_events` table (§1e)
+- **Authorization:** the public branch in `authorizeChannelAccess` for `query` only; the same rule in
+  `x402PaidRequest.ts:280`. `priceQuery` refuses a non-owner of a private collection with 403 **before** any 402.
+- **Billing:** bill-to = caller in `chargeFlatFee` for public collections. Private collections are unchanged.
+  - Separate price config `PRICE_PUBLIC_QUERY_USD` (Q4), so the private $0.05 stays put.
+  - The pre-gate checks the caller's wallet (already true) and skips it while free allowance remains.
+- **Free allowance:** keyed per user per UTC day; keyless per IP per day; a global free cap per day. Redis counters,
+  env-configured. Free answers carry no `PAYMENT-RESPONSE`. Redis-down policy: **fail closed to paid**, never fail open
+  to free.
+- **Sessions:** on public collections, `session_id` binds to the caller (key id / payer address / IP hash); a foreign one
+  → 404.
+- **Excerpts:** citation snippets on public collections are capped (400 chars, word boundary).
+- **Events:** one `collection_query_events` row per public query outcome (free, paid, refused-for-funds).
+- **Tests:**
+  - authorization matrix: owner / non-owner × private / public × query / read / transcript; reads stay 404
+  - billing: bill-to is the caller; the owner's wallet is untouched
+  - free counters: per user, per IP, global, Redis-down → paid
+  - x402: free served before 402 while allowance remains; a non-owner 402 on private → 403
+  - session binding; snippet cap; event rows
+  - migration validated in throwaway Docker Postgres both ways (fresh init.sql; 018 + 019); `nameGuardrail.test.ts` green
+- **Deploy:** api-service image + migration 019 (init container). No APISIX change: `v1-x402-pay.json` already covers
+  `POST /v1/collections/{id}/query`.
+- **Live check:** an owner key on a second test account queries the pilot collection after the owner flips it public
+  (one SQL update, owner-run): free first, then paid; the owner's wallet is unchanged; events are written.
+
+### TC2. Talk metadata, curation and the full ingest (rag-widget scripts; owner-run ingest)
+- **Migration 020:** `talk_metadata(video_id PK FK videos ON DELETE CASCADE, collection_id, conference, conference_slug,
+  year, speakers TEXT[], event_label, created_at, updated_at)` with indexes on (collection_id, conference_slug, year)
+  and a GIN index on speakers.
+- **Curation script** (`scripts/talks/curate.ts`, read-only):
+  - YouTube Data API `playlistItems` + `videos` for each §3 playlist, with the key read from the shell or run in-cluster (Q6).
+  - Writes a reviewed CSV `data/talks/2026.csv`: youtube_id, conference, year, title, speakers, url, published_at,
+    duration, views.
+  - Speakers are parsed per conference from the title/description pattern, then fixed by hand.
+  - Selection follows Q5.
+- **Loader script** (`src/scripts/talks-load.ts`, compiled into the image like the x402 reconcile CLI). Dry-run by
+  default; `--apply` is owner-run by `kubectl exec`:
+  - prints the total minutes and the proxy estimate first
+  - calls `add_sources` with explicit video URLs (≤500 per job; explicit ids are unfiltered)
+  - upserts `talk_metadata` for completed videos
+- **Tests:** CSV parsing and validation, speaker parser fixtures per conference, loader dry-run output, the upsert is
+  idempotent; migration both orders.
+- **Deploy:** image + migration 020.
+- **Ingest:** owner approval with the stated bandwidth and $ (Q8). Stop rule: halt if the measured run rate projects
+  above 3.5 GB.
+
+### TC3. `search_talks` endpoint, filters and MCP tool (rag-widget, chat-copilot, mcp-shim)
+- **Endpoint `POST /v1/talks/search`** `{question, conference?, year?, speaker?}`:
+  - resolves the house collection from config (`TALKS_COLLECTION_ID`)
+  - filters `talk_metadata` in SQL (conference by slug, year, speaker by case-insensitive match)
+  - an empty match → 200 with `answer: null`, `citations: []`, no charge
+  - an unknown conference → 400 listing the valid values
+  - otherwise queries with the `content_id` allowlist
+  - returns `{answer, citations[{title, conference, year, speakers, url, start_seconds, end_seconds, snippet}]}` and the
+    TC1 billing/free/events semantics
+- **chat-copilot (Q3):** an optional `contentIds` list on the chat request that becomes a Kernel Memory `MemoryFilter`
+  (OR over `content_id`) in `KernelMemoryRetriever`. Absent = today's behaviour. Tests in the webapi test project; the
+  warning bar is held (memory: chat-copilot warning bar).
+- **x402:** the route is added to the paid routes, to `priceQuery`, to `v1-x402-pay.json` (APISIX path list),
+  `/.well-known/x402` and the Bazaar extension. The x402 header-size test stays under 3 KiB.
+- **mcp-shim:** a `search_talks` tool, 1:1 with the endpoint, payable. The description lists the conferences and that
+  answers cite video URL + `start_seconds`. `SERVER_VERSION`/`package.json`/`server.json` → 0.3.0; tool-count, protocol
+  and payable-set tests updated.
+- **OpenAPI:** the lead adds the path to `openapi-v1.yaml`.
+- **Deploy:** api-service, chat-copilot-webapi and mcp-shim images; the APISIX configure Job is re-run.
+- **Live checks:** keyed and keyless `search_talks` with and without filters; a timestamped URL opens at the cited second;
+  `get_transcript` on a curated talk by a non-owner → 404.
+
+### TC4. Listing and distribution (docs only; the owner submits)
+- **Prepared texts** in `docs/milestones/TALKS_LISTINGS.md`:
+  - **Official MCP Registry:** republish `io.llmexpert/transcription` 0.3.0 by DNS auth (0.2.1 is also unpublished).
+    The schema has no pricing field, so the description carries price and free allowance.
+  - **Smithery:** submit by URL; it scans `tools/list` from `SmitheryBot/1.0`, which works keyless today.
+    `/.well-known/mcp/server-card.json` is optional.
+  - **Glama:** a Connector with the HTTPS URL; claim by DNS TXT `_glama-claim.llmexpert.io` (avoids a new
+    `.well-known` path, which would need both ingress files).
+  - **PulseMCP:** **submissions paused** ("temporarily paused", page last updated 2026-09-03); it says it will pick up
+    servers from the official registry, so nothing to submit.
+- **Gate:** every submission is owner-only, in chat, after TC3 is live.
+
+### TC5. Measurement report (rag-widget script)
+- A read-only `src/scripts/talks-report.ts` over `collection_query_events` (+ `x402_payments`) for a date range: calls/day,
+  free vs paid, unique callers by kind, repeat callers (≥2 distinct days), free→paid conversion (callers whose first paid
+  event follows a free one), revenue, top conferences/filters. Owner-run by `kubectl exec`.
+- **Day-30 readout** goes into this doc. Tests on fixtures.
+- TC1 already writes the events. TC5 can ship with TC3 if small.
+
+### TC6. Refresh path (later)
+- `curate.ts --since <date>` diffs the playlists against `talk_metadata` and emits new rows. The loader adds them. Weekly,
+  run by hand first; a k8s CronJob only after a month of clean manual runs (owner decision then).
+- **Known upcoming:** KubeCon NA 2026 (Nov 9–12), re:Invent 2026 (Nov 30–Dec 4), AI Engineer NYC 2026 per-talk cuts
+  (only two full-day livestreams so far), GitHub Universe 2026 (Oct 28–29).
+
+## §3 Source list
+
+**Method:**
+- **Counts** are each playlist's own header via an Invidious mirror (YouTube pages would not load in the research tools;
+  no Data API key is available without opening secrets). They are as of "updated N weeks ago" and may include highlight
+  clips and unavailable entries.
+- **"Take"** is the proposed selection after a ≥10-minute filter and Q5's rule.
+- **Minutes** = take × the median talk length sampled from each playlist (estimates).
+- **Caption coverage is unverified.** Sampled CNCF, AI Engineer, Google Cloud, Microsoft and Google transcripts contain
+  auto-caption artifacts, so they have at least auto-captions. AWS, PyCon, OpenAI and Claude-channel coverage is not
+  checked. The table assumes **95% captions, 5% Whisper fallback**; TC0 measures it.
+
+**Bandwidth model (estimate, no measurement exists):**
+- **Captions path per talk:** metadata probe (player-API JSON for the android/ios/tv clients, plus watch page and player
+  JS when fetched) ≈ 1.5 MB, plus json3 captions ≈ 20 KB per minute. A ×1.5 factor covers bot-check retries.
+  ≈ **2.25 MB + 0.03 MB/min**.
+- **Whisper fallback:** **0.45 MB/min** (≤64 kbps, #18), plus the probe.
+- **Not counted:** YouTube Data API listing and expansion (API pod, not the proxy); cache hits (no fetch).
+
+| Source (2026 unless noted) | Playlist | Videos (exact header) | Take | Est. min | Captions MB | Whisper MB (5%) | Total MB |
+|---|---|---|---|---|---|---|---|
+| AI Engineer World's Fair (Jun 29–Jul 2) | youtube.com/playlist?list=PLDyBmFH9HlVc (@aiDotEngineer) | 392 | 120 | 2,800 | 354 | 63 | 417 |
+| AI Engineer Europe (Apr 8–10) | …?list=PLcfpQ4tk2k0W4IhTx8dgBjTEYRmbEHcpP | 247 | 60 | 1,300 | 174 | 29 | 203 |
+| KubeCon + CloudNativeCon EU (Mar 23–26) | …?list=PLj6h78yzYM2MXCOWSN9CqqID6OOvF7wxL (@cncf) | 411 | 70 | 2,100 | 220 | 47 | 267 |
+| Google Cloud Next '26 (Apr 22–24) | …?list=PLFZU5nT4APFA (Google Cloud Events) | 159 | 60 | 2,200 | 201 | 50 | 251 |
+| Microsoft Build | …?list=PLlrxD0HtieHicIn65R7Oi_1nFXQr4SbtU (Microsoft Developer) | 224 | 50 | 1,500 | 158 | 34 | 192 |
+| PyCon US (May) | …?list=PL2Uw4_HvXqvYg5fYUg9tzVrY3zCT7W7Y7 (@PyConUS) | 165 (~30 unavailable) | 40 | 1,200 | 126 | 27 | 153 |
+| Google I/O (May) | …?list=PLOU2XLYxmsIJ6IFQouiKfM169TVOKx6Ej (Google for Developers) | 68 | 30 | 700 | 89 | 16 | 104 |
+| Code with Claude: SF (May 6) + London (May 19) | …?list=PLmWCw1CzcFim2obQ-w3ohbULOfwp5lApR, …?list=PLmWCw1CzcFilPJdvw6scjHjbBripZWFps (Claude) | 19 + 37 | 56 | 1,580 | 173 | 36 | 209 |
+| OpenAI DevDay (Sep 29) | …?list=PLVE0XvC14ML8 (@OpenAI) | 8 | 8 | 167 | 23 | 4 | 27 |
+| **Total** | | | **494** | **≈13,550** | **≈1,520** | **≈306** | **≈1.8 GB** |
+
+**Against the 5 GB cap:**
+- **Base estimate:** ≈1.8 GB, 36% of the cap.
+- **Sensitivity:** if probes cost twice the model and 20% of talks fall back to Whisper, captions ≈3.0 GB plus
+  Whisper ≈1.2 GB gives **≈4.2 GB**, too close. Hence TC0 first and the 3.5 GB stop rule in TC2.
+- **Other usage:** the cap is shared with any other proxied ingest in the same period. The owner should account for it
+  when approving.
+
+**Deferred or excluded:**
+- **Deferred to refresh (TC6):** AWS re:Invent 2026 (not held until Nov 30–Dec 4; the 2025 playlist has 585 videos
+  ≈29,000 min, too large and not 2026), KubeCon NA 2026 (Nov 9–12), AI Engineer NYC 2026 (Oct 12–14; only livestreams
+  so far), GitHub Universe 2026 (Oct 28–29).
+- **Excluded:** React Conf (no 2026 edition found; the 2025 edition has 26 talks), NVIDIA GTC 2026 (YouTube has mostly
+  clips; sessions are on NVIDIA On-Demand).
+- **Not found:** the Code with Claude Tokyo playlist.
+- **Candidate:** AGNTCon + MCPCon Europe 2026 (58 recorded sessions per its recap; YouTube channel URL not confirmed;
+  very on-topic). A community transcript archive of it exists as a GitHub MCP repo.
+
+**$ for the full ingest (estimate):**
+- **Proxy:** ≈1.8 GB from the already-bought plan ($1–5/GB ≈ $2–9 of its value).
+- **Replicate Whisper:** ≈680 min × ~$0.0009/min ≈ **$0.60**.
+- **Embeddings:** ≈2.7 M tokens, model price unverified, expected under a few dollars.
+- **Internal wallet debit at list price:** 13,550 min × $0.10 ≈ **$1,355**. This is not real money if the owning
+  account is credited by admin grant (Q2).
+
+## §4 Pricing proposal
+
+- **Market:**
+  - Web-search calls cost about $0.004–0.016 (Exa $0.004–0.007, Brave $0.005, Tavily $0.008–0.016), and all have
+    free monthly tiers.
+  - No registry server offers conference-talk search; the nearest is a single-event community archive.
+  - Our cost per cited answer is ~$0.01 (`PRICING_COST_ANALYSIS.md:37-39`, LLM answer; the embedding search is negligible).
+- **Proposal: `search_talks` at $0.02 per query**, keyed or x402.
+  - It is ~2× our cost, and 3–4× a raw web search, for a synthesized answer with timestamped citations from a curated
+    corpus.
+  - $0.05 was the private-collection fee, priced for owners querying their own ingest. For a 30-day traffic test it
+    is too far above the alternatives an agent can pick at runtime.
+  - Private collections keep $0.05 (separate config).
+- **Free allowance:**
+  - **20 queries per day per account** for keyed callers (per user, not per key, so minting keys gains nothing)
+  - **3 per day per IP** for keyless callers (IP is the only identity before payment, §1f)
+  - a **global free cap of 500 per day**, beyond which everyone pays
+  - Worst-case free exposure is ≈500 × $0.01 = **$5/day, ≈$150 over the 30-day test**.
+- **Facts not verified:**
+  - whether the CDP facilitator charges per settle at $0.02 (T3 settled live payments, but no fee line was recorded)
+  - whether $0.02 clears any x402 client minimums
+
+## §5 Owner questions (each with the planner's recommendation)
+
+1. **Full transcripts of curated talks to non-owners** (`get_transcript`, `list_sources`, `get_source` on the public
+   collection)? **Recommend: no.** Public covers queries only. Answers carry short excerpts (≤400 chars) with the video
+   URL and start time, like search. Transcripts and source lists stay owner-only.
+2. **Which account owns the house collection, and how is ingest paid?** **Recommend:** a dedicated "LLMExpert Talks"
+   user created through the normal signup. An admin credit grant covers the list-price ingest debit (≈$1,355 internal,
+   no real money); real costs are the §3 proxy and Replicate figures. The owner's personal wallet stays clean, and the
+   collection's spend shows separately.
+3. **May TC3 change chat-copilot** (an optional `contentIds` filter on the chat request; additive, absent = today)?
+   **Recommend: yes.** It is the only way to support conference/year/speaker filters without re-importing vectors.
+   If no, TC3 ships without filters; the conference can only go in the question text.
+4. **Price and free allowance:** **Recommend** $0.02 per `search_talks` call; 20 free/day per keyed account; 3 free/day per
+   IP keyless; a global free cap of 500/day; private-collection queries stay $0.05.
+5. **Source set and selection rule:** **Recommend** the §3 set (≈494 talks, ≈13,550 min). Within each playlist: drop
+   items under 10 minutes, keynote-only and highlight clips, then take the top-N by views. Talks are reviewed in the
+   CSV before ingest; AGNTCon + MCPCon is added if its channel is confirmed. re:Invent and KubeCon NA come in the refresh
+   path after their November/December events.
+6. **YouTube Data API key for curation:** **Recommend** running `curate.ts` in-cluster by `kubectl exec` with the API
+   pod's existing `YOUTUBE_API_KEY`, so the key is never copied. Alternative: the owner exports a key in their own
+   shell. The rig never sees a key either way.
+7. **TC0 pilot:** **Recommend: approve.** 20 talks, ≈45 MB proxy estimate, ≈550 min, ≈$55 internal debit. The owner reads
+   Webshare usage before and after.
+8. **Full ingest gate:** **Recommend:** approve after TC0, at ≈1.8 GB estimated (to be re-projected from TC0), with a hard
+   stop at 3.5 GB of measured proxy use for this ingest.
+9. **Directories:** **Recommend:** after TC3 is live, the owner submits to the official MCP Registry (0.3.0), Smithery
+   and Glama (DNS claim); PulseMCP is skipped while paused (it imports from the registry). The 0.2.1 republish is folded
+   into 0.3.0.
+10. **Test success bar:** **Recommend** judging the 30-day test on ≥50 unique callers, ≥10 repeat callers and ≥5 paying
+    callers. Below that, keep the collection queryable but stop the refresh work.
