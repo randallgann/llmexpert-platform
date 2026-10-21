@@ -513,8 +513,7 @@ about $0.10 per message cost to us against the flat $0.02 (§1.4). The lead aske
 
 **Known gap (recorded, not fixed in P1):** a client that talks to chat-copilot directly with its access token, or never sends
 the after-answer report, gets answers free. This is the same as today. The real fix is option C: chat-copilot reports each
-completed answer server-to-server, or rag-widget proxies chat. That is the chat-copilot repo, outside #34. **Opened as GitHub #35 (backlog; lead ack 23:34Z). The lead opens it as a
-follow-up issue.**
+completed answer server-to-server, or rag-widget proxies chat. That is the chat-copilot repo, outside #34. **Opened as GitHub #35 (backlog; lead ack 23:34Z).**
 
 **Tests:**
 - a verified assistant message charges once;
