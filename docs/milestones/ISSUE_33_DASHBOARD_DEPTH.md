@@ -454,3 +454,25 @@ jest/lint/tsc bar (the reviewer holds the slot) and the screenshots.
 - **Not verified, by the reviewer or by me:** the live backend, real authentication, cross-browser rendering, and the jest/lint/tsc
   bar on `b8d0d54` itself (one CSS token change on top of the run at `ba36933`). Page layout rests on the owner's approved screenshots (§7).
 - The deploy is the lead's, on the owner's word.
+
+## §10 Lead close and deploy (2026-10-21)
+
+**Close:** at code `b8d0d54`. The reviewer cleared it (artifacts `4bcc50e`).
+- **Lead's independent run at `b8d0d54`** (throwaway worktree, NODE_OPTIONS 2048): lint **0 / 1167**, tsc **0**, jest **128 suites passed
+  / 1 skipped, 2185 passed / 13 skipped / 0 failed**.
+- **Diff `d10aa22..b8d0d54`:** CSS tokens, utilities and class changes in 15 components and views, plus one new test. No API, service,
+  data or route change.
+
+**Deploy:** on the owner's "this is good, go ahead and deploy" (round 3). R7's only visible delta, brighter input borders, was told
+to the owner in chat. No new screenshot round was requested.
+- `api-service` built from `b8d0d54`; the node has `sha256:eddde5649946…`.
+- Rollback tag `api-service:pre-issue33` = `sha256:b619a13b3c7d…` (the #30 image).
+
+**Live checks** (owner's Chrome, gannhometech):
+- `/dashboard` computes `--background` `oklch(0.12 0.014 255)`, `--backdrop-glow` `oklch(0.55 0.18 250 / 0.3)` and `--input-border`
+  `oklch(0.6 0.02 255)`. The layered look is visible, with no horizontal overflow.
+- `/channels`: 0 "Pending:" and 3 "Not processed: N" chips (60, 1177, 221). Every Delete button's right edge (1655) is inside its
+  table container (1659), so none is clipped.
+- **Not checked live:** phone width; the popover and dialog raised surfaces.
+
+**Docker hygiene:** recorded in the output below this section's commit. Build worktree removed.
