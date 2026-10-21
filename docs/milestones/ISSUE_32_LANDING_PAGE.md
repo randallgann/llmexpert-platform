@@ -391,3 +391,26 @@ args. A no-arg build reproduces it.
 removed.
 
 Branch `feat/issue32-api-mcp` (`7f48989`) is not pushed, and electric-landing-page-template `master` is still at `fde4caf`.
+
+## §11 Follow-up P2: registry link (owner's word 2026-10-21, "do the registry link fix")
+
+**Defect** (§10): the "Listed in the MCP Registry" button links to `registry.modelcontextprotocol.io/?q=…`, which the Registry UI
+ignores; it lands on "Recently Updated". The UI has no per-server page and no search parameter (lead checked `?q=` and `?search=`).
+
+**Fix:**
+- The button or its caption shows the server name **`io.llmexpert/transcription`**, so a visitor can paste it into the Registry's
+  search box.
+- The link goes to `https://registry.modelcontextprotocol.io/`. Drop the useless `?q=`.
+- The planner may also make the name copyable (the page already has a copy button pattern), or link the public API lookup
+  `https://registry.modelcontextprotocol.io/v0/servers?search=io.llmexpert`. That returns JSON, so only as a secondary "view
+  listing data" link if it reads well. Planner's call.
+
+**Repo / branch:** electric-landing-page-template, `fix/issue32-registry-link`, cut from `origin/master` at `7f48989` (pushed
+2026-10-21; it includes #32).
+
+**Done when:**
+- The built `out/index.html` contains `io.llmexpert/transcription`, and no `?q=` registry URL.
+- tsc shows no new errors over the 1 pre-existing one; build 0.
+- One desktop and one phone screenshot of the developers block.
+
+**Deploy:** frontend image, on the owner's word already given ("do the registry link fix"), after review and the lead's run.
