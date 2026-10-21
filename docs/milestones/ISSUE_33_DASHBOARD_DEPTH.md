@@ -269,3 +269,30 @@ good".
   popovers.
 - **Keep AA:** recheck the contrast pairs for text over the brighter glow.
 - Fresh screenshots of the five pages at both widths go to the owner again before review.
+
+## §4 AA recheck for the doubled glow (planner, 2026-10-21 20:2xZ)
+
+- **Method correction.** §1.3's glow row mixed colours in OKLab. Browsers composite alpha layers in **gamma-encoded sRGB**, so this
+  recheck composites that way (encode, blend by alpha, decode, then WCAG luminance).
+- **Inputs:**
+  - the D1 tokens (background 0.12, card 0.165, hue 255);
+  - glow = `--primary` over background at the given alpha;
+  - the panel = `--card` at the given opacity over that.
+
+| Text | glow 0.15 | glow 0.30 | 0.30 under card/70 panel | 0.30 under card/50 panel |
+|---|---|---|---|---|
+| foreground (0.95) | 15.8 | 13.2 | 15.8 | 15.1 |
+| muted-foreground / zinc-400 (0.70) | 6.8 | **5.7** | 6.9 | 6.6 |
+| zinc-500 (0.60) | 4.6 | **3.9 ✗** | 4.6 | **4.4 ✗** |
+
+**R2 (planner): the doubled glow (peak alpha about 0.30) keeps AA under these conditions.**
+- **No body text in `zinc-500` (or `gray-500`, `zinc-600`) over any glow area at any width.** That is the §1.3 move to
+  `zinc-400`, now required, not "where it sits over the glow". Placeholder and disabled text stay exempt.
+  - With the panel at 50% or less opacity, zinc-500 fails even inside the panel (4.4).
+  - So if the builder takes the panel below about 60% opacity, every zinc-500/gray-500 body-text use in the five pages moves to
+    zinc-400.
+- `foreground` and `muted-foreground` pass everywhere (≥5.7).
+- If the owner later wants more than about 0.35 alpha, muted-foreground over bare glow drops toward 5:1. Recheck before going past
+  0.35.
+- The builder re-runs this table on the final values in the hand-off. The script is at the planner's scratchpad
+  `contrast33.py`; the sRGB compositing step is described above.
