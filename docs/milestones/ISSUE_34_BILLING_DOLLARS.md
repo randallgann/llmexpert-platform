@@ -97,8 +97,6 @@ As in culture. In particular:
 - Migrations validated in a throwaway Postgres in both orders.
 - Screenshots of the dashboard badge, the Billing page and a 402 for the owner before deploy.
 
-## §1 Planner
-
 ## §0b Owner decision D6 (lead, 2026-10-21)
 
 Asked whether visitors' embedded-widget chats stay free, the owner said: "widget chats should also cost the creator". Embedded
@@ -117,3 +115,302 @@ free" line.
    charging on. The lead routes it.
 4. **Demo widgets.** The landing page's four sample-channel demos (`demo-*` widget IDs) must not drain a real account. The
    planner finds which account owns them and proposes an exemption or a house account.
+
+## §1 Planner (read-only at rag-widget `origin/main` 4bcc50e, 2026-10-21)
+
+The facts come from four read-only sweeps of the code (wallet, Stripe, charge paths, widget). Line numbers are at 4bcc50e. I did
+not read the live DB.
+
+### 1.1 Facts that change the brief
+
+1. **Only /v1 money is in USD today.** The /v1 ingest price, the flat fees, x402 (USDC atomic units = micros),
+   `ingest_jobs.*_usd_micros` and `collection_query_events.fee_usd_micros` are micros, converted to tokens at the debit. Dashboard chat, the
+   subscription grants and renewals, the dead `addTokens` path and the 10,000-token trial are native tokens.
+2. **Conversion costs the customer money.** $0.02 = 20,000 micros becomes `ceil(20000/316)` = 64 tokens, which is **$0.020224 actually debited
+   (+1.1%)**. `/v1/usage` rounds it back to "$0.020", and the quote's `wallet_usd` floors, so it reads low.
+3. **`payment_required` is the real spend gate.** It is set when a balance goes into debt (`tokenTrackingService.ts:865-879`) and
+   checked in about 8 places (`:100,:225,:420`, `costGovernance.ts:156,210`, `ingestJobService.ts:512`, `v1UsageController.ts:80-96`).
+   **Only the subscription webhooks clear it.** A top-up must clear it, or a paying user stays blocked.
+4. **The Stripe webhook has no idempotency.** No event id is stored. The `creditUsd` pattern (lock the row, check for an existing ledger row,
+   then increment, at `tokenTrackingService.ts:523-557`) is the one to copy. The subscription "upgrade" does an unlocked read-modify-write
+   (`webhookController.ts:455`).
+5. **Retiring subscriptions removes the only paid route to switching product surface.** Buying Creator or Studio sets
+   `users.product_surface` (`webhookController.ts:274-286, 445`; `App.tsx:254`, post-login `?intent=checkout&plan=creator|studio`).
+   No plan gates widgets or channels (`widgetsIncluded` is display-only). → owner question Q2.
+6. **Dashboard ingest is uncharged and unquoted.**
+   - `POST /api/channels/:id/process` (`videoController.ts:337`, also `videoRoutes.ts:34`) queues straight to Pub/Sub.
+   - It does not filter by status, so completed videos can be re-queued.
+   - `videos.duration_seconds` is set from YouTube, except on the fallback "Video details pending" rows
+     (`channelService.ts:171-198`), which price at the 1-minute minimum.
+   - **Media uploads are uncharged too, and their duration is unknown before processing** (`uploadService.ts:124-158`).
+     → owner question Q3.
+7. **`add_source` triggers paid work.** `POST /v1/channels/{id}/sources` (`v1WriteController.ts:162` →
+   `v1IngestionService.addVideoSource` :27) fetches the YouTube duration (:71) and queues the same pipeline (:83), with no debit.
+8. **Dashboard chat billing is client-driven.**
+   - The browser pre-charges an estimate (`/api/billing/process-chat-message`, `billingController.ts:350-405`).
+   - It then reports usage for reconciliation (`/api/chat/usage` → `chatMessageController.ts:337`). Test Chat reconciles on the server
+     (`widgetChatController.ts:44`).
+   - The model multiplier is never applied (`consumeTokensWithMultiplier` has no callers).
+   - D5 removes all of this.
+9. **Widget (D6):**
+   - The per-day limit `token_limit_daily` is on **api_keys** (`init.sql:121`), not widgets, and is never enforced
+     (`usageTracker.checkTokenLimit` has no callers).
+   - Abuse controls today:
+     - an express limiter of 100/min per widget key (10/min per IP when keyless), probably in-memory per pod;
+     - ingress at 20 rps / 300 rpm per IP;
+     - `allowedDomains`, which allows any origin when empty;
+     - a 2,000-character message cap.
+   - **What a visitor sees on an error:** the vanilla embed shows *nothing* (`widget-vanilla/src/widget.ts:220-224`; `showError` is never
+     called), and the React widget shows the raw text "Failed to send message: 402". Neither handles 402.
+   - The SSE path sends `done` at `publicWidgetController.ts:548`, before the usage is recorded (:595).
+10. **Demo widgets:**
+    - The `seed-demo-channels.ts` demos are `is_demo=true`, owned by the demo account `00000000-…-0001`
+      (`DEMO_ACCOUNT_ID`, migration 010). They run keyless, are capped at 5 messages a session and 10/min per IP, and skip the origin check.
+    - The landing page's `demo-*` ids are **fallbacks** (`demo-modal.tsx:20-55`), behind `NEXT_PUBLIC_DEMO_WIDGET_*`.
+      `widgets.id` is a UUID, so a fallback id cannot resolve.
+    - An existing bug: demo usage is never logged. `apiKeyId` falls back to `widget.userId` or `'demo'`, which breaks the FK, and the
+      error is swallowed (`publicWidgetController.ts:449,596,673`). Out of scope; noted for a follow-up.
+11. **There is no outbound email sender in `src`** (searched for nodemailer, sendgrid and sendEmail). The creator notice is a
+    dashboard banner only, unless the owner wants email built.
+
+### 1.2 Storage recommendation: **Option 2, USD micros** (one balance, one ledger amount)
+
+**Why:**
+- After D2–D6, *every* price is in dollars: the top-ups, the $5 credit, ingest per minute, and $0.02 per message for chat, queries
+  and widgets.
+- Option 1 keeps a conversion whose only effect is the +1.1% rounding overcharge and the low-reading `wallet_usd`, both of which
+  show in a dollar UI.
+- Option 2 makes the debits, the x402 credit, the ingest refunds and `remaining_usd` exact, with nothing to round.
+- Option 1 is a display-only change, but it still needs a **new token-denominated top-up path**: $10 = 31,646 tokens = $10.000136
+  displayed back. And it leaves every future price change converting twice.
+- With 7 users and 0 subscribers, the migration risk is at its lowest now.
+
+**Shape** (migration `020_wallet_usd_micros.sql`, idempotent, mirrored into `init.sql`, with a `.down.sql`):
+- **`users.balance_usd_micros BIGINT NOT NULL DEFAULT 0 CHECK (>= 0)`.**
+  - The backfill is `(token_balance + trial_tokens_remaining) * 316`, which is exact. The trial merges into the one balance;
+    nobody loses value.
+  - `BIGINT` because `INTEGER` micros cap at $2,147.
+  - Q1 asks whether existing users are topped up to $5.
+- **`token_transactions` gains `amount_usd_micros BIGINT`,** with old rows backfilled as `tokens * 316` and `tokens` made nullable for
+  new rows.
+  - New types: `signup_credit`, `topup`, `chat_fee`, `widget_fee`, `balance_conversion` (one row per user, recording the
+    backfill).
+  - It also gains `widget_id UUID NULL` (D6 cap) and `stripe_checkout_session_id VARCHAR UNIQUE` (top-up idempotency).
+  - The table name stays.
+- **`programmatic_api_keys` gains `budget_usd_micros_period BIGINT`,** backfilled as `token_budget_period * 316`.
+  - Redis moves to a **new namespace** `v1:spendusd:<keyId>:<YYYYMM>` in micros, seeded from the ledger's `amount_usd_micros`.
+    Old keys expire (TTL 900 s).
+  - The key UI shows the cap in $.
+- **`widgets` gains `daily_cap_usd_micros BIGINT NULL`** (D6). NULL means the default from Q4.
+- The old token columns stay **unread**. Dropping them is a later issue, not #34.
+- `USD_PER_1K_TOKENS` survives only in the migration and in the deprecated `/v1/usage` token fields (§1.4).
+
+**Real-data gate:** applying 020 is a backfill of live balances, so it needs the owner's word at deploy (hard stop).
+- **Rollout race:** an old pod still running after the init container's backfill would debit `token_balance` and be lost.
+  api-service runs 1 replica (HPA 1–5).
+- The lead's deploy step is: scale api-service to 0 → migrate → roll out. Or, if the lead prefers, a post-deploy
+  read-only check that `balance_usd_micros` equals the expected value for each of the 7 users.
+- Validate in a throwaway Postgres in both orders. Include a fixture user with a trial balance, a token balance and a debt
+  (`payment_required`).
+
+### 1.3 Phases (each its own review and deploy)
+
+**P1, Dollars (storage, display, D4, D5).** rag-widget plus mcp-shim, on branch `feat/issue34-p1-dollars`.
+- **Migration 020** (§1.2). All ledger writers go native micros:
+  - `debitUsd` and `creditUsd` store micros, with no conversion;
+  - `refundIngest` refunds exact micros;
+  - the trial-first ordering is gone (one balance);
+  - `payment_required` is set as today and cleared by any credit that leaves the balance > 0 (shared helper).
+- **D4:** new users get `signup_credit` of 5,000,000 micros in the user-create path (`userService.ts:25`, which today relies on the DB default).
+  - x402 payers get nothing (`payerIdentity.ts:62-71`).
+  - `initializeTrial` is retired; the endpoint stays and returns the balance. Demo-account adoption doesn't grant twice.
+- **D5:** channel chat and Test Chat charge **$0.02 per assistant answer, server-side.**
+  - The browser estimate, `/api/billing/process-chat-message` and the reconcile debit are removed. Token usage is still recorded
+    for analytics, unpriced.
+  - The pre-flight check is balance ≥ $0.02, or a 402 with the D1 copy.
+  - The charge goes where the server knows the answer finished:
+    - Test Chat at `widgetChatController.ts` ~:915;
+    - channel chat at the existing `/api/chat/usage` report, keyed by **message id**, idempotent;
+    - never on the browser's estimate.
+  - If the builder finds no server-side "answer finished" point for channel chat, that is a ruling question; don't improvise.
+  - A guardrail (off-topic) rejection is free.
+- **D1 display:**
+  - The badge (`token-balance.tsx`) reads "Balance $X.XX". Rounding for display is `floor` to the cent, so the dashboard never
+    shows more than the user has.
+  - Billing page: the balance, and the ledger in $ with the new types labelled. The subscription UI is hidden in P1 only if
+    P2 deploys with it; otherwise P2 does it.
+  - `account.tsx`, `trial-status.tsx` (it becomes a balance notice), dashboard, `chat.tsx`, `WidgetChatInterface.tsx`,
+    `useTokenTracking.ts`: no token counts shown to the customer.
+- **/v1:**
+  - **402:** a new `problems.insufficientBalance` titled **"Insufficient balance"**, with detail "This costs $X.XX; your balance is
+    $Y.YY." plus `price_usd`/`balance_usd`. "Spend cap exceeded" is used only for a real per-key cap, in $. Errors
+    from `costGovernance.ts:160-234` are rewritten.
+  - **`/v1/usage`:** adds `wallet_usd`, plus `consumed_usd` for the period, both exact.
+    `wallet_tokens_remaining`/`tokens_consumed`/`tokens_remaining` stay, computed as `floor(micros/316)`. The response gets
+    `Deprecation: true` and `Sunset: <date>` headers (the lead picks the date; I suggest 90 days) and a doc note.
+  - The quote's `wallet_usd` is exact.
+- **mcp-shim:**
+  - Remove "tokens" from the `get_usage` text (`tools.ts:233`).
+  - `mcpServer.ts:53-54` also lists `query_channel` as charged.
+  - The README price table.
+  - No tool schema changes beyond descriptions.
+- **Docs:** rag-widget `CLAUDE.md` gets a "Billing" section: one prepaid USD-micros balance, the ledger types, the debt flag.
+  The lead edits openapi on close: `wallet_usd`, the 402 schema, and the "billing unit" wording.
+- **Subscriptions in P1:** the webhooks still work, crediting `tokensIncluded * 316` micros as an *add*, not a set, so nothing is
+  overwritten. They become dead once P2 hides checkout.
+- **Tests:**
+  - migration 020 both orders (the validate script, like 018);
+  - debit/credit/refund in micros, including the exact $0.02 = 20,000 micros;
+  - D4 signup credit once;
+  - D5 charge once per answer (idempotent on message id), no charge on a guardrail rejection, 402 on an empty balance;
+  - the 402 title and copy;
+  - `/v1/usage` new and deprecated fields;
+  - `payment_required` cleared by credit;
+  - the existing token-pinned suites (about 14 files, §1.1 sweep) updated, never deleted.
+- **Screenshots** for the owner: the badge, the Billing page (balance and ledger), a /v1 402 body and a dashboard chat 402.
+
+**P2, Top-ups (D2).** rag-widget, on branch `feat/issue34-p2-topups` off P1. Stripe **test mode only**, local.
+- **Checkout:** `POST /api/billing/topup {tier: 10|25|100}`. The **server** maps the tier to the amount (the client never sends an
+  amount).
+  - It creates a Checkout session with `mode:'payment'`, `payment_method_types:['card']` and inline
+    `price_data {currency:'usd', unit_amount, product_data.name:'LLMExpert balance top-up'}`.
+  - Metadata: `user_id`, `tier`, `amount_usd_micros`. Success and cancel go to `/settings/billing`.
+  - No new Stripe objects, so no owner action in Stripe.
+  - The existing customer creation (`stripeService.ts:60-72`) is reused.
+- **Credit:** on `checkout.session.completed` with `mode==='payment' && payment_status==='paid'`, in one transaction:
+  1. lock the user row;
+  2. if a ledger row with that `stripe_checkout_session_id` exists, return 200 (idempotent across Stripe retries);
+  3. otherwise credit `amount_total * 10_000` micros. Stripe cents → micros; use **Stripe's `amount_total`**, and log a mismatch with
+     the metadata.
+  4. write a `topup` row and clear `payment_required`.
+
+  Card-only means there is no async payment to handle. The existing `checkout.session.completed` product-surface logic runs only
+  for `mode==='subscription'`.
+- **Retire subscriptions:**
+  - Hide the plan grid, the "Subscribe" buttons, the current-subscription card and the usage bar on the Billing page.
+  - The Portal stays only if the owner wants receipts (Stripe Checkout emails receipts anyway); I propose removing it.
+  - `getAllowedPriceIdsFromDb` returns none, so `create-checkout-session` answers 410 Gone with a pointer to top-ups.
+  - Subscription webhooks stay, inert-safe, for any stray event.
+  - **Plans are not deactivated in the DB** (that is a data change); code hides them.
+  - The `App.tsx` post-login `intent=checkout&plan=…` flow follows Q2.
+  - The `payment_intent.succeeded → addTokens` dead handler is deleted.
+- **Billing page:** the balance, three top-up buttons ($10/$25/$100), "Balance never expires", and the ledger. The return URL
+  polls the balance until the top-up appears (max ~10 s, then "Your payment is processing").
+- **Tests:**
+  - tier mapping, and amount injection refused;
+  - session params (`mode`, `price_data`, metadata);
+  - webhook: credits once on a duplicate event; unpaid session ignored; subscription-mode session unchanged; amount from
+    `amount_total`; clears `payment_required`;
+  - 410 on the old checkout.
+- **Local test-mode proof by the builder:** `stripe listen` forwarding to the local webhook, with the owner's *test* keys already in
+  their local env. **The seats never read them.** If the test keys are not available to the builder's run, the lead asks the owner
+  to run that one proof. Card 4242…, one $10 top-up, a screenshot of the ledger row.
+
+**P3, Charge everything (D3, D6).** rag-widget, on branch `feat/issue34-p3-charging` off P2, plus a landing copy change in
+electric-landing-page-template (§1.5).
+- **D3, dashboard ingest:**
+  - A new `POST /api/channels/:id/quote {videoIds}` reuses `pricingService.priceIngest`, with quality `standard` (what the
+    dashboard runs, `environment.ts:160`) and the cached `duration_seconds`. It returns `price_usd`, per-video lines,
+    `balance_usd` and `sufficient_funds`.
+  - `process` takes the quote id (or re-prices and checks equality). It **debits before queueing**, in one transaction with an
+    `IngestJob` that references the existing video rows (new `ingestJobService` entry point; **no new video rows**). Refunds
+    reuse `onVideoTerminal`/`refundIngest`.
+  - The server refuses already-`completed` and in-flight videos (today it doesn't filter), so a mis-click can't pay twice.
+  - Reprocessing a failed video is charged again, the same as /v1. A transcript-cache hit is charged the same, as /v1 does.
+  - **UI:** the Process button opens a confirm dialog: "Process N videos (M min) for $X.XX. Balance $Y.YY." With insufficient
+    funds, a "Top up" link instead of Confirm.
+- **`add_source` ruling: yes, D3 covers it.** It is a channel ingest that runs paid transcription.
+  - It quotes and debits like `/v1/collections/{id}/sources`, using the same `ingestJobService` path keyed by the API key's user.
+  - A 402 with the D1 copy when funds are short.
+  - mcp-shim `add_source` text gains the price line, `payable: false` stays (keyed only, no x402), and the README row gets a price.
+  - **This changes a public API's behaviour:** the lead's openapi note and a changelog line.
+- **Uploads:** per Q3. Documents (pdf/docx/txt) stay free under any answer; there is no transcription.
+- **D6, widget charging:** the public widget path (`publicWidgetController.ts`, both `queryWidget` and `sendWidgetMessage`) debits
+  **the widget owner** $0.02 per delivered answer.
+  - The `widget_fee` row carries `widget_id`.
+  - JSON path: the debit goes before `res.json`. SSE path: it goes at the usage record after `done`.
+  - It is idempotent by assistant message id. A failed debit is logged and does not error the visitor, the same as `chargeFlatFee`.
+  - **The pre-flight runs before the guardrail** (around :388, so it covers the embedding cost). Proceed only if:
+    - the owner's balance ≥ $0.02;
+    - and today's (UTC) `widget_fee` total for this widget + $0.02 ≤ the widget's daily cap.
+  - Otherwise answer **HTTP 402** with `{code:'assistant_unavailable', message:'This assistant is unavailable right now.'}` and no
+    billing text.
+  - A guardrail rejection is free.
+  - **Demo widgets are exempt:** `widget.isDemo === true` or owner `DEMO_ACCOUNT_ID` means no pre-flight and no debit. They keep the
+    existing 5-message and 10/min/IP caps. No house account is needed. The landing `demo-*` fallback ids are a landing-env concern;
+    the lead confirms that `NEXT_PUBLIC_DEMO_WIDGET_*` is set in the frontend image, since otherwise the demos 500 today.
+  - **Widgets, both:**
+    - the vanilla embed renders `assistant_unavailable` (and any non-OK chat response) with the existing unused `showError` as
+      that one polite line;
+    - the React widget shows the same line in place of the raw text;
+    - 429 stays "Please slow down" in the same style.
+  - **Creator side:** a dashboard banner when the balance is below **$1** ("Your widgets stop answering at $0"), and a widget
+    status line "Paused: daily cap reached" or "Paused: balance empty".
+  - The cap is editable on the widget settings page in $; the default is per Q4.
+  - The never-enforced `api_keys.token_limit_daily` is left as it is; the $ cap supersedes it. A cleanup issue is optional.
+- **Tests:**
+  - quote matches debit; already-completed refused; insufficient-funds 402; refund on failure;
+  - `add_source` charged;
+  - widget: debit once per answer; owner billed, not the visitor; cap boundary (exactly at the cap is allowed, one cent over is refused);
+    empty balance gives 402 `assistant_unavailable` with no billing words; demo exempt; guardrail free; SSE debit after `done`;
+  - vanilla widget shows the line (unit test on `handleError`).
+- **Screenshots:** the Process confirm dialog, an insufficient-funds dialog, the widget's unavailable line (vanilla, phone), the low-balance
+  banner, and the widget cap setting.
+
+**Order and deploy:** P1 → P2 → P3, each reviewed and deployed by the lead on the owner's word.
+- **P1 and P2 should deploy together, or P2 soon after.** P1 alone leaves the subscription checkout as the only way to buy.
+- **P3's widget charging must not go live before the landing copy change (§1.5) is live.**
+- Each phase has the standard bar: 0 failing tests, 1 skipped suite, 0 lint errors, warnings ≤ 1167, tsc 0, the full jest before hand-off, and mcp-shim's own
+  build/lint/test when touched.
+
+### 1.4 D5 risk measurement (what I can and can't say)
+
+- **I could not measure live per-message cost.** That needs the live DB, which I don't read. Read-only SQL for the lead:
+
+  ```sql
+  -- dashboard channel chat: tokens per assistant message by model
+  SELECT token_usage->>'model' AS model, count(*),
+         round(avg((token_usage->>'totalTokens')::int)) AS avg_tok,
+         percentile_disc(0.95) WITHIN GROUP (ORDER BY (token_usage->>'totalTokens')::int) AS p95_tok,
+         max((token_usage->>'totalTokens')::int) AS max_tok
+  FROM chat_messages
+  WHERE token_usage ? 'totalTokens'
+  GROUP BY 1 ORDER BY 2 DESC;
+  -- embedded widget: tokens per answer
+  SELECT count(*), round(avg(prompt_tokens+completion_tokens)) avg_tok,
+         max(prompt_tokens+completion_tokens) max_tok
+  FROM usage_logs;
+  ```
+- **Estimate from provider list prices (from memory, not verified today), for a RAG answer of about 4k prompt + 500
+  completion tokens:**
+  - gpt-4o-mini or Gemini Flash: about $0.001;
+  - gpt-4o: about $0.015;
+  - Claude 3.5 Sonnet: about $0.02;
+  - Claude Opus: about **$0.10**.
+- Long conversations grow the prompt with history, so a 20-turn chat on a premium model can run several times $0.02 per message.
+- **Conclusion:** at $0.02, cheap models keep a margin, Sonnet-class roughly breaks even, and Opus-class loses money on each message.
+  D5 stands (owner's choice). This is the data for a later decision, e.g. hiding Opus-class models from the selector. No change
+  in #34.
+
+### 1.5 Landing copy (D6 consequence 3, the lead routes it)
+
+electric-landing-page-template says the widget is "free during early access". It changes to say a visitor's chat costs the creator $0.02 per
+message from their prepaid balance, with a $5 starting credit. It goes in its own small packet, live before or with P3.
+
+### 1.6 Owner questions (planner proposals; the lead takes them to the owner)
+
+- **Q1, existing balances:** convert exactly at 0.316 (a fresh trial of 10,000 tokens becomes $3.16). Or top every existing
+  non-x402 user up to at least $5, so they match new signups? I propose **the top-up to $5** (7 users, at most $35, simple
+  fairness). It would be a `signup_credit` row written by the migration, so it is part of the owner-gated backfill.
+- **Q2, product surface without plans:** today only buying Creator or Studio switches `product_surface`. I propose making the surface a
+  free choice: the landing intent (`?intent=…&plan=creator|studio`) sets the surface after login with no payment, and Settings
+  has a switch. Or does the owner want surfaces gated by something else?
+- **Q3, media uploads:** dashboard uploads of audio and video run the same transcription, but their duration is unknown until
+  processed. Options:
+  - (a) probe the duration at upload and quote like a video, which is new work;
+  - (b) charge after processing from the measured duration, allowing the balance to hit $0 and set `payment_required`;
+  - (c) leave uploads free for now.
+
+  I propose **(a)**, if the upload path can read the duration cheaply, otherwise (b). Documents stay free.
+- **Q4, the default widget daily cap:** I propose **$1/day** (50 answers) per widget, which the creator can raise.
+- **Q5, a low-balance email:** there is no email sender in rag-widget. Is the dashboard banner enough for #34? I propose yes.
