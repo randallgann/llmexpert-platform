@@ -541,3 +541,17 @@ it doesn't count); `$49`/`$149` ×0.
   - The label and the name line are unchanged.
 - **Builder-reported, not rerun by me:** tsc shows only the 1 pre-existing error; build 0. `out/index.html`: the `?q=` URL ×1, the
   bare href ×0, the name ×1, `$49`/`$149` ×0.
+
+### §13.3 P3 reviewer clearance and artifacts (planner record)
+
+- **Cleared by review-reviewer at `173dabc`.** The artifacts are committed docs-only at `3484b84`: 2 text files under
+  `docs/review/issue-32-p3/`. `173dabc` is an ancestor of `3484b84`, and nothing outside that folder changed.
+- **Gates, run by the reviewer:**
+  - tsc: exit 2, with only the `final-cta.tsx:25` baseline error;
+  - build: 0;
+  - `out/index.html`: the encoded `?q=` href ×1, the bare href ×0, the plain name ×1, the label ×1; no `$49`/`$149`.
+- The screenshot was omitted; there is no layout change from P2.
+- **Planner's own miss, on the record:** §11.1 took §11's "the UI has no search parameter" as given. I checked the Registry *API*,
+  not the *UI*'s `?q=` behaviour, so P2 shipped a step backwards. Lesson: a premise that decides the fix gets checked at its
+  source, all the way to the result. Here that meant scrolling the live page.
+- **Left for the lead's live check:** the Registry navigation and search. The deploy is the lead's, on the owner's word already given.
