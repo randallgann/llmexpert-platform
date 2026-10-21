@@ -479,3 +479,4 @@ about $0.10 per message cost to us against the flat $0.02 (§1.4). The lead aske
     back to (b).
   - Widget cap default $1/day.
   - Banner only.
+- **Lead ack (23:32Z):** R1–R3 accepted. **The `/v1/usage` token-field sunset is 2027-01-19** (90 days): a `Sunset` header plus a doc note.
