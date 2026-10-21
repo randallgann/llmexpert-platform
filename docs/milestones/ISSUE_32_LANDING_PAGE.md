@@ -126,3 +126,11 @@ screenshot) before deploy.
 **Waiting on the lead:** L1/L2/L3. If L1: the owner's word to add `electric-landing-page-template` to the rig's scope, who builds
 there, and its base/branch. Row held.
 
+
+## §2 Lead ruling (recorded by the planner, 2026-10-21 18:33Z)
+
+The lead confirmed §1.1 live: the ingress `/` goes to `frontend` (`llmexpert.local/frontend:latest`), and the live `/` is the Next.js
+"AI Chat Widget for Your Website" page. No build. The lead is recommending **L1** (electric-landing-page-template, its own frontend
+deploy) to the owner. The row qitem-20261021183046-d021c5be98d2f4a7 is parked as blocked on `owner-decision`, waking after 12h.
+§1.2's verified facts stand for whichever repo is chosen; recheck prices, tools and registry versions if the build starts after a
+later deploy.
