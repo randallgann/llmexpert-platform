@@ -191,3 +191,10 @@ queries by the `v1 collection query ` prefix, so a collection queried through `/
 reader of the description found by grep in `src/`.
 
 Builder-reported bar (not rerun by the planner): jest 2173 / 13 / 0 (baseline 2159/13/0), root lint/tsc/build and mcp-shim green.
+
+## §5 Lead ruling during review (recorded by the planner, 2026-10-21 15:32Z)
+
+- **R2 (lead):** the reviewer asked whether `GET /v1/usage` counting a flat-fee query (+1 `queries`) needs a joined HTTP test. **No:**
+  source proof suffices (`getPeriodQueryCount` counts `'consumption'` rows by key; the flat debit writes one per query, §1). §2 test 5's
+  "`GET /v1/usage` after one query → `queries` +1" is dropped from the bar. The lead adds a live check after deploy: one keyed query
+  moves `GET /v1/usage` by `queries` +1 and `cost_usd` +0.02.
