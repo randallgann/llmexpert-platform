@@ -191,3 +191,10 @@ Builder head **bb4520a** on `fix/issue30-manage-blank-page` (one commit, to revi
 - Planner checked the SQL and the reads. Not checked: every caller that feeds `content-library` (it also maps `upload.status` /
   `video.status`, `:108,125`), so "empty everywhere" is not established.
 - Pre-existing and unrelated to the blank page. Whether to open an issue is the lead's call.
+
+## §4 Review artifacts (recorded by the planner, 2026-10-21 18:05Z)
+
+Reviewer artifacts committed docs-only as **d10aa22** on `fix/issue30-manage-blank-page`. Planner check: its parent is bb4520a,
+5 files (+151), all under `docs/review/issue-30-p1/`. Code head stays **bb4520a**. The clearance verdict itself is the reviewer's
+and lead's record; the planner saw only the builder's report of the artifact commit. Awaiting the lead's close and the owner's
+deploy, then the §1.5 live checks, including the first-visit Details prediction (§1.1).
