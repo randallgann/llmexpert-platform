@@ -361,3 +361,33 @@ parent 7090828, 13 files (+214), all under `docs/review/issue-32-p1/`: 5 text fi
 developers, pricing, docs). Code head stays **7090828**. The repo-root `docs/` is outside `app/`, so it is not in the static export.
 The clearance verdict is the reviewer's and lead's record. Next: the lead shows the owner the screenshots (including the kept h1,
 R4) before any frontend image build.
+
+## §10 Deploy (2026-10-21, owner's word "deploy #32")
+
+**Image:** `llmexpert.local/frontend:latest`, built from electric-landing-page-template `7090828` in a throwaway worktree.
+- On the node it is `sha256:e3325ed038f5…`.
+- Rollback tag `frontend:pre-issue32` = `sha256:0a8dcfd1929f…`.
+- Rolled out with `k3s-push-image.sh`.
+
+**Build args:** none passed. The live bundle before deploy carried the code's fallback demo IDs (`demo-freecodecamp`,
+`demo-crashcourse`, `demo-3blue1brown`, `demo-lex-fridman`), so the old image was also built without the `NEXT_PUBLIC_DEMO_WIDGET_*`
+args. A no-arg build reproduces it.
+
+**Live checks:**
+- `/` has the title "llmexpert.io — AI widget, Transcription API and MCP server for YouTube knowledge", "Connect the MCP server",
+  "Pay as you go", and `llmexpert.io/mcp` twice.
+- `/` and `/docs` have no `$49`, `$149`, "Pro and Business" or "choose a plan".
+- `/api/auth/login` returns 302.
+- Owner's Chrome at desktop width: no horizontal overflow, `#developers` present. "Try a Sample Channel" opens the chooser, and
+  freeCodeCamp → Chat now opens the demo panel with its suggested questions. No question was sent.
+
+**Defect found:**
+- The "Listed in the MCP Registry" link (`registry.modelcontextprotocol.io/?q=io.llmexpert%2Ftranscription`) opens the Registry's
+  "Recently Updated" front page. The UI ignores `?q=` and `?search=` and has no per-server page. The listing itself exists: the API
+  `/v0/servers?search=io.llmexpert` returns `io.llmexpert/transcription` 0.2.0 and 0.2.1.
+- Follow-up fix proposed to the owner.
+
+**Docker hygiene:** before, images 30.71 MB and build cache 2.095 GB; after, everything 0 B. **About 2.1 GB reclaimed.** Worktree
+removed.
+
+Branch `feat/issue32-api-mcp` (`7f48989`) is not pushed, and electric-landing-page-template `master` is still at `fde4caf`.
