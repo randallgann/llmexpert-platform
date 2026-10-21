@@ -130,3 +130,17 @@ assertion in jest here. The real-browser check stays with the lead after deploy.
 **Not verified by the planner:** no browser run. The 1.1 mechanism is read from the installed framer-motion source and matches the
 #30 evidence, but it has not been watched happening. The Details-first prediction has not been tried. The jsdom probe was
 inconclusive (one run in the lead's slot, scratchpad only).
+
+## §0b Owner scope addition (2026-10-21, lead)
+
+The owner's words: "this means user might think they are pending being processed when they haven't even been selected for processing
+yet, we need to change this status name to something more appropriately named".
+
+- **Display-only change.** In `src/components/video-processing-status.tsx`, the badge prints the raw `processingStatus`. For
+  `pending`, show **"Not processed"** in a neutral colour (zinc, not yellow). `processing`, `completed` and `failed` keep their labels
+  and colours.
+- **Keep the stored value.** The DB/API value stays `pending`: no migration, no API or type rename, and no change to
+  `isQueueableForProcessing`.
+- If `src/components/content-library.tsx` renders the raw word "pending" for a YouTube video, give it the same label. That file
+  already uses zinc.
+- **Test:** a `pending` status renders "Not processed".
