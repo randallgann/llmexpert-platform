@@ -214,3 +214,14 @@ Closed at code head **da8b9b5** (`feat/issue16-repricing`, off e8351dc; reviewer
   debits $0.02 (one 64-token consumption row); `get_usage` queries +1 / cost +0.02; collection query $0.02; keyless 402 amount 20000.
 - After deploy the lead updates `openapi-v1.yaml` (rate card, `usage.fee_usd` on /v1/query) and `PRICING_COST_ANALYSIS.md`.
   Registry republish of 0.2.2 is a separate owner word.
+
+## Deploy (lead, 2026-10-21, owner: "they are all approved")
+Built from rag-widget **da8b9b5** in a throwaway worktree. Rollback tags on the node: `api-service:pre-issue16` (sha256:4151c72e…,
+the stack + TC1 image), `mcp-shim:pre-issue16` (sha256:b748fd1d…). No migration. Both rolled out.
+Live checks: MCP serverInfo **0.2.2** ✔; keyless collection-query 402 amount **20000** ✔; quote on a 34-minute video **$0.34** ✔;
+keyed channel query `usage.cost_usd 0.02`, `fee_usd "0.02"` ✔; `get_usage` queries 19 → 20, tokens +64 ✔. Keyed collection query not
+re-run (same fee path, covered by tests and the 402 amount).
+Note: between the $400 top-up and this deploy the pineywoodsweb agent ingested ≈1,789 minutes at the old $0.10/min (wallet
+$453.73 → $278.63).
+Pushed: rag-widget `905b658..7c8a588 -> main` (TC1 + #16 + review artifacts), branches `feat/tc1-public-collections`,
+`feat/issue16-repricing`. Docker hygiene: build cache 2.354 GB + images 219.9 MB reclaimed, all 0 B after; worktree removed.
