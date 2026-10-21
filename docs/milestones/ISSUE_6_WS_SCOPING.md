@@ -158,3 +158,6 @@ independent run (throwaway worktree, sequenced): lint **0 / 1168**, tsc **exit 0
 per-connection auth replies. **Closed.** Not verified: live two-user isolation. Deploy = api-service image from `953d3dc`, rollback
 tag `pre-issue6`; live check needs the owner: two dashboards signed in as the gmail and gannsystems users, one import on one of them,
 only that dashboard shows the progress.
+
+**Live check (2026-10-21, owner):** passed. A video processed from one account; the other account's open dashboard showed no
+updates. GitHub #6 closed.
