@@ -212,3 +212,26 @@ Closed at code `bb4520a`. Reviewer artifacts are at `d10aa22`, and branch `fix/i
   - Live visibility in a real browser, including the planner's first-visit-Details prediction. Lead checks after deploy.
   - The outgoing-page-motion residual, which is documented and accepted.
 - **Follow-up:** the Knowledge page badge is GitHub #31 (R2).
+
+## §6 Deploy (2026-10-21, owner's word "deploy 30")
+
+**Image:** `llmexpert.local/api-service:latest`, built from `bb4520a` in a throwaway worktree.
+- On the node it is `sha256:b619a13b3c7d…`.
+- Rollback tag `api-service:pre-issue30` = `sha256:ff187b2d10d6…`.
+- Rolled out with `k3s-push-image.sh`; the new pod Running. No migration.
+
+**Live checks** (owner's Chrome, signed in as gannhometech):
+- Dashboard → Manage → `/channels/14213d40…` (Claude): the page is visible, and its `data-route` wrapper has computed opacity **1**.
+  Badges: 42 "Not processed", 8 "completed ✓", no raw "pending".
+- Hard load of `/channels`: all three buttons read **Manage**. Clicking the first one (first visit, Dr. Julia DiGangi) shows the
+  page at opacity **1**. Badges: 10 "Not processed", 40 "completed ✓". The planner's first-visit-blank prediction did not reproduce
+  on the fixed build.
+- **Not observed:** a "Queued" badge. No video was in `waiting_cache` at the time; that label is covered only by the unit test.
+
+**Docker hygiene:**
+- Before: images 208.3 MB, build cache 2.12 GB (886.2 MB reclaimable).
+- Removed the `llmexpert.local/*` tag, then ran builder/image/volume prune.
+- After: images 0 B, build cache 1.234 GB still in use. **About 1.1 GB reclaimed.**
+- Build worktree removed.
+
+GitHub #30 is closed. Branch `fix/issue30-manage-blank-page` (`d10aa22`) is not pushed and not on `main`.
