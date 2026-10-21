@@ -198,3 +198,8 @@ Builder-reported bar (not rerun by the planner): jest 2173 / 13 / 0 (baseline 21
   source proof suffices (`getPeriodQueryCount` counts `'consumption'` rows by key; the flat debit writes one per query, §1). §2 test 5's
   "`GET /v1/usage` after one query → `queries` +1" is dropped from the bar. The lead adds a live check after deploy: one keyed query
   moves `GET /v1/usage` by `queries` +1 and `cost_usd` +0.02.
+
+## §6 Reviewer clearance (recorded by the planner, 2026-10-21 15:35Z)
+
+Reviewer cleared Issue #16 at **da8b9b5**; review artifacts committed docs-only as **7c8a588** (planner check: da8b9b5 is its parent,
+5 files, all under `docs/review/issue-16-p1/`, +191). Awaiting the lead's close and the owner's deploy; live checks per §2 and §5 R2.
