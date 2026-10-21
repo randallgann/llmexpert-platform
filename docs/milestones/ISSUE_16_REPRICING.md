@@ -45,3 +45,125 @@ $0.40; a channel query debits $0.02.
 
 **Verify slot:** one heavy verify at a time across the rig; ask the lead. jest `--maxWorkers=2`, `NODE_OPTIONS=--max-old-space-size=2048`.
 Stage named paths only. No push, no deploy.
+
+## §1 Investigation (planner, 2026-10-21, read-only at rag-widget e8351dc / 4db4d02)
+
+- **Rate card lives in one place.** `src/services/pricing/pricingService.ts:50-55` `DEFAULT_PRICING` (standard 100_000, whisper
+  250_000, query 50_000, public query 20_000 micros); env `PRICE_INGEST_STANDARD_USD_PER_MIN`, `PRICE_INGEST_WHISPER_USD_PER_MIN`,
+  `PRICE_QUERY_USD`, `PRICE_PUBLIC_QUERY_USD` override at call time. Minimum (`billableMinutes`, max(1, ceil(s/60))) and the
+  cache-hit rule (cache is not a pricing input, `priceIngest` docblock) need no change. The repo's manifests and compose files set
+  **no** `PRICE_*` env (grep of `kubernetes/`, `docker-compose*.yml`), so the new defaults are what ships. Whether the live
+  Deployment carries a `PRICE_*` env added outside git is **not verified** (no kubectl from the rig): the deploy checklist should
+  include `kubectl -n rag-widget get deploy api-service -o yaml | grep PRICE_` (expect nothing).
+- **Every price consumer reads that config.** Quotes and ingest debits: `ingestJobService.ts:461,701`. x402: transcribe 402s carry
+  the quote's `price_usd_micros` as the atomic amount (`x402Protocol.ts:81-94`; USDC 6 decimals = micros); the collection-query
+  402 uses `queryFeeFor(collection, loadPricingConfig())` (`x402Payment.ts:241-256`). `/.well-known/x402` and the Bazaar metadata
+  list routes and descriptions only, no amounts (`x402WellKnownController.ts:9-10,31-32`). So x402 follows the new defaults with no
+  x402 code change; only test expectations move.
+- **The channel query is the token path.** `POST /v1/query` (`v1QueryController.ts:65`) and `POST /v1/chat`
+  (`v1ChatController.ts:86`) call `v1QueryService.query` without `billing`, i.e. `'tokens'`: `consumeTokensWithMultiplier(channel.userId,
+  in+out, V1_QUERY_MODEL_ID…)` then `usage.cost_usd = tokensToUsd(tokensConsumed)` (`v1QueryService.ts:281-315`). That is the
+  $8.82 (27,925 wallet tokens × $0.316/1k). The collection route (`v1CollectionController.ts:373-378`, `x402Payment.ts:364-368`,
+  `x402PaidRequest.ts:466-471`) passes `billing: 'flat'` → `chargeFlatFee` (`debitUsd` as a `'consumption'` row, key-attributed,
+  Redis spend counter bumped with the debited tokens, overshoot → answered and charged 0).
+- **Trap: the flat branch applies public-collection rules by visibility.** `publicCaller` is set when `billing === 'flat' &&
+  isPublicCollection(channel)` (`v1QueryService.ts:216-219`). `/v1/query` and `/v1/chat` authorize with `authorizeChannelAccess`
+  (owner only; TC1 regression test `v1Api.test.ts:459-469`), so an owner can query their own public collection there. Switching
+  those routes to plain `'flat'` would refuse that owner's `session_id` (400), spend their free allowance and write
+  `collection_query_events` rows on the channel route. The plan keeps the public rules on the collection route only (D4).
+- **What depends on the token path (packet's list):**
+  - `/v1/query` response `usage`: `input_tokens`/`output_tokens` stay (informational, from chat-copilot; #15's split is about these
+    two numbers and is unaffected: the charge no longer uses their sum). `cost_usd` becomes the fee (0.02); `fee_usd: "0.02"` is
+    **added** (as on the collection route). Additive contract change → lead's OpenAPI update.
+  - `/v1/chat` `done` event carries only `input_tokens`/`output_tokens`, never a cost (`v1Api.test.ts:621-622`): unchanged.
+  - `GET /v1/usage`: `tokens_consumed`/`queries` count `'consumption'` rows by key (`programmaticApiKeyService.ts:325-350`);
+    the flat debit is one `'consumption'` row per query, so `queries` is unchanged and `tokens_consumed` drops to 64 tokens per
+    query (`usdMicrosToTokens(20_000)` = ceil(63.29)). `cost_usd = tokensToUsd(64)` = 0.02. No code change.
+  - Per-key `token_budget_period` and the Redis pre-gate: still in tokens, fed by the same debit (`recordSpendInRedis(keyId,
+    debit.tokens)`). The coarse pre-gate (`checkQueryBudget`: wallet > 0, key budget not exhausted, not payment_required) is
+    already identical for both query routes; the "pre-gate on the flat fee" needs no change. Overshoot (wallet < 64 tokens but > 0)
+    answers and charges 0, same as collections today.
+  - Dashboard chat (widgetService, non-/v1) never goes through `v1QueryService`: untouched.
+- **`/v1/chat` is not in the owner's table** but is the streaming twin of `/v1/query` (same service, same channel, same auth). Left
+  token-metered it would charge $3–9 for what `/v1/query` answers for $0.02. See D3.
+- **MCP shim.** Price text: `mcp-shim/src/tools.ts:66-67` `INGEST_PRICES`, `:386` query_collection "$0.05 flat"; `query_channel`
+  (`:110-115`) states no price. `mcp-shim/README.md:39,44` rate rows. Pins: `tests/t4Tools.test.ts:83,225-228`;
+  `tests/registry.test.ts:47,51` (`'0.2.1'`). Version in `src/mcpServer.ts:19`, `package.json:3`, `package-lock.json:3,9`,
+  `registry/server.json:6`. Talks TC3 later goes to 0.3.0; 0.2.2 here does not conflict.
+- **Root tests that pin old prices or the token path** (builder updates, not exhaustive): `pricingService.test.ts`,
+  `ingestJobService.test.ts`, `ingestCompletionFlow.test.ts`, `v1TranscribeFlow.test.ts`, `v1QueryService.test.ts` (`:75-106`,
+  `:120`), `v1QueryService.public.test.ts`, `v1QueryService.citations.test.ts`, `v1CollectionController.test.ts`,
+  `x402Payment.public.test.ts`, `x402PaidRequest.test.ts`, `costGovernance.test.ts`/`periodSpend.test.ts`/
+  `tokenTrackingService.test.ts` (likely use explicit amounts; check), `tests/integration/api/controllers/v1Api.test.ts`
+  (`:482-567` /v1/query, `:581-660` /v1/chat, `:701`).
+- **No migration.** Nothing stored changes shape; prices are config. `ingest_jobs.price_usd_micros` of existing jobs keeps the price
+  they were quoted at (refunds use the stored price).
+
+## §2 Plan (planner)
+
+Branch `feat/issue16-repricing` off `feat/tc1-public-collections` @ **e8351dc**. One commit series, then reviewer.
+
+**Decisions**
+- **D1 Rate card.** `DEFAULT_PRICING` = standard **10_000**, whisper **30_000**, query **20_000**, public query **20_000** micros.
+  Docblock records the owner ruling of 2026-10-21 (Issue #16). Env overrides unchanged.
+- **D2 `PRICE_PUBLIC_QUERY_USD` stays** as its own knob (default now equal to `PRICE_QUERY_USD`). Removing it would touch TC1 code,
+  tests and the Talks plan for no gain, and the owner may want them apart again (Talks free tiers). No behaviour change.
+- **D3 `/v1/chat` moves to the flat fee with `/v1/query`** (recommended; the lead confirms or vetoes for the owner; see the hand-off).
+  On a veto, `/v1/chat` alone keeps `'tokens'` and D5's removal does not happen. The `done` event stays `{input_tokens,
+  output_tokens}` either way (no cost on the stream).
+- **D4 Channel-route flat fee = the private fee to the channel owner, whatever the visibility.** `/v1/query` and `/v1/chat` charge
+  `queryFee(config)` to `channel.userId` via `chargeFlatFee`: no free allowance, no `session_id` refusal, no event row, even on the
+  owner's own public collection. The public rules (`chargePublic`, `refusePublicSession`, allowance refund, events) run only on the
+  collection route. Mechanism is the builder's; suggested: an explicit flag (e.g. `publicRules: true`, or a `route: 'collection'`
+  param) passed by the three collection-route callers, and `publicCaller` requires it. Equivalent shapes are fine if the tests below
+  hold.
+- **D5 Remove the token branch from `v1QueryService`** once nothing passes `'tokens'` (the `modelId` getter,
+  `consumeTokensWithMultiplier` call, `tokensToUsd` import if unused). `V1_QUERY_MODEL_ID` in `kubernetes/base/api-service.yml:90`
+  and `overlays/production/kustomization.yaml:267` becomes unused: **leave the manifests alone** in this phase (no k8s edits); the
+  lead may note it for a later cleanup. Update the stale comments (`v1QueryController.ts` "capture half is the token engine",
+  `v1QueryService` billing docblock, `v1Routes.ts` if it says tokens, `costGovernance.ts:61` example may stay).
+- **D6 `/v1/query` usage** = `{input_tokens, output_tokens, cost_usd: 0.02, fee_usd: "0.02"}`; overshoot → `cost_usd 0, fee_usd
+  "0.00"` (R1 format). Additive field; lead updates OpenAPI.
+- **D7 MCP shim.** `INGEST_PRICES` → `'$0.01/min standard, $0.03/min whisper by default, 1-minute minimum per video.'`;
+  query_collection → `'$0.02 flat per call'`; `query_channel` description gains `'Charged: $0.02 flat per call by default.'`
+  (keep `PRICE_NOTE` style). README rows (`:39,44`, and a price on the query_channel row). Version **0.2.2** in `SERVER_VERSION`,
+  `package.json`, `package-lock.json` (both top entries), `registry/server.json`; `registry.test.ts` pins follow. **No publish.**
+
+**Files** (expected): `src/services/pricing/pricingService.ts`; `src/services/v1/v1QueryService.ts`;
+`src/api/controllers/v1/v1QueryController.ts`; `src/api/controllers/v1/v1ChatController.ts`; the three collection-route callers
+(`v1CollectionController.ts`, `x402Payment.ts`, `x402PaidRequest.ts`) only if D4's flag needs passing; tests listed in §1;
+`mcp-shim/src/tools.ts`, `mcp-shim/src/mcpServer.ts`, `mcp-shim/package.json`, `mcp-shim/package-lock.json`,
+`mcp-shim/registry/server.json`, `mcp-shim/README.md`, `mcp-shim/tests/t4Tools.test.ts`, `mcp-shim/tests/registry.test.ts`.
+Not touched: chat-copilot, transcriptor, `database/`, `kubernetes/`, APISIX routes.
+
+**Tests that pin the new card (add or change)**
+1. `pricingService.test.ts`: `DEFAULT_PRICING` equals {10_000, 30_000, 20_000, 20_000}; a 2400 s video quotes 40 min,
+   400_000 micros, `microsToUsdString` "0.40" (standard) and 1_200_000 / "1.20" (whisper); a 0 s / unknown video bills the 1-minute
+   minimum (10_000); a duplicate and an already-in-collection line keep their rules; env overrides still win.
+2. Quote endpoint (`v1TranscribeFlow`/`v1Api`): `POST /v1/quote` for a 40-minute video returns `price_usd "0.40"`; a cached
+   transcript quotes the same as a fresh one.
+3. `v1QueryService.test.ts`: channel route (no collection flag) debits `debitUsd(owner, 20_000, …, 'consumption')` once, never calls
+   `consumeTokensWithMultiplier`, returns `cost_usd 0.02, fee_usd "0.02"`; `PRICE_QUERY_USD` override followed; overshoot → answered,
+   `fee_usd "0.00"`; an x402-payer principal still writes `api_key_id NULL` and no Redis counter (F13 case kept, now flat).
+4. D4: the channel route on the owner's **public** collection: private fee to `channel.userId`, `session_id` accepted, no
+   `consumeFree`, no `recordPublicQueryEvent`. The collection route on the same collection keeps all TC1 behaviour
+   (`v1QueryService.public.test.ts` green, amounts 20_000).
+5. `v1Api.test.ts`: `POST /v1/query` → 200, `usage.fee_usd "0.02"`, `debitUsd` called with 20_000, `consumeTokensWithMultiplier`
+   not called; `/v1/chat` → stream, `done.usage` has no `cost_usd`, flat debit once (D3); keyed collection query → `fee_usd
+   "0.02"`; `GET /v1/usage` after one query → `queries` +1 (existing tests adjusted to the new debit).
+6. x402 (`x402Payment*.test.ts`, `x402PaidRequest.test.ts`): the plain 402 for a private collection query carries `amount "20000"`;
+   public `"20000"`; a transcribe 402 for a 40-minute video carries `"400000"`. No x402 code change expected.
+7. mcp-shim: `t4Tools.test.ts` pins `$0.01/min standard`, `$0.03/min whisper`, query_collection `$0.02 flat per call`,
+   query_channel `$0.02 flat per call`; `registry.test.ts` 0.2.2 (server, package.json, client-visible version).
+
+**Bar.** Root: `npm run lint` 0 errors / ≤1168 warnings, `npx tsc --noEmit` 0, jest `--maxWorkers=2` with
+`NODE_OPTIONS=--max-old-space-size=2048` 0 failed and no new skips over the TC1 baseline (2159 passed / 13 skipped / 0 failed;
+the pass count may move with added or removed tests: report it), `npm run build` 0. mcp-shim: `npm run lint`, `npm run build`,
+`npm test` green. Ask the lead for the heavy-verify slot. `nameGuardrail.test.ts` green (untouched). No migration to validate.
+
+**Live checks after the owner's deploy (lead/owner):** `POST /v1/quote` on a 40-minute video → `price_usd "0.40"`; a keyed
+`/v1/query` → `usage.fee_usd "0.02"` and a 64-token `consumption` row; a collection query → `"0.02"`; the keyless
+collection-query 402 → `amount "20000"`; `PRICE_*` env absent on the Deployment.
+
+**Not verified by the planner:** live env (`PRICE_*`) on the cluster; whether any client outside these repos parses
+`/v1/query usage.cost_usd` as a token-derived figure; the owner's view on D3 (`/v1/chat`).
