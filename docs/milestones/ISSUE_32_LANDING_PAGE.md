@@ -414,3 +414,37 @@ ignores; it lands on "Recently Updated". The UI has no per-server page and no se
 - One desktop and one phone screenshot of the developers block.
 
 **Deploy:** frontend image, on the owner's word already given ("do the registry link fix"), after review and the lead's run.
+
+### §11.1 Plan (planner, 2026-10-21 22:5xZ, read-only at electric-landing-page-template `origin/master` 7f48989)
+
+**Verified now:**
+- The only registry link is `components/developers.tsx:11`,
+  `REGISTRY_URL = "https://registry.modelcontextprotocol.io/?q=io.llmexpert%2Ftranscription"`. It is used once, by the
+  outline button "Listed in the MCP Registry" (around line 167).
+- The public API `GET /v0/servers?search=io.llmexpert` answers 200 JSON with `io.llmexpert/transcription` 0.2.0 and 0.2.1,
+  both `active`, so "Listed" stays true. The front page answers 200.
+- The block already has a copy pattern: the `copied` state, `handleCopy`, and the lucide `Copy`/`Check` icon button over the MCP config.
+
+**Decisions:**
+- **P2-D1.** `REGISTRY_URL = "https://registry.modelcontextprotocol.io/"`. The button keeps its look. Its label reads **"Find
+  us in the MCP Registry"**: the link now goes to a front page, so the label says what the visitor does there.
+- **P2-D2.** Under the button, one line of muted text: "Search for" + `io.llmexpert/transcription` in the existing inline
+  `<code className="font-mono text-foreground">` style, plus a small copy icon button.
+  - It reuses the existing `Copy`/`Check` icons and a **separate** `nameCopied` state, so copying the name doesn't flip the
+    config button's icon.
+  - `aria-label` is "Copy server name", or "Copied".
+  - The name is a constant `REGISTRY_NAME = "io.llmexpert/transcription"`, used in both the text and the clipboard.
+  - If the clipboard call fails (insecure context), it fails as quietly as the existing `handleCopy`; mirror whatever that
+    does.
+- **P2-D3, the planner's call: no JSON API link.** Raw JSON reads badly for a site visitor, and it shows two versions. Leave it out.
+- **Scope:** `components/developers.tsx` only. Nothing else in the repo changes.
+
+**Verify** (the bar from §1.3 and R1: no test runner; pnpm 10.28.2), with the build slot from the lead:
+- `pnpm tsc --noEmit`: exactly the 1 pre-existing error, no new ones. `pnpm build`: exit 0.
+- Fact grep on `out/`: `grep -c 'io.llmexpert/transcription' out/index.html` ≥ 1;
+  `grep -c 'registry.modelcontextprotocol.io/?q=' -r out/` = 0; `grep -c 'href="https://registry.modelcontextprotocol.io/"' out/index.html` = 1.
+- The earlier #32 fact greps still hold (no `$49` or `$149` in `out/`).
+- Screenshots, dark only (R5): the developers block at 1440 px and 390 px, with the name line visible and not overflowing at
+  390. Click-test the name copy once in a real browser; the clipboard can't be asserted headless.
+
+**Branch:** `fix/issue32-registry-link` off `origin/master` 7f48989. Stage named paths only. No push.
