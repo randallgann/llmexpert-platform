@@ -480,3 +480,46 @@ about $0.10 per message cost to us against the flat $0.02 (§1.4). The lead aske
   - Widget cap default $1/day.
   - Banner only.
 - **Lead ack (23:32Z):** R1–R3 accepted. **The `/v1/usage` token-field sunset is 2027-01-19** (90 days): a `Sunset` header plus a doc note.
+
+## §4 R5: where channel chat is charged (planner, 2026-10-21 23:3xZ; the builder's stop-and-ask)
+
+**The fact (builder, confirmed in source):**
+- Channel chat goes browser → chat-copilot directly (`chat.tsx:1109`), so rag-widget has no server-side "answer finished" point.
+- It sees two browser calls:
+  - the pre-send `POST /api/billing/process-chat-message` (`chat.tsx:1037`);
+  - the after-answer `POST /api/chat/usage` (`chatMessageController.ts:337`).
+- The after-answer call checks:
+  - that the message is a `chat_messages` row of **this** user (`:366-378`) in the named session (`:382-391`);
+  - then fetches it back from chat-copilot (`tokenVerificationService.ts:95`).
+- Channel chat has no guardrail, so "a rejection is free" does not arise there.
+
+**Ruling: option A.**
+1. **The charge** is $0.02 at `/api/chat/usage` (`chat_fee` row), made only after the existing ownership/session checks pass **and** the
+   chat-copilot fetch confirms the message exists and is an assistant answer (`authorRole` = bot).
+   - It is **idempotent on the chat-copilot message id**: the second report of the same id charges nothing.
+   - Model and token usage are recorded unpriced (§1.4).
+2. **Pre-flight:** `process-chat-message` no longer debits. It answers 402 (D1 copy) when the balance is under $0.02, and
+   otherwise 200 with the balance. The client estimate is ignored.
+3. **Short balance at charge time** (a race between the pre-flight and the answer): the answer is already delivered. Debit nothing,
+   log it, and let the next pre-flight's balance check block. The balance never goes negative (CHECK ≥ 0).
+   No `payment_required` flip.
+4. **Test Chat** is server-side already (`widgetChatController.ts`), so it is charged there as §1.3 says. R5 is about channel chat only.
+
+**Why A over B:**
+- D5 prices a *message answered*. A charges exactly that, with server verification, and needs no refund path for a failed or
+  never-answered send.
+- B charges sends, which would need refunds to be fair.
+- Both are equally bypassable by a client that skips our calls.
+
+**Known gap (recorded, not fixed in P1):** a client that talks to chat-copilot directly with its access token, or never sends
+the after-answer report, gets answers free. This is the same as today. The real fix is option C: chat-copilot reports each
+completed answer server-to-server, or rag-widget proxies chat. That is the chat-copilot repo, outside #34. **The lead opens it as a
+follow-up issue.**
+
+**Tests:**
+- a verified assistant message charges once;
+- a repeat report charges nothing;
+- a user (non-assistant) message, a message of another user and a session mismatch charge nothing;
+- the chat-copilot fetch failing charges nothing (logged);
+- the pre-flight returns 402 below $0.02 and debits nothing;
+- a short balance at charge time debits nothing and the balance stays ≥ 0.
