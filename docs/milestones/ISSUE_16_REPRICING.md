@@ -167,3 +167,11 @@ collection-query 402 → `amount "20000"`; `PRICE_*` env absent on the Deploymen
 
 **Not verified by the planner:** live env (`PRICE_*`) on the cluster; whether any client outside these repos parses
 `/v1/query usage.cost_usd` as a token-derived figure; the owner's view on D3 (`/v1/chat`).
+
+## §3 Lead rulings on the plan (recorded by the planner, 2026-10-21 15:23Z)
+
+- **D3 confirmed:** `/v1/chat` goes flat $0.02 with `/v1/query` (owner's intent is flat queries; the lead tells the owner). So D5
+  applies: the token branch leaves `v1QueryService`.
+- **D4 accepted.**
+- **Live env checked by the lead:** the api-service Deployment has no `PRICE_*` env, so the new defaults are what ships. §1's
+  "not verified" on that point is closed.
