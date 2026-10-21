@@ -258,3 +258,14 @@ Decorative hairlines on cards and dividers stay at about 1.4:1 (`--border`).
 - D3's `.surface` class;
 - the pure-CSS texture with no asset;
 - moving body text over the glow to zinc-400 (§1.3).
+
+## §3 Owner checkpoint (lead, 2026-10-21)
+
+The owner looked at the shell-state screenshots of `62abb76` (in Finder) and said: "yes more glow and depth, about double sounds
+good".
+- **Glow:** about double the desktop `--backdrop-glow` alpha cap (0.15 → about 0.30). Make the content panel more translucent, so
+  the glow reads through on desktop as it already does on phone.
+- **Depth:** then the planned `.surface` pass on the five owner pages (lit top edge plus soft shadow), and `.surface-raised` on
+  popovers.
+- **Keep AA:** recheck the contrast pairs for text over the brighter glow.
+- Fresh screenshots of the five pages at both widths go to the owner again before review.
