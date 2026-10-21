@@ -448,3 +448,20 @@ ignores; it lands on "Recently Updated". The UI has no per-server page and no se
   390. Click-test the name copy once in a real browser; the clipboard can't be asserted headless.
 
 **Branch:** `fix/issue32-registry-link` off `origin/master` 7f48989. Stage named paths only. No push.
+
+### §11.2 Planner verification of the builder head `d719005` (read-only, 2026-10-21 22:5xZ)
+
+- **Ancestry and scope:** `7f48989` is an ancestor of `d719005`, which adds one commit and touches only `components/developers.tsx`
+  (+30/−2).
+- **The plan, as written:**
+  - P2-D1: `REGISTRY_URL` is the bare front-page URL, with a comment on why; the label reads "Find us in the MCP Registry".
+  - P2-D2: a `REGISTRY_NAME` constant, used in both the text and the clipboard. A separate `nameCopied` state and
+    `handleCopyName` mirror `handleCopy`. The aria-label is "Copy server name" or "Copied".
+  - P2-D3: no JSON link.
+- **Screenshots viewed** (the builder's scratchpad `p2/desktop-developers.png` and `p2/phone-developers.png`, dark):
+  - At 1440 the name line sits under the button.
+  - At 390, "Search for" wraps above `io.llmexpert/transcription` and its copy icon, inside the card with no overflow. The
+    config `<pre>` scrolls inside its own box, as it already did.
+- **Builder-reported, not rerun by me:** tsc shows only the 1 pre-existing error; build 0. The `out/` greps: name 1, `?q=` 0,
+  bare href 1, `$49`/`$149` 0. A stubbed-clipboard click test passes at both widths, and the config button is unaffected.
+- **Not verified:** a real (unstubbed) clipboard copy in a browser, and the live deploy.
