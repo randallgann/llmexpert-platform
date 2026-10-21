@@ -433,3 +433,7 @@ sees it in the next screenshot round. The border is a little more visible than a
 
 **Not covered:** the light theme (dark-only per #33 D-rules), the invalid state (red borders, unchanged), and focus rings
 (unchanged).
+
+**R7 verified (planner, read-only):** `b8d0d54` has `ba36933` as an ancestor, adds one commit and changes only `public/css/main.css`
+(+5/−4): the two tokens as ruled (0.6 and 0.68, C 0.02, h 255) and the comment. No class changes. Not verified by me: the
+jest/lint/tsc bar (the reviewer holds the slot) and the screenshots.
