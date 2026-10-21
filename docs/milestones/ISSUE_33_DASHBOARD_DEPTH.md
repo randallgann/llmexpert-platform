@@ -312,3 +312,21 @@ good".
 - **zinc-600/gray-600 text:** 2 uses, both icons (upload-zone disabled, home-view-settings empty state), exempt.
 - **Builder-reported at glow 0.30 / panel 0.55:** fg 15.3, muted-fg 6.6 (5.71 bare), blue-400 5.5 (4.72 bare), input-border 3.22.
   Not all recomputed by the planner; zinc-500 was.
+
+## §5 Owner round 2 (lead, 2026-10-21)
+
+The owner looked at the round-2 screenshots of `2c1475b` and said: "approve but make the cards pop more and add the pending chips
+and cut off delete".
+1. **Cards pop more.** Strengthen `.surface`: a more visible lit top edge, a stronger soft shadow and a slightly lighter card fill
+   or gradient, so cards clearly lift off the panel at desktop screenshot size. Keep the values in tokens, keep AA, and give
+   `.surface-raised` matching proportions. One more screenshot round goes to the owner before the full bar.
+2. **"Pending" chips** (added to #33, follows #30 R1).
+   - The YouTube channels list video-count chips still read "Pending: N" (seen in `desktop-channels-top.png`).
+   - Apply the owner's rule: "pending" must not suggest selected-for-processing for videos nobody selected.
+   - The planner confirms what the count includes (stats query): if it counts all `pending`, the chip reads "Not processed: N".
+     If it can separate `waiting_cache`, show "Queued: N" separately.
+   - Same label source as `video-processing-status.tsx` where practical. Also check the channel detail stats (`pending` in
+     `detail.tsx` stats) for a visible "Pending" label.
+3. **Delete clipped.** On the channels table at 1440 px, the Actions column's Delete button is cut off at the table's right edge.
+   This is pre-existing and more visible now that the table has a border. Fix the layout so all actions are fully visible at
+   desktop width without horizontal page overflow at 390 px: wrap or stack the actions, or let the table scroll inside its card.
