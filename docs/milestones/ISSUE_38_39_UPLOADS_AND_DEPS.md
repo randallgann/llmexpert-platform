@@ -186,3 +186,16 @@ The CLAUDE.md list applies. In particular: no push, no deploy, no real-DB write,
 
 - **Cap: 100 MB** (§1.3 recommendation). `UPLOAD_MAX_MEDIA_BYTES` = 100 MB; no k8s or ingress change. 2 GB stays a later option.
 - **Leftover moderates:** accepted as follow-ups. The GCP SDK + auth0 majors are 41; document-extraction memory is 42.
+
+## §3 Builder head `65b0e41`: planner verification (read-only, 2026-10-22 17:4xZ)
+
+- `ef28f2c` is an ancestor of `65b0e41`, which is one commit with 18 files (+972/−220). **All files are inside §1.5's path list**, plus a new
+  `src/services/uploads/uploadLimits.ts` (the shared cap source) and its tests. There is no k8s, ingress, migration, `documentProcessor`,
+  mcp-shim or widget-vanilla change.
+- No `memoryStorage` or `file.buffer` remains in `upload.ts`, `uploadService.ts`, `uploadController.ts` or `src/services/uploads/`.
+- Pins: `"multer": "2.4.0"` (exact, not today's 2.5.0), `"joi": "^17.13.8"`, `"axios": "^1.20.0"`.
+- **A correction to §1.1, accepted:** `gaxios` is **not** an in-range moderate. 6.7.1 is the last 6.x, flagged only through `uuid` ^9, and its
+  parents require ^6, so it joins the leftovers under **#41**.
+- `useUploadLimits` falls back to the defaults when `fetch` is missing or throws (found by the jsdom suite). This is in line with §1.2.5.
+- **Builder-reported, not rerun by me:** the bar, the audit output, the changed-package age table and the 300 MB proof are in the
+  hand-off; they are the reviewer's to confirm.
