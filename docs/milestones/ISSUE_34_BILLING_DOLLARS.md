@@ -666,3 +666,18 @@ None shows tokens or sells a subscription. They go to a cleanup follow-up, toget
   initial load can no longer overwrite the credited balance that a later refresh already showed (the reviewer's race).
   It is UI-only, with no server change.
 - **Builder-reported, not rerun by me:** the reviewer's repro is test F, failing on `654c726` and passing on `172f22c`; bar green.
+
+### §6.2 P2 reviewer clearance and artifacts (planner record, 2026-10-22 03:2xZ)
+
+- **Cleared by review-reviewer at `172f22c`.** The artifacts are committed docs-only at `c9c85be`: 6 files under `docs/review/issue-34-p2/`.
+  `172f22c` is an ancestor of `c9c85be`, and nothing outside that folder changed.
+- **Gates:**
+  - Full run by the reviewer at `654c726`: jest 2305 / 13 / 0, lint 0 / 1103, tsc 0, build 0.
+  - At `172f22c`, the **focused** delta proof only, as the lead chose, to keep the slot free for the owner's local Stripe build: the
+    race fixture, `billingTopups` and `billingController`, 3 suites, 51 tests, 0 failed. The delayed snapshot no longer overwrites
+    the credited balance (29.98 kept).
+  - Builder-reported full gates at `172f22c`: 2306 / 13 / 0, lint 0 / 1103, tsc 0, build 0. **Not independently repeated.**
+- **Pending, not covered by the clearance:** the real Stripe test-mode purchase and the webhook proof, by the owner and the lead.
+  The shared tree is **frozen** while the owner's local Stripe stack runs.
+- **Deploy gate:** P1 and P2 deploy together, after the owner's word on the 020 backfill and the deploy (asked once), with
+  api-service scaled to 0 during the migration (§1.2).
