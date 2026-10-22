@@ -96,3 +96,9 @@ The owner's decision assumed media upload works and is only hidden behind admin.
 **Recommendation:** B now, so every account gets Upload and Library for documents, with isolation tests, as planned for #43. Then A
 as its own issue, including the yt-dlp-on-GCS-URL probe. If the owner wants media in #43 itself, it becomes an A-sized packet across
 two repos.
+
+## §2 Owner decision (2026-10-22, via the lead)
+
+- **Option B approved.** #43 ships Upload and Library for **documents** to every account, with isolation tests. Audio and video upload stay hidden (fileFilter and UI) and **cannot be charged** until a consumer exists.
+- Option A (route media to the transcriptor) is 44 (https://github.com/randallgann/llmexpert-platform/issues/44).
+- Lead's check (gcloud, project rag-widget): `upload-processing-requests-prod` has exactly one subscription, `upload-processing-requests-prod-sub` (pull). No push endpoint and no other consumer, which confirms §1.2.
