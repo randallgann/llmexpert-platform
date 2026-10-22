@@ -740,3 +740,14 @@ TC1 closed at code head **e8351dc** (`feat/tc1-public-collections`, rag-widget; 
   **≈4.1–4.7 GB**, above TC2's 3.5 GB stop rule.
 - The caption coverage was 90% against an assumed 95%. Code with Claude may be a Whisper-heavy source (its 56 talks ≈1,580 min ≈0.7 GB if all fall back).
 - **Owner decision needed before TC2:** scope, cap, or a bandwidth fix (see the lead's report).
+
+### §9.2 Owner decision after TC0 (2026-10-22)
+
+- "No need to worry with the webshare GB usage, we have 10GB of usage available. Let's go ahead and do the full extract so we can publish the offering on the MCP registry."
+- **The 3.5 GB stop rule is lifted.** Projection is 4.1–4.7 GB; Webshare showed 2.20 GB used of the 10 GB plan. The lead still halts the run and reports if usage nears the plan's remaining ≈7.8 GB. No bandwidth-fix work before the ingest.
+- **Go for TC2:**
+  - curation CSV via an in-cluster Data API run;
+  - the `talk_metadata` migration, **renumbered to 021** (020 is the #34 wallet);
+  - the loader;
+  - the full ingest. The ingest run itself and the admin credit (≈$136 list-price debit to the Talks wallet) are confirmed with the owner at run time.
+- TC3 (`search_talks`, 0.3.0) and TC4 (the registry) follow, as planned. Every deploy and publication still needs the owner's word.
