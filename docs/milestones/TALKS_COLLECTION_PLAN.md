@@ -952,3 +952,9 @@ This refines §2 TC2. Where they differ, this wins.
   - the three sources pinned to `PLDyBmFH9HlVc`, `PLFZU5nT4APFA` and `PLVE0XvC14ML8`.
   - An unknown id is reported in the one-pass problem list (builder). The `--help` behaviour is per §10.9 (builder-reported).
   - With the reviewer. The redeploy is image-only (the lead's).
+- **Cleared by review-reviewer at `d10a10e`.** The artifacts are docs-only at `31f569f`; ancestry holds and nothing outside `docs/review/`
+  changed.
+  - Every source with `take > 0` resolves before any item or video reads, and failures accumulate into one report (no CSV, exit 1).
+  - `--help`/`-h` print usage before any validation, key use or fetch.
+  - All five TC2 suites pass, **72 / 0**, by the reviewer's focused run.
+  - **Next (the lead's):** an image-only redeploy, then rerun curate per §10.4.
