@@ -1098,3 +1098,13 @@ the landing copy branches already sit on those commits, so nothing needs rebasin
 4. **Rejected:**
    - 11.16.1, because MOV would be refused against the owner-approved copy, and changing the copy needs the owner for a smaller benefit;
    - 12.0–12.1, for the same MOV gap and not older anyway.
+- **Lead ack (14:27Z), with a try-first:** 11.16.1 (09-24, four weeks old) audits **clean**; 11.15.0 still carries the stsd/EBML
+  advisories.
+  - The builder tests 11.16.1 (also ESM-only, so the same worker) with the MOV fixture, passing the mime type **`video/mp4`**
+    (MOV is QuickTime/ISO-BMFF), and with MP4, M4A and MP3.
+  - **If all four read, exact-pin 11.16.1** (aged and clean), and rerun the full per-mime fixture record on it.
+  - Otherwise keep 12.2.3 under R16's conditions.
+  - Worker isolation stays either way.
+  - **The outcome and the reason are recorded here by the planner from the builder's hand-off.** If the MOV read on 11.16.1 depends on
+    passing `video/mp4` for a `video/quicktime` upload, the worker maps `video/quicktime` → `video/mp4` for the parse only. The stored
+    and logged mime type stay as uploaded.
