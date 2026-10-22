@@ -987,3 +987,14 @@ This refines §2 TC2. Where they differ, this wins.
   1. **Livestream marathons slipped through the keynote filter:** AIE "Singapore Day 2" (568 min), two AIE Europe keynote streams (551 and 549 min), Build "Day 2 LIVE" (400 min) and Build LIVE104 (148 min). That's ≈2,216 min. The lead recommends excluding them.
   2. **Speakers are empty for 257 of 491 talks:** every Cloud Next, Build, I/O, Code with Claude and DevDay row (their sources use `speakerPattern: 'none'`), plus some KubeCon and PyCon rows. Conference and year filters work; speaker search would not, for those talks.
   3. **Two pilot talks are not selected** (`9ebYq4cbjIY` OpenFeature, `x-5sKEClzlM` Firebase), as `below_take`. They are already in the collection; the lead recommends selecting them so they get metadata.
+
+### §10.12 Owner review, credit and the full ingest start (2026-10-22 23:1xZ)
+
+- **Owner approved** the three §10.11 recommendations:
+  - drop the 5 livestream marathons (marked `selected=false`, `reason=keynote`);
+  - fill speakers later;
+  - select the 2 pilot talks.
+- Reviewed CSV `~/llmx-pilot/curate/2026.reviewed.csv`: **488 selected, 15,306 min**. To be committed to rag-widget `docs/talks/2026.csv` by the builder.
+- **Dry run:** 468 to ingest in 9 jobs (20 already in, skipped), 14,916 billed min, **$149.16**, proxy ≈4.3 GB. Nothing charged.
+- **Credit** (owner's "yes"): ledger row `adjustment`, +$160.00, idempotency key `owner-credit-talks-tc2-2026-10-22`, with `users.balance_usd_micros` incremented in the same transaction. `/v1/usage` shows `wallet_usd` 166.820136.
+- **Webshare before: 2.2 GB** (owner). `--apply` started at about 23:15Z; log `~/llmx-pilot/curate/ingest-apply.log`.
