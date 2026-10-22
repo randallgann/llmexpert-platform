@@ -987,3 +987,19 @@ never mounted (dead code). The internal requeues are exempt.
   - **The lead tells the owner this is free as onboarding.** If the owner wants it charged, it is a one-line follow-up.
 - **R4 unchanged:** delete only `videoRoutes.ts:34`. List the dead `transcriptionRoutes` in the hand-off for #36 (cleanup); don't
   delete it in P3.
+
+### §7.8 Landing copy: reviewer clearance and artifacts (planner record, 2026-10-22 14:1xZ)
+
+- **Cleared by review-reviewer at `28aef06`** (electric-landing-page-template `feat/issue34-landing-copy`).
+- The artifacts are committed docs-only at `fa1b80e`: 12 files under `docs/review/issue-34-landing/` (4 text files, 8 PNGs). `28aef06` is an
+  ancestor of `fa1b80e`, and nothing outside that folder changed.
+- **Gates, run by the reviewer at `04dd4c3` and again at `28aef06`:** tsc exits 2 with only the `final-cta.tsx:25` baseline error;
+  build 0.
+- **`out/` facts:**
+  - no "free during early access", "free access", `$49` or `$149`;
+  - "$5", "$10" and "$0.02 per message" are present. The last is in the FAQ client chunk; the reviewer opened the accordion in a
+    browser to confirm it;
+  - the Registry `?q=` link appears once.
+- **Headless Chrome, dark, at 1440 and 390:** "Prices" heading, four rows, the FAQ text verified in the DOM, no overflow, 8 screenshots.
+- **Deploy:** the lead's, **before or with** P3 widget charging. The base keeps the live #32 registry fix. The landing `master`
+  fast-forward is still waiting on the owner (§7.5).
