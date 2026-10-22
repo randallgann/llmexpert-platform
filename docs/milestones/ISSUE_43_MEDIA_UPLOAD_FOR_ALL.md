@@ -102,3 +102,95 @@ two repos.
 - **Option B approved.** #43 ships Upload and Library for **documents** to every account, with isolation tests. Audio and video upload stay hidden (fileFilter and UI) and **cannot be charged** until a consumer exists.
 - Option A (route media to the transcriptor) is 44 (https://github.com/randallgann/llmexpert-platform/issues/44).
 - Lead's check (gcloud, project rag-widget): `upload-processing-requests-prod` has exactly one subscription, `upload-processing-requests-prod-sub` (pull). No push endpoint and no other consumer, which confirms §1.2.
+
+## §3 Plan for option B: documents-only Upload and Library for every account (planner, read-only at `25090a4`, 2026-10-22 21:0xZ)
+
+### 3.1 Facts
+
+- **The admin gate is client-only.**
+  - `App.tsx:903` (`isAdmin`) redirects non-admins at `:1001` (`/upload`) and `:1016` (`/library`).
+  - `DashboardLayout.tsx:54-55` marks Upload and Library `adminOnly`, and they are filtered at `:103`.
+  - The APIs (`app.ts:360-362`: `/api/uploads`, `/api/folders`, `/api/library`) have only `validateAuth0Token, requireAuth`.
+- **Every endpoint those pages call is already scoped to the caller** (all resolve `user.id` from the token):
+  - uploads list, search, stats, get, delete, quote and status: `where {…, userId}` (`uploadService.ts:236,270-273,430-438,458`);
+  - library list, stats and search: `WHERE (user_id = :userId OR parent_id IN (SELECT id FROM channels WHERE user_id = :userId))`
+    (`libraryController.ts:95-97,171-173,276-278`);
+  - folders: `userId: user.id` throughout `folderController.ts`.
+  - **Not yet tested:** no test covers isolation.
+- **Gaps that matter once every account can reach this:**
+  1. **Cross-user path trust in widget content.** `POST /api/widgets/:widgetId/content/upload` (`contentController.ts:251`
+     `addUpload`) checks widget access, but **takes `gcsPath`, `mimeType` and `format` from the client unchecked** (`:26-41`). A user
+     could point their widget at another user's stored file, and the document processor would ingest it.
+  2. **Media is accepted end to end:**
+     - `upload.ts` `fileFilter` merges audio and video into `supportedFormats` (`:29-42,48`), and `uploadService.ts:26-29` has a duplicate
+       list;
+     - `startProcessing` charges media (`:342-344`);
+     - widget `createUploadContent` charges a non-document `format` as media (`contentBilling.ts:97`), from a client-sent `format`;
+     - the UI defaults (`upload-zone.tsx:31-39,207,279`, `UploadContext.tsx:7-10,262-265`, `views/upload/index.tsx:109-133`) offer
+       media.
+  3. `startProcessing`'s service re-lock is `Upload.findByPk(uploadId)` with **no `userId`** (`uploadService.ts:331`). That is safe
+     only because the controller checks first (`uploadController.ts:207`).
+  4. **The Library's YouTube "Delete" calls `DELETE /api/videos/:id`** (`views/library/index.tsx:68`), **which doesn't exist**
+     (`videoRoutes.ts`). Today only admins see it; with #43 every customer would.
+
+### 3.2 Plan
+
+1. **Open the pages:** remove the two `App.tsx` redirects and the `adminOnly` flags on Upload and Library. Nothing else in the
+   nav changes.
+2. **One documents-only allowlist, enforced on the server.**
+   - A single exported constant (`pdf`, `docx`, `txt` plus their MIME types; reuse `uploadBilling.DOCUMENT_FORMATS` as the source) is used by:
+     - `upload.ts` `fileFilter`;
+     - `uploadService.validateFile`;
+     - `startProcessing` and quote: refuse a non-document upload **before any lock or debit**;
+     - `contentSourceService.createUploadContent`: refuse a non-document, **with no charge**.
+   - Media is refused with **415** and "Audio and video upload is coming soon. You can upload PDF, DOCX or TXT files." The size
+     message no longer mentions media.
+   - The client lists (`UploadContext`, `upload-zone`) read the same set from `/api/config`, next to the #38 limits, or mirror it
+     with a test that pins them equal.
+   - The media code stays in place (probe, pricing, `chargeUploadAttempt`'s media branch) for #44, but is unreachable.
+   - **Tests prove there is no debit for any media attempt:** a multer refusal, a direct `process` or `quote` on a pre-existing media
+     row, and the widget path.
+3. **Close the widget path-trust gap (in scope: it is upload isolation).**
+   - `addUpload` takes the caller's **`uploadId`** (or validates that `gcsPath` equals the `filePath` of an `Upload` row where `userId = caller`).
+   - It **derives `gcsPath`, `mimeType` and `format` from that row on the server**, never from the request.
+   - Another user's upload is refused with 404 (no existence leak).
+   - `ContentManager.tsx:239-268` sends the id returned by `/api/uploads`.
+4. **Defence in depth:** `startProcessing`'s locked read becomes `Upload.findOne({where:{id, userId}, lock, skipLocked})`, keeping
+   #34 R20c's SKIP LOCKED behaviour.
+5. **The UI, for documents:**
+   - The upload page title and copy become "Upload documents" with "PDF, DOCX or TXT, up to 100 MB", and media-specific options
+     (model type, diarization, the "Transcribe this file" dialog) are hidden.
+   - **Documents are free** (`quoteUpload` returns 0 for documents, `uploadBilling.ts:114`), so **no price dialog for documents**:
+     process directly. The builder confirms the quote is 0 and skips the dialog only in that case.
+   - Library copy stays "documents and YouTube videos".
+6. **The Library's YouTube Delete:** hide the Delete action on YouTube rows in the Library (videos are managed from Channels). It
+   points at a route that doesn't exist. **Don't add a delete-video route in #43.**
+7. **Isolation tests,** following the two-user supertest pattern in `tests/integration/api/controllers/userApiKeyController.test.ts:6-22`
+   (the `requireAuth` mock picks the user from a test header). **User A cannot see or touch user B's:**
+   - uploads: list, search, stats, get, status, quote, process, delete;
+   - library: list, stats, search;
+   - folders: list, tree, get, update, delete, and uploading into B's folder;
+   - widget `content/upload` with B's upload id or B's `gcsPath`.
+
+   Each refusal is 404 (or absent from the list). B's rows and the ledger are unchanged.
+8. **Screenshots, as a regular `role = user` account, at 1440 and 390:**
+   - the sidebar with Upload and Library;
+   - the upload page with a document selected and its completed state;
+   - the media refusal message;
+   - the Library list;
+   - the widget "add document" path ending in the document as widget content, showing that an uploaded talk transcript or slide
+     PDF reaches a widget's knowledge.
+
+### 3.3 Scope, branch, bar
+
+- **Branch:** `feat/issue43-media-upload-all` (the packet's name) off `origin/main` @ `25090a4`.
+- **Paths:**
+  - `src/views/App.tsx`, `src/components/DashboardLayout.tsx`;
+  - `src/api/middlewares/upload.ts`, `src/services/uploadService.ts`, `src/services/uploads/uploadBilling.ts` (the shared constant);
+  - `src/api/controllers/uploadController.ts`, `src/api/controllers/contentController.ts`, `src/services/content/contentSourceService.ts`;
+  - `src/api/controllers/configController.ts`;
+  - `src/contexts/UploadContext.tsx`, `src/components/upload-zone.tsx`, `src/components/upload-progress.tsx` (hide media bits only);
+  - `src/views/upload/index.tsx`, `src/views/library/index.tsx`, `src/views/widgets/components/ContentManager.tsx`;
+  - tests.
+- **Not in scope:** no migration, no k8s, no transcriptor, no media processing (#44), no new delete-video route.
+- **Bar:** jest full run 0 failed; lint 0 errors, ≤ 1102 warnings; tsc 0; build 0; the screenshots above. Heavy runs take the lead's slot.
