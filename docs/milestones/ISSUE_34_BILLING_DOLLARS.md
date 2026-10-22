@@ -681,3 +681,165 @@ None shows tokens or sells a subscription. They go to a cleanup follow-up, toget
   The shared tree is **frozen** while the owner's local Stripe stack runs.
 - **Deploy gate:** P1 and P2 deploy together, after the owner's word on the 020 backfill and the deploy (asked once), with
   api-service scaled to 0 during the migration (§1.2).
+
+## §7 P3 detailed plan (planner, read-only at the P2 head `c9c85be`, 2026-10-22 03:3xZ)
+
+**Status:** planned in parallel, as the lead asked (03:19Z). **No build until P1+P2 are deployed.** Branch `feat/issue34-p3-charging`
+off the **deployed** P2 head. This refines §1.3 P3 with what a read-only sweep at `c9c85be` found. Where this differs from §1.3,
+this wins.
+
+### 7.1 Facts at `c9c85be`
+
+- **`ingestJobService.accept()`** (`:662`) cannot take existing dashboard rows.
+  - It treats videos already in the channel as free and never creates them (`:710-712`).
+  - It is tied to an API key: `ProgrammaticPrincipal.keyId`, `checkIngestBudget` (`:721`), and `recordSpendInRedis` (`:814`).
+  - It debits per job (`debitUsd`, `:756`) and links videos by `videos.ingest_job_id` (a non-unique FK, migration 015).
+  - `onVideoTerminal` (`:893`) refunds per job and video.
+  - Nothing blocks re-linking a video to a new job when it is reprocessed: the only unique key is `(channel_id, youtube_id)`.
+- **Quotes** live in Redis `v1:quote:<keyId>:<quoteId>`, TTL `INGEST_QUOTE_TTL_SECONDS` (900 s), with ids `qt_…`. A quote is spent
+  atomically (`:237`).
+- **Dashboard process routes:**
+  - `POST /api/channels/:id/process` (`channelRoutes.ts:68` → `videoController.ts:337`) is the live one; both frontend calls use it
+    (`detail.tsx:895-927`, `:1018`).
+  - The duplicate `POST /api/videos/channels/:channelId/process` (`videoRoutes.ts:34`) is **broken**: the controller reads
+    `req.params.id`. It has no caller.
+- **Durations:**
+  - Normal imports set `durationSeconds`.
+  - The fallback "basic" rows (`channelService.ts:170-176`) are NULL.
+  - Live and upcoming videos parse P0D to 0.
+  - `billableMinutes` turns both into the 1-minute minimum.
+- **Price tier:** a dashboard video's tier comes only from its job's `quality` (`videoProcessor.ts:~75`). The model type (`'fast'`)
+  is a separate setting.
+- **`add_source`** creates the `Video` itself with a known duration and no job, queues it, and deletes the row if queueing fails
+  (`v1IngestionService.ts:27-91`). It returns 409 for an existing video.
+- **Uploads:**
+  - Media goes through the API (multer `memoryStorage`, 2 GB, `upload.ts:5,64-71`), so the whole file is in `file.buffer` at
+    upload.
+  - No duration tool is installed (no ffprobe or music-metadata; the image is `node:22-alpine` with curl and python3).
+  - `Upload.durationSeconds` exists and **nothing writes it**.
+  - The upload quality is `'fast' | 'accurate'` (`UploadContext.tsx:342`).
+- **Widget fees:** P1's `chargeFee` already supports `widget_fee` with `widgetId` and an idempotency key. `widgets.daily_cap_usd_micros`
+  and the index `idx_token_transactions_widget (widget_id, created_at)` exist (020).
+- **Landing copy** (on the latest landing branch at `3484b84`; master advances when #32 P3 lands):
+  - `hero.tsx:123` "…free during early access";
+  - `final-cta.tsx:38` "Join now to get free access…";
+  - the `pricing.tsx` heading and subline "Pay as you go / Usage pricing for the Transcription API and MCP server…", which has no
+    widget or balance;
+  - `faq.tsx:50`, the pay-as-you-go answer, which covers the API and MCP only.
+
+### 7.2 Rulings for P3
+
+- **P3-R1, dashboard ingest uses a new `ingestJobService.acceptExisting(ownerUserId, channel, videoIds, quality, quote)`.**
+  - In one transaction it:
+    1. creates the `IngestJob`;
+    2. `debitUsd`s the owner;
+    3. updates the selected rows with `ingestJobId = job.id` and `processingStatus = 'pending'`;
+    4. queues them after commit, with per-video queue-failure refunds, reusing the `accept()` tail.
+  - **Session principal:** there is no `keyId`, so no per-key budget check and no Redis key spend; the owner's balance is the gate.
+    Refactor `accept()`'s shared pieces around the owner `userId` rather than duplicating them.
+  - The quality is **`standard`**: the dashboard has no whisper choice today, and adding one is not in #34.
+- **P3-R2, the quote is binding.**
+  - `POST /api/channels/:id/quote {videoIds}` returns `quote_id`, `price_usd`, `billed_minutes`, per-video lines, `balance_usd` and
+    `sufficient_funds`.
+  - It is stored in Redis under a **session namespace** `dash:quote:<userId>:<quoteId>` with the same TTL and spend-once Lua.
+  - `process` requires `quote_id`. The server re-validates the videos and debits **exactly the quoted amount**. If the selection
+    or a duration changed, or the quote expired, it answers 409 with a fresh quote and debits nothing.
+  - The user is never charged more than the dialog showed.
+- **P3-R3, what can be processed.**
+  - Only `pending` or `failed` rows can be processed. A completed or in-flight row is refused per video in the quote response
+    (`not_processable`), so a mis-click can't pay twice.
+  - Reprocessing a failed video is a new job and a new charge, the same as /v1. A transcript-cache hit costs the same.
+  - **Durations:** before quoting, a NULL or 0 duration is re-fetched from YouTube.
+    - If it is still NULL, it bills the 1-minute minimum, the same as /v1 (D3: "the same").
+    - If it is still 0 (live or upcoming), the video is refused as `not_processable: live` (it can't be transcribed yet).
+- **P3-R4: delete the broken duplicate route** `videoRoutes.ts:34`. It has no caller, it can't work, and it would be an uncharged way
+  into the pipeline. `videoController.processChannelVideos` becomes the charged handler, reached only through `channelRoutes.ts:68`.
+  Audit for any other caller of `queueVideosForProcessing` that starts paid work for a user. The builder lists them; the
+  pipeline's own internal requeues are exempt.
+- **P3-R5, `add_source` goes through `accept()`** with `{url}` for the target channel, keyed as today; the key owner pays.
+  - **Keep its public contract:** 201 with the Source shape (map the job's single video). An existing video stays **409** (not a
+    free settled job), and a short balance is 402 with the D1 copy.
+  - Queue-failure refund and row cleanup come from `accept()`.
+  - The mcp-shim `add_source` text gets the price line, `payable:false` stays, and the README row gets the price.
+  - **This changes a public API's behaviour:** the lead's openapi edit and a changelog line on close.
+- **P3-R6, uploads (Q3a).**
+  - Add **`music-metadata`** (pure JS, no image change). At upload, `parseBuffer(file.buffer, mime, {duration:true})` writes
+    `Upload.durationSeconds` for audio and video.
+  - Charging happens at `/api/uploads/:id/process`, with the same binding-quote dialog (P3-R2, keyed `upload:<id>`). The debit
+    comes before publishing.
+  - **A readable duration is required:** if it is missing, processing is refused with "We couldn't read this file's length. Try
+    MP3, M4A, MP4 or MOV." This narrows Q3's (b) fallback, because nothing writes a duration after processing either.
+    **The lead confirms this with the owner;** otherwise (b) needs a duration source from the transcriptor, which is out of scope.
+  - **Tier:** `fast` → standard ($0.01/min), `accurate` → whisper ($0.03/min). The dialog shows the price for the chosen one.
+  - **Refund on a failed terminal status:** the upload status path refunds the line once. Make it idempotent on `upload:<id>:<job>`,
+    the builder's design. Reprocessing charges again.
+  - Documents (pdf, docx, txt) stay free and never reach the probe.
+- **P3-R7, widget charging,** as in §1.3 D6 with these specifics:
+  - The owner is `widget.userId ?? channel.userId` (`apiKeyAuth.ts:156`).
+  - The fee is `chargeFee({feeType:'widget_fee', usdMicros:20_000, idempotencyKey:<assistant message id>, widgetId})`. It goes
+    after the answer: JSON before `res.json`, SSE at the usage record after `done`.
+  - **Pre-flight** before the guardrail: the owner's balance ≥ $0.02, **and** `sum(widget_fee today UTC for this widget) + $0.02 ≤
+    cap`. The cap is `widgets.daily_cap_usd_micros ?? 1_000_000` ($1, Q4).
+  - Otherwise, **402 `{code:'assistant_unavailable', message:'This assistant is unavailable right now.'}`**, with no billing words.
+  - A guardrail rejection is free.
+  - **Demo exempt:** `isDemo` or `DEMO_ACCOUNT_ID` means no pre-flight and no fee.
+  - **Visitor UX:** `widget-vanilla` calls the existing `showError` with that line for any non-OK chat response (429 keeps
+    "Please slow down"). The React widget shows the same line in place of the raw status text.
+  - **Creator UX:**
+    - a dashboard banner under $1 ("Your widgets stop answering at $0.00");
+    - a widget status "Paused: daily cap reached" or "Paused: balance empty", computed from the same checks;
+    - the cap editable in $ on the widget settings page (min $0.02, no max), NULL showing "Default ($1.00/day)".
+- **P3-R8: the landing copy is its own packet** (electric-landing-page-template, routed by the lead), live **before or with** P3. Draft
+  copy for the owner:
+  - **Hero:** "Add AI chat to your site. New accounts start with $5 of credit."
+  - **Final CTA:** "LLMExpert is in early access. Join now: your account starts with $5 of credit, plus direct founder support."
+  - **Pricing:**
+    - The heading stays "Pay as you go".
+    - The subline becomes "One prepaid balance for everything: top up $10, $25 or $100; it never expires. New accounts start with
+      $5."
+    - Add the row "Widget or dashboard chat answer: $0.02 per message, paid by the site owner".
+    - Re-word the row "Each query" as "API or MCP query".
+  - **FAQ (`faq.tsx:50`):** extend it with the balance, top-ups, the widget charge and the $5 credit.
+  - The fact grep on `out/` checks for: no "free during early access" and no "free access", and the presence of "$5", "$0.02 per
+    message" and "$10".
+
+### 7.3 Tests (in addition to §1.3 P3)
+
+- **Dashboard ingest:**
+  - quote → process debits exactly the quoted amount;
+  - a changed selection or an expired quote gives 409 and no debit;
+  - completed or in-flight videos are refused;
+  - a NULL duration is re-fetched, and still NULL bills the minimum;
+  - a live video is refused;
+  - a failed video is refunded once;
+  - reprocessing charges again;
+  - the deleted route returns 404.
+- **`add_source`:** charged at the quote rate; still 201 with the Source shape; 409 for an existing video; 402 on a short balance.
+- **Uploads:**
+  - the probe stores the duration (fixtures: a short mp3 and an mp4);
+  - an unreadable duration refuses processing;
+  - fast prices standard and accurate prices whisper;
+  - debit before publish;
+  - a failed processing run is refunded once;
+  - documents are never charged.
+- **Widget:**
+  - one fee per answer to the owner;
+  - the cap boundary (exactly at the cap answers, the next is refused);
+  - an empty balance gives 402 `assistant_unavailable` with no billing words;
+  - a guardrail rejection is free;
+  - a demo widget is exempt;
+  - on SSE the fee comes after `done`;
+  - the vanilla `handleError` shows the line.
+- **Bar:** the standard bar, plus mcp-shim's checks when touched. Warnings at or below the P2 count (1103).
+- **Screenshots:**
+  - the Process dialog, including an insufficient-funds dialog;
+  - the upload price dialog;
+  - the widget "unavailable" line (vanilla, at phone width);
+  - the low-balance banner;
+  - the widget cap setting.
+
+### 7.4 For the lead / owner
+
+- **Confirm P3-R6's unreadable-duration refusal** (the narrower form of Q3(b)).
+- **Approve the P3-R8 landing copy draft.**
+- R3 (hiding models) is still open.
