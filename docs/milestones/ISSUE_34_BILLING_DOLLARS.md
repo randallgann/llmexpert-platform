@@ -903,4 +903,7 @@ P1+P2 are ready to deploy. Waiting on the owner's word for the deploy and the 02
 
 - **P3-R8 landing copy:** approved as drafted (§7, around line 792).
 - **Opus-class models (R3):** not hidden; every model stays in the picker. The flat $0.02 is fixed next round: GitHub #37.
-- **P3-R6 unreadable upload duration:** open. Production has 0 uploads ever (`SELECT count(*) FROM uploads` = 0), so there is no history. The owner asked how often it would happen and how it would be tracked. The lead proposed refusing with a structured log line (see the lead's reply).
+- **P3-R6 unreadable upload duration: refuse + tracking (owner, confirmed).** Production has 0 uploads ever, so there is no history.
+  - Processing is refused with "We couldn't read this file's length. Try MP3, M4A, MP4 or MOV."
+  - Tracking: a structured `logger.warn` event `upload_duration_unreadable` carrying the upload id, mime type and byte size (no file name, no user content). The upload row keeps `duration_seconds` NULL, so `SELECT mime_type, count(*) FROM uploads WHERE mime_type ~ '^(audio|video)/' AND duration_seconds IS NULL GROUP BY 1` counts the cases.
+  - Expected failures: AVI, FLV, browser-MediaRecorder WebM, some fragmented MP4. The builder confirms the real behaviour with fixtures and the test records which accepted types read and which don't.
