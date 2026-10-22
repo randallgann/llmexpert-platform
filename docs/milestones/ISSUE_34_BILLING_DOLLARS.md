@@ -1295,3 +1295,23 @@ change outside #34.
 - **Upload guard:** no in-process "in-flight" guard. The guarantee is R20's **conditional claim on `uploads.processing_status`, in the
   same transaction as, and before, the debit**. That has to live in `uploadService` so it holds even when `uploadBilling` is mocked: the
   fake honours the `WHERE`, as the reviewer notes. A per-pod memory guard adds state without adding safety across pods.
+- **R20b (15:0xZ), the upload path and its two repros: the builder's proposal is accepted.**
+  - **`uploadService.startProcessing`:**
+    1. open a transaction;
+    2. `findByPk(id, {lock: UPDATE})`;
+    3. if the row isn't processable (`processing`), answer 409 `UploadAlreadyProcessing` and take nothing;
+    4. `chargeUploadAttempt(…, transaction)`;
+    5. write the claim (`processing`, `processing_started_at`) in the same transaction;
+    6. commit.
+  - A publish failure after the commit refunds that attempt and sets `failed` (R21).
+  - Taking the row lock before the status check gives the same guarantee as R20's conditional update.
+  - **Repro edits, both named in the hand-off and confirmed by the reviewer at re-review:**
+    - **Mocks the real path needs:** the `config/db` transaction, `Upload.findByPk` with the lock, and the claim write. The
+      transaction mock must **model rollback**: a debit made inside a rolled-back transaction isn't counted. It must not merely satisfy
+      call counts.
+    - **The concurrent repro:** the second call expects the refusal (R20a). One debit, one publish.
+    - **Repro 1 (the state write fails after the debit):** the assertion changes from "charge ×1 + refund ×1" to **"the transaction
+      rolled back: net charge 0, nothing published, and the row is still eligible"**. The intent is the same (no money kept for an
+      upload that never processes), and it is now achieved by rollback instead of compensation. Calling the refund there "because it
+      finds nothing" is **not** acceptable as the proof.
+  - The dashboard repro needs only R20a's one-line change.
