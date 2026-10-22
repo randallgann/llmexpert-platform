@@ -1412,3 +1412,19 @@ change outside #34.
   - **the R16 pre-deploy checks** on the four young lock packages (§7.10);
   - **the owner's screenshot review and deploy word;**
   - shim 0.2.4 is code only, and publishing it needs the owner.
+
+## §11 P3 cleared; lead's independent run and R16 supply-chain check (2026-10-22 ~16:2xZ)
+
+- The reviewer cleared round 3 at `94fb003` (artifacts `ef28f2c`, docs-only): 8+6 regressions pass, and the real-Postgres proof passes 5/5 (cap exact at $1.00, release once, SKIP LOCKED 409, attempt-pinned writes, rollback on claim failure).
+- The lead's run at `94fb003` in a throwaway worktree: eslint 0 errors / 1102 warnings (bar 1103); tsc 0; jest 156 + 1 skipped suites, 2532 passed / 13 skipped / 0 failed; `npm run build` 0, with `dist/services/uploads/mediaDurationWorker.mjs` present; mcp-shim jest 78/78. No migration.
+- R16 check (npm, 2026-10-22). None is deprecated; each is still the latest release; the maintainers are unchanged:
+
+  | Package | Published | Age | Maintainer |
+  |---|---|---|---|
+  | music-metadata 12.2.3 | 10-18 | 3 days | borewit |
+  | strtok3 10.6.2 | 10-18 | 4 days | borewit |
+  | file-type 22.2.0 | 10-14 | 7 days | sindresorhus |
+  | @tokenizer/inflate 0.5.1 | 10-13 | 8 days | borewit |
+
+  `npm audit --omit=dev` at `94fb003`: 28 (1 critical, 9 high, 18 moderate), identical to live `c9c85be`; none names these four (GitHub #39).
+- The deploy waits on the owner's screenshot check and word. It ships together: api-service at `ef28f2c`, mcp-shim 0.2.4, and the landing frontend at `fa1b80e` (copy cleared at 28aef06). Registry 0.2.4 is a separate owner word.
