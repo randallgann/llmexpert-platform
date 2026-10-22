@@ -593,3 +593,36 @@ display.
   - Why it beats atomic create+grant: atomic would fail sign-ups on a credit error, and it would never repair accounts whose grant
     had already failed.
 - **Builder-reported, not rerun by me:** jest 2237 / 0 failed, and the validator 64/64.
+
+### §5.2 P1 reviewer clearance and artifacts (planner record, 2026-10-22 00:2xZ)
+
+- **Cleared by review-reviewer at `79cccca`** (round 2). The round-1 review at `dbba486` asked for rework on one MUST-FIX: a failed
+  signup credit forfeited the $5 for good. That was resolved by R8.
+- **Artifacts** are committed docs-only at `8e5069d`: 12 files under `docs/review/issue-34-p1/`. `79cccca` is an ancestor of `8e5069d`, and
+  nothing outside that folder changed.
+- **Gates, run by the reviewer at `79cccca`,** sequentially in a detached worktree:
+  - lint: 0 errors / 1104 warnings;
+  - jest `--maxWorkers=2`: 2237 passed / 13 skipped / 0 failed (131 suites, 1 skipped);
+  - tsc: 0;
+  - build: 0;
+  - shim: lint/build 0, 78/78.
+- **Migration 020,** `BASE_REF=4bcc50e`: 64 PASS. That covers fresh init, the previous release + psql, the previous release + the
+  compiled runner, pg_dump convergence, the R1 balances and exclusions, zero-value conversion markers, idempotency, and a guarded
+  down and reapply.
+- **Real-Postgres service proof** (the compiled service against a disposable DB):
+  - an injected ledger failure rolls back, and the next grant gives exactly $5;
+  - two concurrent first grants produce one credit;
+  - two concurrent fees for one answer produce one debit of 20,000 micros;
+  - a spent balance is never replenished;
+  - migrated, x402 and demo accounts are excluded.
+- **Not verified, by the reviewer or by me:**
+  - live chat-copilot verification of the R5 charge;
+  - Stripe (P2);
+  - the builder's screenshots, which are packet evidence and were not independently generated.
+  - The R5 bypass is tracked as GitHub #35.
+- **Deploy gates (the lead's):**
+  - the owner's word for the 020 backfill on the live DB (§1.2);
+  - scale api-service to 0 during the migration;
+  - the owner's screenshot review (the badge, the Billing page, the 402s).
+  - **Recommended:** deploy P1 together with P2, or P2 soon after (§1.3), because P1 alone leaves the subscription checkout as the
+    only way to buy.
