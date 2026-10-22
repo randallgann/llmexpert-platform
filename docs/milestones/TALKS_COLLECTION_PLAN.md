@@ -958,3 +958,32 @@ This refines §2 TC2. Where they differ, this wins.
   - `--help`/`-h` print usage before any validation, key use or fetch.
   - All five TC2 suites pass, **72 / 0**, by the reviewer's focused run.
   - **Next (the lead's):** an image-only redeploy, then rerun curate per §10.4.
+
+### §10.11 Redeploy and curate run (2026-10-22 22:3xZ)
+
+- **Redeployed** `31f569f` (the playlist-id fix): image-only, rolling. Rollback `api-service:pre-tc2-playlists` = `sha256:958cd158f3c5…`. billing/config 200.
+- **Curate:**
+  - Every source resolved: 1675 candidates, **491 selected**. Ids and titles match §3.
+  - **Defect:** piped stdout is cut at 64 KiB, because `talks-curate.ts:85` calls `process.exit()` while stdout is a pipe. Workaround: write to a file inside the pod, then `cat` it out.
+  - Fix later: `process.exitCode`.
+  - The full CSV (383,013 bytes) is at `~/llmx-pilot/curate/2026.csv`.
+- **Selection summary:**
+
+  | Conference | Talks | Minutes |
+  |---|---|---|
+  | AI Engineer World's Fair | 120 | 2914 |
+  | AI Engineer Europe | 60 | 3598 |
+  | KubeCon EU | 70 | 2103 |
+  | Cloud Next | 60 | 2436 |
+  | Microsoft Build | 50 | 2178 |
+  | PyCon US | 40 | 1587 |
+  | Google I/O | 30 | 993 |
+  | Code with Claude | 53 | 1477 |
+  | DevDay | 8 | 167 |
+  | **Total** | **491** | **17,456 (≈17,701 billed)** |
+
+  §3 estimated ≈13,550 minutes.
+- **Review findings (owner decisions):**
+  1. **Livestream marathons slipped through the keynote filter:** AIE "Singapore Day 2" (568 min), two AIE Europe keynote streams (551 and 549 min), Build "Day 2 LIVE" (400 min) and Build LIVE104 (148 min). That's ≈2,216 min. The lead recommends excluding them.
+  2. **Speakers are empty for 257 of 491 talks:** every Cloud Next, Build, I/O, Code with Claude and DevDay row (their sources use `speakerPattern: 'none'`), plus some KubeCon and PyCon rows. Conference and year filters work; speaker search would not, for those talks.
+  3. **Two pilot talks are not selected** (`9ebYq4cbjIY` OpenFeature, `x-5sKEClzlM` Firebase), as `below_take`. They are already in the collection; the lead recommends selecting them so they get metadata.
