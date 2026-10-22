@@ -867,3 +867,22 @@ This refines §2 TC2. Where they differ, this wins.
   polled to completion, with **no pause or prompt between batches**. `--conference` stays as an option for a rerun or a partial run.
   It still stops on insufficient funds or a failed job.
 - §10.4 step 4 reads: ingest all batches with one `--apply`, with Webshare read before and after.
+
+### 10.6 TC2 builder head `da97d46`: planner verification (read-only, 2026-10-22 21:5xZ)
+
+- `25090a4` is an ancestor of `da97d46`, which is one commit with 16 files (+1904/−0). **All files are in §10's path list.** There is no `/v1`
+  route, and no chat-copilot, mcp-shim or Qdrant change.
+- **Builder notes:**
+  1. **Accepted for TC2:** `validate-migration-021.sh` "order R" records 001–020 as applied (the production state) before running the
+     runner.
+     - **A pre-existing defect, outside TC2:** the builder reports that replaying *all* migrations over a fresh `init.sql` **fails from 020**.
+       `init.sql` does not seed `schema_migrations` (`migrate.ts:36,62-66` creates the table empty), so **a brand-new environment** (init.sql,
+       then the init container's `migrate`) would replay 001–020 and fail at 020.
+     - Production is unaffected: 020 is recorded as applied.
+     - #34's validation covered fresh `init.sql` and "previous release + 020", but not "fresh `init.sql` + full replay".
+     - **The lead has the builder's details and opens a follow-up.** The fix is either 020 made replay-safe over a fresh schema, or
+       `init.sql` seeding `schema_migrations` for the migrations it already contains.
+  2. **Accepted:** `@googlecloudevents` is the builder's guess for the Google Cloud Events handle, unverified. **Curate stops and lists
+     candidates if it's wrong**; nothing is guessed into an id. The lead confirms at the curate run.
+  3. **Accepted:** Code with Claude is two source entries (SF 19, London 37) under one `conference_slug`, matching §3.
+- **Not verified by me:** the bar, and 021's both-orders run (the reviewer's).
