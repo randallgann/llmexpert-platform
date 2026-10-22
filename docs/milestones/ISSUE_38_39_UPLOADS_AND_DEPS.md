@@ -219,3 +219,13 @@ The CLAUDE.md list applies. In particular: no push, no deploy, no real-DB write,
 - **Not verified:** a real GCS upload, the production ingress path, and document-extraction memory (#42). **The lead's live upload check
   after deploy.**
 - **Deploy:** the lead's, with no k8s or ingress change (the cap is 100 MB, §2).
+
+## §5 Lead's independent run at `65b0e41` (2026-10-22 ~17:5xZ)
+
+Throwaway worktree, one slot:
+- eslint 0 errors / 1102 warnings; tsc 0
+- jest 160 + 1 skipped suites, 2564 passed / 13 skipped / 0 failed
+- `npm run build` 0
+- `npm audit --omit=dev`: 0 critical / 0 high / 13 moderate (the #41 set)
+
+Deploy from `25090a4` (= `65b0e41` plus docs). No migration, no k8s change. Live check after deploy: one real GCS upload and the 100 MB cap shown in the UI. Waiting on the owner's word.
