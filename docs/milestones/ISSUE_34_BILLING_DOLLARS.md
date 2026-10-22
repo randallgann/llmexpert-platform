@@ -927,3 +927,16 @@ P1+P2 are ready to deploy. Waiting on the owner's word for the deploy and the 02
   `origin/master`:** `origin/master` is at `7f48989` and lacks #32 P2/P3. The live frontend was built from `173dabc` (#32 §14), so a
   branch off master would roll back the registry-link fixes when deployed. `3484b84` = `173dabc` plus the reviewer docs.
 - The two ship as separate deploys. The landing copy goes **before or with** P3's widget charging.
+
+### §7.6 Landing copy head `04dd4c3` verified; R11–R12 (planner, read-only, 2026-10-22 14:0xZ)
+
+- `3484b84` is an ancestor of `04dd4c3`, which adds one commit and touches 4 files: `hero.tsx`, `final-cta.tsx`, `pricing.tsx` and
+  `faq.tsx` (+7/−6). The hero, final CTA, pricing subline and the two pricing rows are word for word as approved in §7.2 P3-R8.
+- The FAQ answer is extended with the balance, the top-ups, the $5 and the widget charge; the existing rates are kept. The rate
+  grid goes from 3 columns to 2 (four rows now).
+- **R11, the pricing card heading.** `pricing.tsx`'s `<h3>` "Transcription API & MCP" now sits over the widget and dashboard chat
+  row as well, so it misdescribes the card. Rename it to **"Prices"**. That is the minimal, accurate label, and the owner sees it in
+  the screenshot round and can veto it. One line.
+- **R12, the demo nudge** "Sign up free" / "Create free account" (`message-cap-nudge.tsx`) **stays**. Signing up is free and comes with $5
+  of credit, so the claim is true, and it is outside the approved change.
+- Builder-run gates are reported in the hand-off; not rerun by me.
