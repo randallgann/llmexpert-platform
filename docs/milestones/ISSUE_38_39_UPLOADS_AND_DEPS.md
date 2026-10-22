@@ -241,3 +241,4 @@ Deploy from `25090a4` (= `65b0e41` plus docs). No migration, no k8s change. Live
   - 0 error lines after the start
 - **Pending:** one real upload by the owner, to confirm the streamed GCS write, the duration probe on a path, and no temp leftovers.
 - Local Docker hygiene: build cache and image pruned.
+- **Real-upload check (owner, 20:40Z): PASSED.** A 5,225-byte PDF went through widget content → `POST /api/uploads` 201 (446 ms), then into `gs://rag-widget-prod-uploads/uploads/…/…-day-one-tool-buy-checklist.pdf`. Extraction read it back from GCS and imported 8 segments into the widget's collection, so the streamed object is complete. The upload temp dir is empty afterwards. Not exercised live: the media duration probe on a path (media upload is admin-only in the UI); covered by tests.
