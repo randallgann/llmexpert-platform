@@ -99,6 +99,16 @@ info:
     transaction and counts toward the key's period spend cap; the exact budget
     check runs after the quote and returns `402` carrying the quote.
 
+    ### Billing unit: dollars (Issue #34, 2026-10-22)
+    The wallet is one prepaid **USD** balance per account, stored exactly in
+    micro-dollars and shown as dollars. There are no tokens and no subscriptions:
+    accounts top up by card and every charge above is debited in dollars. A call
+    the balance cannot cover returns `402` titled "Insufficient balance" with
+    `price_usd` and `balance_usd` (exact decimal strings). Existing token
+    balances were converted at $0.316 per 1,000 tokens. The token fields on
+    `GET /usage` are deprecated (`Deprecation: true`, `Sunset: Tue, 19 Jan 2027
+    00:00:00 GMT`) and are derived from the dollar figures.
+
     ### Conventions
     - **Errors** use RFC 9457 `application/problem+json` (`Problem`).
     - **Writes** accept an `Idempotency-Key` header for safe agent retries.
@@ -992,10 +1002,20 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
     SpendCapExceeded:
-      description: The key's configured spend cap has been reached (blocker B5).
+      description: >
+        The account balance cannot cover the call (title "Insufficient balance",
+        e.g. detail "This costs $0.02; your balance is $0.01."), or the key's
+        configured spend cap has been reached (title "Spend cap exceeded",
+        blocker B5). Nothing was charged.
       content:
         application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - type: object
+                properties:
+                  price_usd: { type: string, description: Exact price of the refused call., example: "0.02" }
+                  balance_usd: { type: string, description: Exact balance at refusal., example: "0.012345" }
     IngestPaymentRequired:
       description: >
         The wallet or the key's period spend cap cannot cover the quoted price.
@@ -1507,23 +1527,17 @@ components:
 
     Usage:
       type: object
+      description: >
+        Usage for the calling key's period, in dollars (Issue #34). Responses carry
+        `Deprecation: true` and `Sunset: Tue, 19 Jan 2027 00:00:00 GMT` for the
+        token fields, which are floor(micro-dollars / 316).
       properties:
         period_start: { type: string, format: date-time }
         period_end: { type: string, format: date-time }
         queries: { type: integer }
-        input_tokens: { type: integer }
-        output_tokens: { type: integer }
-        tokens_consumed:
-          type: integer
-          description: >
-            Billable tokens spent this period, in the platform's native unit
-            (raw tokens × ModelPricing multiplier). Source of truth (B5).
-            Includes Transcription API ingest debits net of ingest refunds (T1).
-            Since Issue #16 each query is debited as its flat fee converted to
-            tokens (64 tokens for $0.02 at the default rate), not by model tokens.
-        cost_usd:
-          type: number
-          description: Derived USD view of tokens_consumed (not the billing unit).
+        wallet_usd: { type: string, description: The account's prepaid balance (exact decimal string)., example: "278.567588" }
+        consumed_usd: { type: string, description: This key's spend in the period (exact decimal string)., example: "1.40" }
+        cost_usd: { type: number, description: consumed_usd as a number. }
         ingest:
           type: object
           description: Transcription API ingest totals for this key in the period (T1).
@@ -1536,14 +1550,16 @@ components:
           type: object
           description: Configured limits and remaining headroom (blocker B5).
           properties:
-            token_budget_period: { type: [integer, 'null'], description: Per-key spend cap in native tokens. }
-            tokens_remaining: { type: [integer, 'null'], description: Budget left before 402. }
-            wallet_tokens_remaining: { type: [integer, 'null'], description: Tenant wallet balance (hard ceiling). }
-            remaining_usd: { type: [number, 'null'], description: Derived USD view of tokens_remaining. }
+            budget_usd: { type: [string, 'null'], description: Per-key period spend cap in dollars; null when uncapped. }
+            remaining_usd: { type: [number, 'null'], description: Cap left before 402; null when uncapped. }
             status:
               type: string
               enum: [active, payment_required]
-              description: payment_required = budget/wallet exhausted; calls return 402.
+              description: payment_required = balance or cap exhausted; charged calls return 402.
+            token_budget_period: { type: [integer, 'null'], deprecated: true, description: budget_usd in legacy tokens. }
+            tokens_remaining: { type: [integer, 'null'], deprecated: true, description: remaining_usd in legacy tokens. }
+            wallet_tokens_remaining: { type: [integer, 'null'], deprecated: true, description: wallet_usd in legacy tokens. }
+        tokens_consumed: { type: integer, deprecated: true, description: consumed_usd in legacy tokens. }
 
     Collection:
       allOf:

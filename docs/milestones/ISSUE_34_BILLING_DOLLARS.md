@@ -866,3 +866,29 @@ Throwaway worktree, one heavy slot, `--maxWorkers=2`, 2 GB heap.
 - `npm run build` exit 0, then `scripts/validate-migration-020.sh` exit 0: "ALL CHECKS PASSED — fresh, baseline+psql, baseline+compiled runner, pg_dump, data, shape, R1 backfill, idempotency, rollback". The `migtest020` container was removed.
 
 P1+P2 are ready to deploy. Waiting on the owner's word for the deploy and the 020 backfill on the production DB.
+
+## §9 P1+P2 deployed (lead, owner's word "deploy #34", 2026-10-22 13:43Z)
+
+- Built from `c9c85be` (contains origin/main `4bcc50e`) in a throwaway worktree, `linux/amd64`.
+- Rollback tags on the host: `api-service:pre-issue34` = `sha256:eddde5649946…`, `mcp-shim:pre-issue34` = `sha256:d8f424cf44ff…`.
+- Production DB backup before the backfill: `root@64.177.115.211:/root/backups/pre-issue34.dump` (pg_dump -Fc, 1.9 MB).
+- Stripe (owner): payments go to the Pineywoods Web account (owner's decision). The live endpoint `https://llmexpert.io/api/webhooks/stripe` had been disabled by Stripe after delivery failures on 2026-05-14 (history no longer available). The owner re-enabled it, confirmed `checkout.session.completed`, rolled the signing secret, and patched `stripe-secret/STRIPE_WEBHOOK_SECRET` from their own terminal.
+- api-service: image imported, scaled 1→0 (old pod gone 13:43:54Z), then 0→1; the init container applied **020** ("Migration 020 applied successfully"); rolled out 13:44:33Z. Downtime about 40 s. Live image `sha256:3b9d9f71b1b0…`.
+- Backfill result, all 8 users, as the validator predicted:
+  - gannsystems 881,543 tokens → $278.567588
+  - etexdigital (31,646 + 10,000 trial) → $13.160136
+  - 469 tokens → $5.00, and the 10k-trial user → $5.00 (two `signup_credit` rows, $6.691796)
+  - the demo account → $3.16, no top-up
+  - three x402 payers → $0
+  - 8 `balance_conversion` rows
+- mcp-shim: 0.2.3 deployed (`serverInfo.version` "0.2.3"). The registry republish is **not** done (separate owner word).
+- Live checks:
+  - `GET /api/billing/config` 200
+  - unsigned `POST /api/webhooks/stripe` → 400 "Webhook signature verification failed" (route up, signature enforced)
+  - MCP `get_usage` → `wallet_usd "278.567588"`, `consumed_usd`, `quota.budget_usd`
+- Not verified by the lead:
+  - The signed-in Billing page on llmexpert.io; the lead's browser has no live session, so the owner checks it.
+  - A real live top-up. Proposed: one owner-made $10 top-up to their own account (Stripe fee ≈ $0.59), pending the owner's word.
+- openapi-v1.yaml: billing-unit section (dollars), the `SpendCapExceeded` 402 body (`price_usd`/`balance_usd`, "Insufficient balance"), and the `Usage` schema (`wallet_usd`, `consumed_usd`, `budget_usd`; token fields deprecated, Sunset 2027-01-19).
+- Local Docker hygiene: about 8.1 GB reclaimed (build cache 7.05 GB, volumes 0.86 GB, images about 0.2 GB).
+- Branches not pushed: `feat/issue34-p1-dollars`, `feat/issue34-p2-topups` (owner's word needed).
