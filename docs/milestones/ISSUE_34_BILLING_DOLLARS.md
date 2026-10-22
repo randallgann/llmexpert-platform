@@ -892,3 +892,9 @@ P1+P2 are ready to deploy. Waiting on the owner's word for the deploy and the 02
 - openapi-v1.yaml: billing-unit section (dollars), the `SpendCapExceeded` 402 body (`price_usd`/`balance_usd`, "Insufficient balance"), and the `Usage` schema (`wallet_usd`, `consumed_usd`, `budget_usd`; token fields deprecated, Sunset 2027-01-19).
 - Local Docker hygiene: about 8.1 GB reclaimed (build cache 7.05 GB, volumes 0.86 GB, images about 0.2 GB).
 - Branches not pushed: `feat/issue34-p1-dollars`, `feat/issue34-p2-topups` (owner's word needed).
+
+### §9.1 Live top-up proof, pushes and the registry (owner's word, 2026-10-22 13:5xZ)
+
+- **Live top-up:** the owner paid $10 on llmexpert.io. Live DB: one `topup` row, $10.00, `cs_live_` session, 13:51:54Z; balance $15.00. The re-enabled webhook and the rolled secret work end to end.
+- **Pushed by refspec:** `feat/issue34-p1-dollars` @ `8e5069d`, `feat/issue34-p2-topups` @ `c9c85be` (remote == local). `main` is not moved; it is still `4bcc50e` while live runs `c9c85be`.
+- **MCP Registry:** DNS login (key read from `~/.config/llmexpert/mcp-registry-ed25519.pem` into a variable, never printed), then `mcp-publisher publish`: "Server io.llmexpert/transcription version 0.2.3". The API lists 0.2.3 `active`, `isLatest true`, published 13:53:01Z. 0.2.0 and 0.2.1 are still listed; 0.2.2 was never published.
