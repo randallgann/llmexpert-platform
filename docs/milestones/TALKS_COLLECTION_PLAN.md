@@ -712,3 +712,11 @@ TC1 closed at code head **e8351dc** (`feat/tc1-public-collections`, rag-widget; 
 - Not verified: the keyless caller IP on the live MCP → shim → APISIX → app chain (§8.8 live check 3).
 - Deploy (owner-gated): api-service image + migration 019. Stacks on top of the undeployed 2026-10-20 release. Lead updates
   `openapi-v1.yaml` (public pricing, `usage.free`, `session_id` 400 on public) when it ships.
+
+## §9 TC0 pilot run (lead, on the owner's instruction, 2026-10-22)
+
+- The owner created the Talks API key (read, write, query) and saved it to `~/llmx-pilot/.talks-key` (mode 600). The lead uses it only as `$(cat …)`; it is never printed. The owner asked to keep it for the full run.
+- Webshare **before: 2.01 GB**, read by the owner at about 20:56Z. Proxy quiet (no in-flight ingest jobs or processing videos).
+- Quote `qt_rbqL5XaxtlHseEsFARs1HiG2`: **$6.34, 634 billed minutes, 20 accepted, 0 rejected**; wallet $13.16.
+- **Collection `4282d397-a7f1-4e9f-bd3a-cdb4fc81887f`** "Conference Talks 2026" on the LLMExpert Talks account. TC1 flips this same collection public; no rename, no re-ingest. Its `collection_token` is in `~/llmx-pilot/collection.json` (mode 600).
+- Job `377274b5-cc40-4843-afca-7071902c8dfc` accepted 20:57:05Z, status `processing`.
