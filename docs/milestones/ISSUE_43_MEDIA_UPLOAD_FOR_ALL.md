@@ -194,3 +194,27 @@ two repos.
   - tests.
 - **Not in scope:** no migration, no k8s, no transcriptor, no media processing (#44), no new delete-video route.
 - **Bar:** jest full run 0 failed; lint 0 errors, ≤ 1102 warnings; tsc 0; build 0; the screenshots above. Heavy runs take the lead's slot.
+
+### §3.4 R1: the documents-only guard versus the #34 media-charging tests (planner, 2026-10-22 21:0xZ)
+
+**The builder's question:** the guard in `uploadService.startProcessing` (§3.2 step 2) would turn the #34 media-charging tests into
+415s:
+- the reviewer repros in `tests/unit/services/reviewerUpload.test.ts` (concurrent quotes, rollback);
+- the media cases in `uploadService.billing.test.ts`.
+
+The builder proposed converting them to refusal tests.
+
+**Ruling, option (c): keep the #34 tests as they are, against a guard mocked open; add new unmocked refusal tests.**
+1. **Guard placement as the builder proposed:** in the controller before the lock, **and** in the service after the locked read and
+   before any debit.
+2. **Put the guard in its own small module** (e.g. `src/services/uploads/documentOnly.ts`: `assertDocumentUpload(format)` plus the
+   allowlist), so a test can replace it.
+3. **In the existing media-charging suites only,** `jest.mock` that module so media passes. Each such file gets a one-line comment:
+   "#43: media is refused in prod; this suite keeps #34's charging guarantees covered for #44". **The test bodies and every money
+   assertion stay byte-for-byte.** The only addition is the mock line. The reviewer confirms that at review, as with #34's R20a.
+4. **New, unmocked tests** prove the production behaviour: every media path (multer, process, quote, widget `createUploadContent`) answers
+   415 with **ledger empty, nothing published, no lock taken**.
+5. **Rejected:**
+   - **converting the #34 tests to refusals:** it deletes the only proof of the R20/R21/R22 claim, rollback and attempt guarantees,
+     while that code stays in production (unreachable, but live), and #44 would have to restore them from history;
+   - **an env flag (`UPLOAD_MEDIA_ENABLED`):** I agree with the builder. It is a production switch that could charge with no consumer.
