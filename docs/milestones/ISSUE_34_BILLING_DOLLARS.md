@@ -1352,3 +1352,30 @@ change outside #34.
     `documentProcessor` and `urlContentProcessor`;
   - both in-repo producers already send `timestamp`, so there is no producer change.
 - **Not rerun by me:** the bar and the repro run; those are the reviewer's.
+
+### §8.4 P3 rework 2 `94fb003` (planner record, read-only, 2026-10-22 15:5xZ)
+
+**Re-review at `78e5a3e`** (`docs/review/issue-34-p3/02-rereview-reviewer.md`):
+- The original 8 repros pass, and the R20a/b/c edits were confirmed faithful.
+- The full bar is green: 2502 / 13 / 0, lint 0 / 1102, tsc and build 0, shim 78/78.
+- **Three new blockers:**
+  1. **The failure write didn't pin the attempt.** A time-of-check/time-of-use race: the `UPDATE … WHERE` checked only id + status, so
+     attempt A's late failure could fail a new attempt B.
+  2. **`final:false` interim writes could set a completed row back to `processing`.**
+  3. **R19 over SSE:**
+     - the release listened on `req` `close` after the request had already completed, so a real client disconnect never released;
+     - a logging error after `done` refunded a delivered answer.
+- **The real-Postgres proof (the lead's clearance gate) did not run:** the Docker daemon was unavailable. **It remains a gate.**
+
+**Rework 2 at `94fb003`:** `78e5a3e` is an ancestor; one commit, 19 files (+937/−146), with no migration and no dependency change.
+- **(1)** Each upload and content status write is pinned to the attempt it read (`status` + `processing_started_at` in the `WHERE`), and
+  the refund uses the identity read alongside the failure, never a re-read. Video failures are pinned to the ingest job read, and
+  `onVideoTerminal` refunds that job.
+- **(2)** Progress and retry writes only touch in-flight rows.
+- **(3)** The widget fee is kept at `done`, and an abort is detected through the **response's** `close`.
+- **Builder's extra fix, accepted under the R22 rules:** `updateContentSourceStatusFromVideo` (YouTube widget content on the
+  transcriptor's video path) wrote `final:false` as `failed` and never refunded paid failures. Both are now handled as R22 says. No new
+  ruling is needed.
+- **Not verified by me:**
+  - the reviewer's new repros (`02-reviewer-attempt-race`, `02-reviewer-sse`), which run in the reviewer's next round;
+  - the real-Postgres proof (gate).
