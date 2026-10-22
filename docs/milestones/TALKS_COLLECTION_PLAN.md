@@ -886,3 +886,19 @@ This refines §2 TC2. Where they differ, this wins.
      candidates if it's wrong**; nothing is guessed into an id. The lead confirms at the curate run.
   3. **Accepted:** Code with Claude is two source entries (SF 19, London 37) under one `conference_slug`, matching §3.
 - **Not verified by me:** the bar, and 021's both-orders run (the reviewer's).
+
+### 10.7 TC2 reviewer clearance and artifacts (planner record, 2026-10-22 21:5xZ)
+
+- **Cleared by review-reviewer at `d0a7e29`.**
+  - **MF1 fix on `da97d46`:** 3 files (`scripts/talks/ingest.ts` and 2 tests). The quote and the `add_sources` payloads now build the watch
+    URL from the **validated `youtube_id`, never the CSV `url`**, so the pilot-skip key and the paid input are the same video.
+  - Artifacts are committed docs-only at `dd2b479`. Ancestry `da97d46` → `d0a7e29` → `dd2b479` holds, and nothing outside `docs/review/` changed.
+- **Gates:**
+  - Reviewer at `da97d46`: jest 2621 / 13 / 0, lint 0 / 1102, tsc and build 0.
+  - **Migration 021 validated** (fresh, upgrade, runner, constraints, idempotency, cascade, down/up).
+  - A real-Postgres metadata upsert: inserted one, and a rerun wrote zero.
+  - The delta at `d0a7e29` was a focused proof (13/0, tsc 0) by the lead's grant. The builder reports the full run at 2624/13/0, not
+    independently repeated.
+- **Not verified:** real YouTube, the Data API handle and playlist resolution (incl. the unverified `@googlecloudevents`), the reviewed
+  CSV, and the paid ingest. These are run-time gates for the lead and owner (§10.4/10.5). The fresh-init replay defect is #45.
+- **Deploy (the lead's):** the image (with `dist/scripts/talks-*`) plus **migration 021**, on the owner's word. Then the §10.4 run order.
