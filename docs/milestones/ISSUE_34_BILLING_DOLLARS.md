@@ -898,3 +898,9 @@ P1+P2 are ready to deploy. Waiting on the owner's word for the deploy and the 02
 - **Live top-up:** the owner paid $10 on llmexpert.io. Live DB: one `topup` row, $10.00, `cs_live_` session, 13:51:54Z; balance $15.00. The re-enabled webhook and the rolled secret work end to end.
 - **Pushed by refspec:** `feat/issue34-p1-dollars` @ `8e5069d`, `feat/issue34-p2-topups` @ `c9c85be` (remote == local). `main` is not moved; it is still `4bcc50e` while live runs `c9c85be`.
 - **MCP Registry:** DNS login (key read from `~/.config/llmexpert/mcp-registry-ed25519.pem` into a variable, never printed), then `mcp-publisher publish`: "Server io.llmexpert/transcription version 0.2.3". The API lists 0.2.3 `active`, `isLatest true`, published 13:53:01Z. 0.2.0 and 0.2.1 are still listed; 0.2.2 was never published.
+
+## §10 Owner answers for P3 (2026-10-22)
+
+- **P3-R8 landing copy:** approved as drafted (§7, around line 792).
+- **Opus-class models (R3):** not hidden; every model stays in the picker. The flat $0.02 is fixed next round: GitHub #37.
+- **P3-R6 unreadable upload duration:** open. Production has 0 uploads ever (`SELECT count(*) FROM uploads` = 0), so there is no history. The owner asked how often it would happen and how it would be tracked. The lead proposed refusing with a structured log line (see the lead's reply).
