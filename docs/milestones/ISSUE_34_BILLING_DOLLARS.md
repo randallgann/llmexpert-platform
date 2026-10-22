@@ -626,3 +626,34 @@ display.
   - the owner's screenshot review (the badge, the Billing page, the 402s).
   - **Recommended:** deploy P1 together with P2, or P2 soon after (§1.3), because P1 alone leaves the subscription checkout as the
     only way to buy.
+
+## §6 P2 head `654c726`: planner verification and rulings R9–R10 (read-only, 2026-10-22 03:1xZ)
+
+**Verified:**
+- `8e5069d` is an ancestor of `654c726`, which is one commit with 25 files (+1027/−876). It has **no migration or `init.sql` change**,
+  as P2 planned: the P1 columns carry it.
+- The webhook top-up path (`webhookController.ts:212-290`):
+  - credits only `mode === 'payment'` sessions with `payment_status === 'paid'`;
+  - takes the amount from Stripe's `amount_total`, logs a mismatch against the metadata, and credits nothing on a missing amount;
+  - is keyed on `stripeCheckoutSessionId`, the P1 unique partial index.
+- Subscription-mode sessions keep the old handling, minus the surface flip.
+
+**Builder-reported, not rerun by me:** jest 2305 / 0 failed, and lint 0 errors / 1103 warnings.
+
+**R9, the return check polls the top-up, not the balance: accepted (a deviation from §1.3).**
+- After Stripe's full-page redirect, the page has no pre-payment balance to compare against, so polling the balance cannot tell
+  "credited" from "not yet".
+- The builder's `GET /api/billing/topup/status?session_id=cs_…` (`billingController.ts:414-433`) checks the right thing:
+  - it validates the id format (`^cs_[A-Za-z0-9_]{1,255}$`);
+  - it only looks up a `topup` row of **the signed-in user** with that session id, so another user's session reads "not credited";
+  - it makes no Stripe call.
+- It keeps the same ~10 s window and the same "Your payment is processing" copy.
+
+**R10, leftovers outside the named scope: leave them in #34, list them for a cleanup issue.** Each is harmless with 0 subscribers
+live:
+- `account.tsx` still shows a legacy subscriber's status;
+- `/api/studio-access-request` has no caller after R2;
+- the portal and `checkout-success` endpoints remain with no UI.
+
+None shows tokens or sells a subscription. The lead opens a cleanup follow-up, together with the old token columns,
+`product_surface`, and the never-enforced `api_keys.token_limit_daily`.
