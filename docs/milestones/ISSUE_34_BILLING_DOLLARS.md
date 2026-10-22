@@ -942,3 +942,16 @@ P1+P2 are ready to deploy. Waiting on the owner's word for the deploy and the 02
 - Builder-run gates are reported in the hand-off; not rerun by me.
 - **R11 verified at `28aef06`** (read-only): one commit on `04dd4c3`, `pricing.tsx` only (+1/−1). The `<h3>` now reads "Prices". R12:
   no change, as ruled.
+
+### §10.1 Landing copy (P3-R8) cleared at `28aef06` (reviewer, 14:07Z)
+
+On electric-landing-page-template `feat/issue34-landing-copy`, off `3484b84` (not pushed):
+- `04dd4c3` holds the approved copy; `28aef06` applies R11 (pricing h3 "Prices"). R12: "Sign up free" stays.
+- Reviewer's independent run: build 0; tsc shows only the `final-cta.tsx:25` baseline error.
+- Built facts:
+  - no "free during early access" or "free access"
+  - $5, $0.02 per message and $10 present
+  - Registry `?q=` kept
+  - no $49/$149
+- Dark screenshots at 390 and 1440 show no overflow. Artifacts are in that repo's `docs/review/issue-34-landing/`.
+- It ships with (or before) the P3 widget charge. The owner sees the screenshots at the P3 deploy ask.
