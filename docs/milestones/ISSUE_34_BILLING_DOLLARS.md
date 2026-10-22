@@ -985,6 +985,7 @@ never mounted (dead code). The internal requeues are exempt.
   - It is bounded to one video per adoption, by the existing adoption gate.
   - Add a `logger.info` `demo_adoption_transcription` event (user id and video id) so the cost is visible.
   - **The lead tells the owner this is free as onboarding.** If the owner wants it charged, it is a one-line follow-up.
+  - **The owner confirmed R14 (lead, 14:24Z): the demo video stays free.**
 - **R4 unchanged:** delete only `videoRoutes.ts:34`. List the dead `transcriptionRoutes` in the hand-off for #36 (cleanup); don't
   delete it in P3.
 
@@ -1063,3 +1064,6 @@ and track when it can't be read.
   - rag-widget `main` 4bcc50e → `c9c85be` (= live api-service)
   - electric-landing-page-template `master` 7f48989 → `3484b84` (= live frontend 173dabc plus docs)
 - R15 (music-metadata 12.x in an isolated worker) acked by the lead, with two conditions: the temp file is removed on every path, and the log records the failure kind.
+
+**Bases moved (lead, 14:24Z):** rag-widget `main` = `c9c85be` (live P1+P2), and the landing `master` = `3484b84`, both pushed. P3 and
+the landing copy branches already sit on those commits, so nothing needs rebasing.
