@@ -955,3 +955,35 @@ On electric-landing-page-template `feat/issue34-landing-copy`, off `3484b84` (no
   - no $49/$149
 - Dark screenshots at 390 and 1440 show no overflow. Artifacts are in that repo's `docs/review/issue-34-landing/`.
 - It ships with (or before) the P3 widget charge. The owner sees the screenshots at the P3 deploy ask.
+
+### §7.7 R13–R14: the P3-R4 audit findings (planner, 2026-10-22 14:1xZ; the builder's audit, read-only at `c9c85be`)
+
+The builder found two more user-reachable paths that start paid transcription with no charge. `/api/transcription/trigger` is
+never mounted (dead code). The internal requeues are exempt.
+
+- **R13, widget content is in P3 and charged under D3** ("dashboard imports should be charged the same"). Leaving it free would also
+  be a way around the D3 charge.
+  - **Paths:** `POST /api/widgets/:widgetId/content/youtube` → `contentSourceService.createYouTubeContent` (`:84-138`), and
+    `POST /api/widgets/:widgetId/content/:contentId/retry` → `retry` (`:353-410`).
+  - **YouTube content:**
+    - It uses the same binding-quote flow as P3-R2, with a quote keyed by `content:<widgetId>` in the session namespace and a
+      confirm dialog in the add-content UI.
+    - **The duration is fetched server-side from YouTube.** Never price from the client's `dto.durationSeconds`/`dto.duration`; the
+      browser supplies them (`:92-98`).
+    - Standard quality. Debit before `publishProcessingJob`.
+    - `ContentSource` is not a `Video`, so the refund follows P3-R6's pattern: refund once on the content source's failed terminal
+      status, idempotent on `content:<contentSourceId>:<attempt>`.
+  - **Media upload content** (`createUploadContent`, audio and video) follows P3-R6: probe at upload, refuse when the duration is
+    unreadable, with the same tracking event. Document and URL content stay free (no transcription).
+  - **`retry`:** a YouTube or media retry is a new charge (like reprocessing a failed video, P3-R3), quoted the same way. A URL retry
+    is free.
+  - Tests: quote = debit; the client-sent duration is ignored (a fixture with a lying `durationSeconds`); a failed source is refunded
+    once; a retry charges again; documents and URLs are free.
+- **R14, demo adoption stays free: an onboarding exemption.** `demoWidgetService` (~`:296`) transcribes the one demo video the
+  visitor already tried, once, when they adopt it after signing up.
+  - Charging it would take money from the new $5 with no quote shown, as a surprise first debit.
+  - It is bounded to one video per adoption, by the existing adoption gate.
+  - Add a `logger.info` `demo_adoption_transcription` event (user id and video id) so the cost is visible.
+  - **The lead tells the owner this is free as onboarding.** If the owner wants it charged, it is a one-line follow-up.
+- **R4 unchanged:** delete only `videoRoutes.ts:34`. List the dead `transcriptionRoutes` in the hand-off for #36 (cleanup); don't
+  delete it in P3.
