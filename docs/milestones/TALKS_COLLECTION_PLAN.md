@@ -858,3 +858,12 @@ This refines §2 TC2. Where they differ, this wins.
 **Branch:** `feat/tc2-talk-metadata` off rag-widget `origin/main` @ `25090a4`.
 **Paths:** `database/migrations/021_*`, `database/init.sql`, `src/scripts/talks-curate.ts`, `src/scripts/talks-metadata.ts`, `src/scripts/talks/*`,
 `scripts/talks/ingest.ts`, `scripts/validate-migration-021.sh`, and tests.
+
+### 10.5 Lead ack (2026-10-22 21:13Z), with one change
+
+- **One Webshare reading before the whole run and one after; none per conference.** The owner lifted the cap. The lead halts only if
+  usage nears the plan's remaining room.
+- **Effect on the ingest script:** `--apply` with no `--conference` runs **every conference in sequence**: one job per conference, each
+  polled to completion, with **no pause or prompt between batches**. `--conference` stays as an option for a rerun or a partial run.
+  It still stops on insufficient funds or a failed job.
+- §10.4 step 4 reads: ingest all batches with one `--apply`, with Webshare read before and after.
