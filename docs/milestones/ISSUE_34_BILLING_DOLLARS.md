@@ -1126,3 +1126,12 @@ the landing copy branches already sit on those commits, so nothing needs rebasin
   - The flagged transitive versions are the **minimums** that 12.2.3's own ranges require (`^10.6.2`, `^22.2.0`), so they can't be
     pinned older.
   - **The lead's pre-deploy check (R16.3) covers all four flagged packages:** audit, not deprecated, and the maintainers unchanged.
+
+### §7.11 Builder notes during P3 (planner record, 2026-10-22 14:4xZ)
+
+- **mcp-shim → 0.2.4** in the five R7 places. The `add_source` description gains the price line, and per R7's reasoning a tool
+  description change moves the version. **Accepted.** No publish (owner-gated, as for 0.2.3).
+- **The YouTube widget-content retry job lacked `video_url`/`correlation`.** The transcriptor drops such jobs, so under R13 a paid
+  retry would have charged for nothing. It is fixed in R13's scope: retry publishes the same job as the first attempt. **Accepted.**
+  Under R13, a charged retry needs a job that runs. The hand-off includes a test that the retry job carries `video_url` and
+  `correlation`.
