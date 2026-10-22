@@ -1168,3 +1168,45 @@ public contract means 202. Unchanged: the Source shape, 409 for an existing vide
 - Making it exact would need a reservation before the answer and a release on failure: new machinery for a cents-level gap on a
   soft cap.
 - **Recorded as known.** Revisit if a creator reports it.
+
+### §8.1 R18 withdrawn; R19 makes the widget cap exact (planner, 2026-10-22 15:0xZ)
+
+**R18 was wrong.** I called the overshoot "bounded by the rate limits". The reviewer's repro at `114a31e`: 100 concurrent answers
+starting from 98¢ spent reached **$2.98, 198¢ over the $1 cap**; in general 2·(N−1)¢. That is well inside the 100/min per-key limit.
+Any cap the pre-flight checks separately from the charge is not a cap. R18 is withdrawn.
+
+**R19: reserve the fee before the answer, in the same locked transaction as the checks; refund it if no answer is delivered.**
+1. **Reserve (the pre-flight), before the guardrail.**
+   - One transaction that locks the **owner's `users` row** (`FOR UPDATE`; this serializes every fee of that owner, so concurrent
+     answers of one widget, or of the owner's widgets, queue here).
+   - Inside it:
+     - `today` = the net `SUM(amount_usd_micros)` of this widget's rows with `transaction_type IN ('widget_fee','refund')` since
+       00:00 UTC, using the 020 index `(widget_id, created_at)`;
+     - require `balance ≥ 20_000` **and** `−today + 20_000 ≤ cap`, where cap = `daily_cap_usd_micros ?? 1_000_000`;
+     - on pass, debit 20,000 as a `widget_fee` row with `widget_id` and `idempotency_key = <request id>`, and commit;
+     - on fail, commit nothing and answer 402 `assistant_unavailable`.
+   - The request id is server-generated per visitor message, before the answer.
+2. **Answer.** A delivered answer keeps the fee. Delivered means the JSON response was sent, or the SSE `done` was written.
+3. **Release.** If no answer is delivered, refund the reservation exactly once:
+   - a guardrail rejection, which is free (D6);
+   - an error before delivery;
+   - an SSE stream aborted before `done`.
+
+   The refund is a `refund` row: `amount = +20_000`, the same `widget_id`, `idempotency_key = 'widget:' + <request id>`. The 020
+   unique `(transaction_type, idempotency_key)` makes it once-only. Run it in a `finally` keyed on "not delivered".
+4. **Result:** the cap and the balance are exact. The day's net never exceeds the cap, and the balance never goes below 0, under any
+   concurrency. **No migration is needed:** the columns, the types and the unique index are all from 020.
+5. **The post-answer `chargeFee` call for widgets is removed:** the reservation is the charge. `chargeFee` stays for the dashboard
+   `chat_fee` (R5), which has no cap.
+6. **Tests:**
+   - the reviewer's repro, 100 concurrent requests from 98¢, ends with **exactly** one more answer and a total of $1.00 (and its
+     inverse at $0.99 → one, at $1.00 → none);
+   - a guardrail rejection is refunded and nets $0;
+   - an error before delivery is refunded once, even if the refund runs twice;
+   - an SSE abort before `done` is refunded;
+   - after `done` the fee is kept;
+   - a short balance gets 402 with nothing debited;
+   - a demo widget takes no reservation at all.
+
+The other §-findings from the reviewer's packet (concurrent quotes double-charging, a committed debit with no publish or refund,
+refunds not tied to the attempt) are ruled when the packet lands.
