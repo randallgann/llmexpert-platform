@@ -1328,3 +1328,27 @@ change outside #34.
   - **Uploads have no attempt key column.** The refund takes **the one debit created at or after the row's `processing_started_at`**.
     The claim stamps it under the lock *before* the debit, in the same transaction, and R20 allows one attempt in flight. Combined with
     R22's stale check, this identifies the exact attempt. It is not a "latest by prefix" lookup.
+
+### §8.3 P3 rework `78e5a3e` verified (planner, read-only, 2026-10-22 15:3xZ)
+
+- `114a31e` is an ancestor of `78e5a3e`, which adds one commit and 36 files (+1619/−277). There is **no migration**.
+- **The reviewer's repros, copied and diffed against `docs/review/issue-34-p3/01-reviewer-*.test.ts.txt`** (each `review:` block compared
+  with whitespace normalized):
+  - **cap** (`tests/unit/services/billing/reviewerCap.test.ts`): the `review:` block is **identical**.
+  - **status** (`processing/reviewerStatus.test.ts`): the **whole file is identical**, apart from a one-line header comment.
+  - **dashboard** (`ingest/reviewerDashboard.test.ts`): one change, the R20a line. The bare `await acceptExisting(…q2)` becomes
+    `rejects.toBeInstanceOf(DashboardQuoteConflict)`. The money assertions are unchanged.
+  - **upload** (`services/reviewerUpload.test.ts`): the two R20a/R20b changes.
+    - The concurrent repro expects `rejects.toMatchObject({statusCode:409})`.
+    - Repro 1's `expect(mockRefund).toHaveBeenCalledTimes(1)` becomes `expect(ledger).toEqual([])`, row still `pending`, and the refund
+      not called.
+    - The added transaction mock counts debits **only on commit** (`commit: ledger.push(...tx.debits)`), so rollback is modelled as
+      R20b required.
+- **Non-`review:` cases** that the reviewer's fixtures duplicated from the existing suites now live only in their original suites,
+  updated for the rulings. For example, `widgetBilling`'s old "chargeWidgetAnswer debits" became "keeps the reservation" (R19.5). The
+  reviewer confirms those updates are faithful.
+- **R22 reach (builder):**
+  - the in-flight-only failure guard is also on `cacheImportWorker`'s own failure write, and on the direct failure writes in
+    `documentProcessor` and `urlContentProcessor`;
+  - both in-repo producers already send `timestamp`, so there is no producer change.
+- **Not rerun by me:** the bar and the repro run; those are the reviewer's.
