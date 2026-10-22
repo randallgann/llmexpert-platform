@@ -751,3 +751,110 @@ TC1 closed at code head **e8351dc** (`feat/tc1-public-collections`, rag-widget; 
   - the loader;
   - the full ingest. The ingest run itself and the admin credit (≈$136 list-price debit to the Talks wallet) are confirmed with the owner at run time.
 - TC3 (`search_talks`, 0.3.0) and TC4 (the registry) follow, as planned. Every deploy and publication still needs the owner's word.
+
+## §10 TC2 build plan: talk metadata, curation and the full-ingest tooling (planner, read-only at rag-widget `25090a4`, 2026-10-22 21:2xZ)
+
+**Lean, as the lead asked:** a migration, two in-cluster scripts, one local ingest script, and tests. TC3 (`search_talks`, 0.3.0) is next.
+This refines §2 TC2. Where they differ, this wins.
+
+### 10.1 Facts that change §2 TC2
+
+- **The migration number is 021.** The last on `main` is `020_wallet_usd_micros` (§9.2).
+- **The pilot's 20 talks are already in collection `4282d397-a7f1-4e9f-bd3a-cdb4fc81887f`.** Re-ingesting is a hard stop, so the ingest
+  skips them explicitly. `accept()` also treats in-collection videos as free (`ingestJobService.ts:710-712`); that is a backstop, not
+  the mechanism.
+- **Price:** ingest is $0.01/min since #16, so ≈13,550 min ≈ **$136 list** to the Talks wallet (at $6.82 after TC0). The admin
+  credit is owner-confirmed at run time (§9.2).
+- **"Runs in-cluster with the pod's `YOUTUBE_API_KEY`" (§6 Q6)** means the curation code must be **in the image**: `src/scripts/`,
+  compiled like `x402-reconcile-credit.ts`, not `scripts/`. The same applies to the metadata upsert, which needs the DB.
+- **Three §3 playlist IDs are truncated** (13 characters, where real IDs are 34): AI Engineer World's Fair `PLDyBmFH9HlVc…`, Google Cloud
+  Next `PLFZU5nT4APFA…`, OpenAI DevDay `PLVE0XvC14ML8…`. The other six look complete. These can't be guessed.
+
+### 10.2 Decisions
+
+1. **Migration `021_talk_metadata.sql`** (idempotent, mirrored in `init.sql`, with a `.down.sql`):
+   `talk_metadata(video_id UUID PK REFERENCES videos(id) ON DELETE CASCADE, collection_id UUID NOT NULL REFERENCES channels(id) ON DELETE
+   CASCADE, conference TEXT NOT NULL, conference_slug TEXT NOT NULL, year SMALLINT NOT NULL, speakers TEXT[] NOT NULL DEFAULT '{}',
+   event_label TEXT, created_at, updated_at)`.
+   - Indexes: `(collection_id, conference_slug, year)`, and a GIN index on `speakers`.
+   - Validated in throwaway Docker Postgres both ways: fresh `init.sql`, and 020 → 021 then rerun. `nameGuardrail.test.ts` stays green.
+2. **The source config, `src/scripts/talks/sources.ts`:** one entry per §3 source: `{conference, conference_slug, year, event_label?,
+   take, playlistId?, channelHandle?, titleContains?}`.
+   - An entry has either a full `playlistId`, or a `channelHandle` + `titleContains` that the curate script resolves through the Data API
+     (`channels?forHandle` → `playlists?channelId`, matching on the title). This covers the three truncated IDs **without guessing**.
+   - Every resolved playlist's id and title are printed, for the reviewer of the CSV.
+   - AGNTCon + MCPCon gets an entry with `take: 0` until its channel is confirmed (§6 Q5).
+3. **`src/scripts/talks-curate.ts`** (compiled; read-only; run by the lead with `kubectl exec … node dist/scripts/talks-curate.js > 2026.csv`, after
+   deploy):
+   - It uses `playlistItems` and `videos` (part `snippet,contentDetails,statistics`), with the key from the pod env. **It never prints the
+     key.**
+   - It applies §6 Q5:
+     - drop anything under 10 minutes;
+     - drop titles matching keynote or highlight patterns;
+     - drop unavailable or private items;
+     - rank by views and take `take` per source.
+   - **It writes every candidate**, with a `selected` column and a `reason` (`short`, `keynote`, `highlight`, `below_take`,
+     `unavailable`), so the review can override.
+   - **Columns:** `youtube_id, selected, reason, conference, conference_slug, year, event_label, title, speakers, url, published_at,
+     duration_seconds, views`.
+   - **Speakers:** parsed best-effort by each source's title/description pattern (fixtures per source). Empty when unknown, fixed by hand
+     in review.
+   - Data API quota: about 2k units, well under the daily quota.
+   - **The reviewed CSV goes into the platform repo at `docs/talks/2026.csv`, committed by the lead after the owner or lead review.** It
+     holds public titles and URLs only.
+4. **`scripts/talks/ingest.ts`** (local, runs on the lead's machine against `https://llmexpert.io/v1`, like TC0; the key is read from
+   `~/llmx-pilot/.talks-key` and never printed):
+   - It reads the CSV (`selected = true`).
+   - It **lists the collection's existing sources** (`GET /v1/channels/<id>/sources`) **and skips those `youtube_id`s**, the pilot 20 and any
+     earlier batch. That makes reruns safe.
+   - **Dry-run by default:**
+     - per conference: talks, minutes, billed minutes, the quote total;
+     - **a proxy estimate at the TC0 measurement (0.30 MB/min, plus 9.5 MB per talk as the high case)**;
+     - and `sufficient_funds` from `/v1/quote`.
+   - **`--apply`** submits one `add_sources` job **per conference** (each ≤ 500; explicit URLs are never filtered), at standard quality, in
+     §3 order. Then it polls each job to completion before the next, printing counts and `transcript_source` mix per job.
+   - `--conference <slug>` runs one source at a time, so the lead can read Webshare between batches and halt near the plan's remaining
+     ≈7.8 GB (§9.2).
+   - It **stops** on `sufficient_funds: false` or any job `failed`. It never retries a paid job by itself.
+5. **`src/scripts/talks-metadata.ts`** (compiled; run with `kubectl exec -i … node dist/scripts/talks-metadata.js --collection <id> [--apply] <
+   docs/talks/2026.csv`):
+   - It reads the CSV on stdin and, for each selected row, finds the `videos` row in that collection by `youtube_id`.
+   - It **upserts** `talk_metadata`, idempotently (`ON CONFLICT (video_id) DO UPDATE`).
+   - **Dry-run by default.** It reports matched / missing (not yet ingested) / updated counts, and runs again after each batch.
+   - Rows for the pilot 20 come from the same CSV (they are in it as `selected`).
+   - It never touches a video outside the given collection.
+6. **What TC2 does not include:** no `/v1` route, no chat-copilot or mcp-shim change (TC3), no Qdrant re-tagging, no refresh cron (TC6).
+
+### 10.3 Tests (jest `--maxWorkers=2`)
+
+- **sources:** config validation (either a `playlistId`, or `channelHandle` + `titleContains`).
+- **curate:**
+  - selection fixtures for each Q5 rule and the `take` cut;
+  - speaker parser fixtures per source;
+  - CSV round-trip and escaping (titles with commas or quotes);
+  - the Data API mocked;
+  - the key never logged.
+- **ingest:**
+  - existing sources skipped (fixture with the pilot ids);
+  - dry-run totals;
+  - one job per conference;
+  - stops on insufficient funds or a failed job;
+  - `--conference` filter;
+  - the key read from the file and never printed.
+- **metadata:** the upsert is idempotent (run twice, same rows), missing videos are counted not created, and other collections are untouched.
+- **The migration in both orders** (Docker validation script, as for 020).
+- **Bar:** jest full run 0 failed; lint 0 errors, ≤ 1102 warnings; tsc 0; build 0, with the two `src/scripts` compiled into `dist/scripts/`.
+
+### 10.4 Run order after review (lead, each step owner-gated where §6/§9.2 say)
+
+1. **Deploy** the image and migration 021 (the owner's word).
+2. **Curate** in-cluster → the CSV. The lead and owner review it (the three resolved playlists, selections, speakers) → commit it to
+   `docs/talks/2026.csv`.
+3. **Admin credit** to the Talks wallet ≥ the dry-run quote (owner).
+4. **Ingest** batches with `--apply --conference …`, reading Webshare between batches.
+5. **Metadata upsert** (`--apply`).
+6. **Report:** talks ingested, minutes, the captions/Whisper mix, and the proxy GB used.
+
+**Branch:** `feat/tc2-talk-metadata` off rag-widget `origin/main` @ `25090a4`.
+**Paths:** `database/migrations/021_*`, `database/init.sql`, `src/scripts/talks-curate.ts`, `src/scripts/talks-metadata.ts`, `src/scripts/talks/*`,
+`scripts/talks/ingest.ts`, `scripts/validate-migration-021.sh`, and tests.
