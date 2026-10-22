@@ -940,3 +940,5 @@ P1+P2 are ready to deploy. Waiting on the owner's word for the deploy and the 02
 - **R12, the demo nudge** "Sign up free" / "Create free account" (`message-cap-nudge.tsx`) **stays**. Signing up is free and comes with $5
   of credit, so the claim is true, and it is outside the approved change.
 - Builder-run gates are reported in the hand-off; not rerun by me.
+- **R11 verified at `28aef06`** (read-only): one commit on `04dd4c3`, `pricing.tsx` only (+1/−1). The `<h3>` now reads "Prices". R12:
+  no change, as ruled.
