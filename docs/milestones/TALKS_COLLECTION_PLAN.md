@@ -720,3 +720,23 @@ TC1 closed at code head **e8351dc** (`feat/tc1-public-collections`, rag-widget; 
 - Quote `qt_rbqL5XaxtlHseEsFARs1HiG2`: **$6.34, 634 billed minutes, 20 accepted, 0 rejected**; wallet $13.16.
 - **Collection `4282d397-a7f1-4e9f-bd3a-cdb4fc81887f`** "Conference Talks 2026" on the LLMExpert Talks account. TC1 flips this same collection public; no rename, no re-ingest. Its `collection_token` is in `~/llmx-pilot/collection.json` (mode 600).
 - Job `377274b5-cc40-4843-afca-7071902c8dfc` accepted 20:57:05Z, status `processing`.
+
+### §9.1 TC0 result (2026-10-22)
+
+- Job `377274b5` **completed** at 21:04:44Z: 20/20 ready, 0 rejected, 0 credited; $6.34 charged; Talks wallet now $6.82.
+- **Transcript sources:** captions 18, whisper 2. Both Whisper talks are Code with Claude ("Beyond the basics with Claude Code" 47.3 min, "What's new in Claude Code" 24.9 min). 626.5 min total.
+- **Webshare:** 2.01 GB → **2.20 GB** (the owner's reading after about 21:20Z), so **≈190 MB** for 20 talks (±10 MB from the 0.01 GB display). No other video activity in the window (DB check).
+- **Against the model:** the §3 model for this exact mix (18 captions talks, 554 caption-min, 72 whisper-min) gives ≈94 MB. Measured is **≈2× the model**.
+  - About 9.5 MB per talk and 0.30 MB per minute overall.
+  - If the Whisper part matches the model (≈37 MB), a captions talk costs ≈8.5 MB against 3.2 MB modelled.
+- **Full-ingest re-projection** (494 talks, ≈13,550 min):
+
+  | Method | Projection |
+  |---|---|
+  | per minute (0.30 MB/min) | ≈4.1 GB |
+  | per talk (9.5 MB) | ≈4.7 GB |
+  | by component (captions 8.5 MB/talk, 10% whisper minutes at 0.45 MB/min) | ≈4.4 GB |
+
+  **≈4.1–4.7 GB**, above TC2's 3.5 GB stop rule.
+- The caption coverage was 90% against an assumed 95%. Code with Claude may be a Whisper-heavy source (its 56 talks ≈1,580 min ≈0.7 GB if all fall back).
+- **Owner decision needed before TC2:** scope, cap, or a bandwidth fix (see the lead's report).
