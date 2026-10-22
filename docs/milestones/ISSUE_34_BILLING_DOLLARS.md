@@ -1379,3 +1379,36 @@ change outside #34.
 - **Not verified by me:**
   - the reviewer's new repros (`02-reviewer-attempt-race`, `02-reviewer-sse`), which run in the reviewer's next round;
   - the real-Postgres proof (gate).
+
+### §8.5 P3 reviewer clearance and artifacts (planner record, 2026-10-22 15:5xZ)
+
+- **Cleared by review-reviewer at `94fb003`,** round 3. The artifacts are committed docs-only at `ef28f2c`: 20 files under
+  `docs/review/issue-34-p3/`, covering rounds 01–03. `94fb003` is an ancestor of `ef28f2c`, and nothing outside that folder changed.
+- **Gates, run by the reviewer at `94fb003` with the exclusive slot, sequentially:**
+  - lint: 0 errors / 1102 warnings;
+  - jest: 2532 passed / 13 skipped / 0 failed (156 suites, 1 skipped);
+  - tsc and build: 0;
+  - shim: lint/build 0, 78/78;
+  - widget-vanilla build: 0.
+- All 8 round-1 and 6 round-2 reviewer repros pass. The round-2 blocks are byte-identical to the saved fixtures; the round-1
+  R20a/b/c edits are as ruled.
+- **Real-Postgres proof** (one disposable `postgres:15`, a fresh `init.sql`, this head's compiled services; Pub/Sub a local counter, Redis
+  quotes a local fake). All five groups passed:
+  1. **R19:** with 98¢ seeded, 100 concurrent admissions give exactly **one** 2¢ charge and 99 refusals, for a total of **exactly
+     $1.00**, an overshoot of 0.
+  2. **A release run twice:** true, then false; the net is back to 98¢.
+  3. **R20c:** while the first upload's claim is held, a second quote gets **409 at once (SKIP LOCKED)**; after release there is one
+     debit and one publish.
+  4. **R22:** in real `UPDATE`s, stale attempt A affects 0 rows once B is claimed, and an interim write affects 0 rows after completion.
+  5. **R20b:** a claim `UPDATE` failed by a trigger leaves the row eligible, with no committed debit and no publish.
+
+  A harness seed bug (a non-existent column) was fixed and the proof was rerun in full. It was not a product finding. The container
+  was removed.
+- **Not verified, by the reviewer or by me:**
+  - live worker delivery, paid model calls, and live deploy behaviour;
+  - the R22 clock-skew residual, accepted, with its follow-up proposed to the owner.
+- **Deploy (the lead's), with these gates:**
+  - **the landing copy deploys before or with P3** (§7.8; the frontend is cleared at `28aef06`);
+  - **the R16 pre-deploy checks** on the four young lock packages (§7.10);
+  - **the owner's screenshot review and deploy word;**
+  - shim 0.2.4 is code only, and publishing it needs the owner.
