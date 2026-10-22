@@ -1055,3 +1055,11 @@ and track when it can't be read.
   - `worker_crash`, which includes a resource-limit kill.
 
   `{uploadId, mimeType, byteSize, reason}`. The temp file is deleted on every path, and a test covers each reason.
+
+### §10.2 Owner: demo video stays free; mains moved (2026-10-22)
+
+- **R14 confirmed by the owner:** demo adoption (one video after signup) stays free, with a log event.
+- **Pushed on the owner's word, fast-forward only:**
+  - rag-widget `main` 4bcc50e → `c9c85be` (= live api-service)
+  - electric-landing-page-template `master` 7f48989 → `3484b84` (= live frontend 173dabc plus docs)
+- R15 (music-metadata 12.x in an isolated worker) acked by the lead, with two conditions: the temp file is removed on every path, and the log records the failure kind.
