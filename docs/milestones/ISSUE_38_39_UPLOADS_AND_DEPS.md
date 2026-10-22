@@ -181,3 +181,8 @@ The CLAUDE.md list applies. In particular: no push, no deploy, no real-DB write,
 - **Follow-ups (lead):**
   - (a) the document-extraction memory risk (§1.1): stream or cap the concurrency, e.g. `maxConcurrent` 1 for files > 25 MB;
   - (b) the GCP SDK + auth0 majors (§1.4.3).
+
+## §2 Owner decisions (2026-10-22, via the lead)
+
+- **Cap: 100 MB** (§1.3 recommendation). `UPLOAD_MAX_MEDIA_BYTES` = 100 MB; no k8s or ingress change. 2 GB stays a later option.
+- **Leftover moderates:** accepted as follow-ups. The GCP SDK + auth0 majors are 41; document-extraction memory is 42.
