@@ -1210,3 +1210,75 @@ Any cap the pre-flight checks separately from the charge is not a cap. R18 is wi
 
 The other §-findings from the reviewer's packet (concurrent quotes double-charging, a committed debit with no publish or refund,
 refunds not tied to the attempt) are ruled when the packet lands.
+
+### §8.2 Rulings on the P3 review (planner, 2026-10-22 15:1xZ; `docs/review/issue-34-p3/01-review-reviewer.md` at `114a31e`)
+
+One set of rulings for the rework. MF numbers are the reviewer's.
+
+**MF1, the widget cap → R19 (§8.1) stands, as the lead acked.** The reservation is a ledger debit taken under the owner's row lock,
+which checks the balance and the day's net cap, and is refunded once if no answer is delivered. **The builder's Redis Lua proposal
+is not adopted.** R19 is exact on Postgres alone, needs no Redis seed or fallback path, and the 020 index carries the daily sum. Postgres
+is already the source of truth for money (B5).
+
+**MF2, double charge on distinct quotes → R20: the claim happens inside the debit transaction.**
+- Every paid start (dashboard `acceptExisting`, upload `startProcessing`, content create and retry) takes this one transaction:
+  1. a **conditional update that makes the work unprocessable**: videos `pending|failed → processing` with stage `queued`; uploads and
+     content sources the same on `processing_status`, re-checking the processability predicate in the `WHERE`;
+  2. the debit;
+  3. the job link (videos: `ingestJobId`).
+- **0 rows updated = rollback** (no debit), and the answer is **409** with a fresh quote. The spent quote is given back (`restoreQuote`
+  pattern), because nothing was charged.
+- **More than one live quote per row is allowed.** A quote is only a price. Acceptance is the single gate: whichever accepts first
+  claims the row, and every other quote then gets 409 with nothing debited. No quote-invalidation machinery is needed.
+
+**MF3, charged but not processing → R21: no money is kept for a start that never published.**
+- With R20 the status change is inside the debit transaction, so the "charge committed, status write failed" shape cannot happen.
+- **Any failure after commit and before a successful publish** (publish error, crash before publish) refunds that attempt once
+  (keyed by its attempt key, R22) and sets the row back to `failed`, so it can be retried.
+- Covered for dashboard videos (the existing per-video publish-failure refund in the `accept()` tail), uploads, and content create
+  and retry.
+
+**MF4, refunds from interim, stale or other-attempt statuses → R22: attempt identity without a producer change.**
+1. **`final:false` is a retry, not an outcome,** on the upload and content status paths too, as the video path already does (#17/#19): no
+   status change, no refund.
+2. **The failure write is atomic and guarded:** only `processing` (or `pending`) → `failed`. **Never `completed` → `failed`.** A refund runs
+   only if that guarded update changed a row.
+3. **Attempt identity:**
+   - The debit transaction (R20) stamps `processing_started_at = now()` on the row. For content it also writes
+     `metadata.currentAttemptKey` (that key is the ledger `idempotency_key`).
+   - A failure message is **stale** if its `timestamp` is before the row's `processing_started_at`: it is ignored (no status change, no
+     refund, an info log).
+   - Videos follow the same rule, using `processing_started_at`. The builder confirms the column is written by the claim; the job link
+     is `ingestJobId`.
+4. **Refund exactly the current attempt:**
+   - content by `metadata.currentAttemptKey`;
+   - uploads by the debit created in the same transaction as the current `processing_started_at` (R20 guarantees one in flight);
+   - videos through `onVideoTerminal` for the row's current `ingestJobId`.
+   - **Never "the latest debit by prefix".** Refunds stay once-only through the unique `(transaction_type, idempotency_key)`; a repeated
+     failure report is a no-op.
+5. **A failure message with no timestamp: no automatic refund.** The row still goes to `failed` under the guard in (2). A
+   `logger.warn` `refund_unattributed {kind, resourceId, rowStartedAt}` records it for a manual reconcile. **Every in-repo producer of
+   these messages must send `timestamp`:** `documentProcessor.ts` and `urlContentProcessor.ts`. Add it where missing; they are in
+   this repo and in scope. The transcriptor already sends it (`publish_progress`, `cloud-vm-processor.py`). So this branch should be
+   unreachable in practice, and if it is reached we don't guess which charge to refund (the reviewer's ask). **This differs from the
+   builder's proposal** (treat it as current), because the guard in (2) stops a *completed* row from losing, but it doesn't stop
+   an older attempt's failure from failing and refunding a newer attempt that is *in flight*.
+6. The new refund calls in **`transcriptMemoryService`** follow the same rules (1)–(5).
+
+**Residual risk, recorded:** stale-detection compares the producer's clock with the database's (`processing_started_at`). Skew of a few
+seconds could misclassify a failure that arrives within seconds of a new attempt's start. That is rare, since a retry follows a
+failure, and it is bounded to one fee either way. The exact fix is an attempt id echoed by the transcriptor, which is a producer
+change outside #34.
+
+**Tests:**
+- **The reviewer's 8 repros pass unchanged:** copy the `01-reviewer-*.test.ts.txt` fixtures in, as the review says.
+- **R20:** two quotes on one row accepted concurrently → one debit, one 409 with nothing debited, and the quote given back.
+- **R21:** an injected status-write failure leaves no debit; an injected publish failure refunds once and the row is retryable.
+- **R22:**
+  - an interim failure gives no refund;
+  - a completed row is never failed;
+  - a stale timestamp is ignored;
+  - only the current attempt is refunded;
+  - a second failure report is a no-op;
+  - a missing timestamp gives no refund plus the warn log.
+- **R19:** the reviewer's cap repro gives exactly $1.00.
