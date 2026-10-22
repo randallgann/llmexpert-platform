@@ -1108,3 +1108,21 @@ the landing copy branches already sit on those commits, so nothing needs rebasin
   - **The outcome and the reason are recorded here by the planner from the builder's hand-off.** If the MOV read on 11.16.1 depends on
     passing `video/mp4` for a `video/quicktime` upload, the worker maps `video/quicktime` → `video/mp4` for the parse only. The stored
     and logged mime type stay as uploaded.
+- **Outcome (builder, 14:27Z): 12.2.3 stays, exact-pinned, with the lock file.**
+  - **Why:** on 11.16.1, MP4 (2.128 s), M4A (2.128 s) and MP3 (2.16 s) read, but **MOV returns no duration** (container `qt`) all three
+    ways:
+    - `parseFile` with `.mov`;
+    - `parseFile` on a copy renamed `.mp4`;
+    - `parseBuffer` with `video/mp4`.
+
+    It detects the QuickTime brand from the bytes, so no mime or extension mapping helps. 12.0.0–12.1.1 behave the same; 12.2.0
+    added MOV.
+  - **Subtree in the lock file:**
+    - **Under 14 days:** `music-metadata` 12.2.3 (10-18), `strtok3` 10.6.2 (10-18), `file-type` 22.2.0 (10-14) and
+      `@tokenizer/inflate` 0.5.1 (10-13).
+    - **Older:** `content-type` 3.1.1, `uint8array-extras` 1.6.0, `media-typer` 2.0.0, `@borewit/text-codec` 0.2.2, `win-guid` 0.2.1,
+      `token-types` 6.1.2, `@tokenizer/token` 0.3.0 and `ieee754` 1.2.1.
+    - No existing package changed version.
+  - The flagged transitive versions are the **minimums** that 12.2.3's own ranges require (`^10.6.2`, `^22.2.0`), so they can't be
+    pinned older.
+  - **The lead's pre-deploy check (R16.3) covers all four flagged packages:** audit, not deprecated, and the maintainers unchanged.
