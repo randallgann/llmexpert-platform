@@ -238,3 +238,6 @@ The builder proposed converting them to refusal tests.
   - **`views/library/index.tsx` showed uploads twice** (every `/api/library` row was treated as a video). Fixed; it is customer-visible
     with #43, so it is in scope.
 - **Not verified by me:** the bar, the isolation runs and the screenshots, which are the reviewer's.
+- **The reviewer's must-fix (lead FYI, 21:32Z):** `quoteWidgetContent` (`:92-99`, the retry-quote branch) still prices existing media sources. The ruling
+  is **415 there too**: under §3.2 step 2, every pricing entry refuses media. The planner concurs; it is a miss of step 2, not a new
+  decision. Add an unmocked test: a retry quote on a media source gives 415 with no quote stored.
