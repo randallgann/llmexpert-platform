@@ -936,3 +936,13 @@ This refines §2 TC2. Where they differ, this wins.
   - have curate report every source problem in one pass instead of stopping at the first;
   - `--help` must not run the script.
 - The rest of the run order (CSV review, credit, ingest, metadata) waits on that fix, an image-only redeploy.
+
+### 10.10 Planner on §10.9 (2026-10-22 22:1xZ)
+
+- **The wrong premise was mine.** §10.1 called the three 13-character ids "truncated", and §10.2 had the builder enforce `PL` + 32. YouTube
+  issues 13-character `PL…` ids, and the Data API confirms all three with §3's exact counts. **I concur with the lead's fix.**
+- **One refinement for the builder's fix:** don't replace one fixed length with another. Accept a **format** check only, e.g.
+  `^PL[A-Za-z0-9_-]{11,40}$`, and let **existence** be proven by the Data API. Curate already resolves every playlist and prints its
+  title and count, and an unknown id is reported as a source problem in the same one-pass report.
+- **The `channelHandle` + `titleContains` path stays** as an option, but none of the §3 sources needs it now that all ids are pinned.
+- **Lesson recorded:** I treated an unverified format assumption as a fact, and turned it into a validation rule.
