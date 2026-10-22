@@ -1003,3 +1003,48 @@ never mounted (dead code). The internal requeues are exempt.
 - **Headless Chrome, dark, at 1440 and 390:** "Prices" heading, four rows, the FAQ text verified in the DOM, no overflow, 8 screenshots.
 - **Deploy:** the lead's, **before or with** P3 widget charging. The base keeps the live #32 registry fix. The landing `master`
   fast-forward is still waiting on the owner (§7.5).
+
+### §7.9 R15: P3-R6's duration probe, made safe (planner, 2026-10-22 14:2xZ; the builder's stop)
+
+**Fact (builder, from `npm audit`):** `music-metadata` 7.14.0, the last CommonJS line and the only one this build can `require`, has
+unpatched HIGH advisories:
+- infinite loops in the ASF and MP4 `stsd` parsers: GHSA-v6c2-xwv6-8xf7, GHSA-f94x-6692-553q;
+- memory exhaustion in ID3v2/APEv2/EBML: GHSA-jjpr-9cvf-cq55, GHSA-53v6-4h7p-p4gj, GHSA-5gfj-9q3v-qfp3;
+- an uncatchable crash on a crafted `.dsf`: GHSA-8j4c-6x6g-rq3j.
+
+The fixes (≥11.16, 12.x) are ESM-only. P3-R6 would parse untrusted uploads of up to 2 GB inside api-service, so one crafted file could
+hang or kill the API for every user. **P3-R6 as written is withdrawn.** Its intent stands: read the duration at upload, and refuse
+and track when it can't be read.
+
+**Ruling R15:**
+1. **Use `music-metadata` 12.x** (patched). It is loaded only inside the probe worker, which is a plain ESM worker script (e.g.
+   `uploadDurationWorker.mjs`), so the ESM import is native. The main CommonJS code never imports the library. The worker file must
+   be in the production build output: the builder makes the build copy it next to the compiled code, the same way the migration
+   `.sql` files are copied, and shows it in `dist/`.
+2. **Isolation:** run each probe in a `worker_threads` Worker with `resourceLimits` (old generation about 256 MB) and a **10 s wall-clock
+   timeout**. The parent `terminate()`s the worker on timeout.
+   - A timeout, a worker `error` or `exit`, a resource-limit kill, or no duration in the result all mean **unreadable**: refuse
+     processing, log `upload_duration_unreadable`, and keep `duration_seconds` NULL (§10).
+   - The API process never parses the media itself.
+3. **Don't double memory.** Do not copy the up-to-2 GB `file.buffer` into the worker. Write it once to a temp file under `TMPDIR`
+   (it is already in memory from multer), pass the **path**, and use `parseFile` in the worker, which reads what it needs.
+   Delete the temp file in a `finally`. If the GCS upload happens first and the buffer isn't needed afterwards, transferring the
+   `ArrayBuffer` is also fine. The builder picks one and says which.
+4. **Run at most one probe at a time per pod** (a simple in-process queue/semaphore). A burst of uploads must not start N workers of
+   256 MB each. A queued probe still counts against its own 10 s only once it starts.
+5. Only the `audio/*` and `video/*` mimes are probed. Documents never are.
+6. **Dependency hygiene:** after adding it, `npm audit --omit=dev` shows **no high or critical advisory for `music-metadata` or its
+   dependencies**. Paste the output into the hand-off. Do not commit any 7.x.
+7. **Tests:**
+   - the per-mime fixture record (§7.5);
+   - a worker timeout makes the upload unreadable: a test with a stub worker that never answers, and the parent terminates it;
+   - a worker crash makes it unreadable;
+   - the temp file is removed on every path;
+   - only one probe runs at a time.
+
+   Jest may need the worker stubbed for the main-thread tests. The real worker gets one integration test on a real fixture
+   (mp3 and mp4) if jest can run it; if not, a small script run whose output goes in the hand-off.
+
+**Rejected:**
+- ffprobe in a child process (an image change, outside #34);
+- `music-metadata` 7.x in a worker (still known-vulnerable; contained only by limits).
