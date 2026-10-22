@@ -1048,3 +1048,10 @@ and track when it can't be read.
 **Rejected:**
 - ffprobe in a child process (an image change, outside #34);
 - `music-metadata` 7.x in a worker (still known-vulnerable; contained only by limits).
+- **Lead ack (14:15Z), with one addition:** the `upload_duration_unreadable` event also carries **`reason`**:
+  - `no_duration`: parsed, no duration;
+  - `parse_error`;
+  - `timeout`;
+  - `worker_crash`, which includes a resource-limit kill.
+
+  `{uploadId, mimeType, byteSize, reason}`. The temp file is deleted on every path, and a test covers each reason.
