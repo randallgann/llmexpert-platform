@@ -392,6 +392,14 @@ paths:
         Adds a source and begins background ingestion. The request body is a
         discriminated union on `type`. Only `type: video` is processed today;
         `document` and `website` are reserved and return `501` until released.
+
+        **Charged since Issue #34 P3 (2026-10-22):** a video is priced like
+        Transcription API ingest ($0.01 per billed minute standard, $0.03
+        whisper, 1-minute minimum) from a server-side duration, and debited
+        from the key owner's prepaid balance when accepted. The status code is
+        unchanged (`202`). A balance that cannot cover it returns `402`
+        ("Insufficient balance", with `price_usd` and `balance_usd`), and
+        nothing is charged.
       security:
         - ApiKeyAuth: []
         - OAuth2M2M: [write]
@@ -435,6 +443,7 @@ paths:
                 $ref: '#/components/schemas/Source'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '402': { $ref: '#/components/responses/SpendCapExceeded' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '501': { $ref: '#/components/responses/NotImplemented' }

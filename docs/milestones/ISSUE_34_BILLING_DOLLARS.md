@@ -1428,3 +1428,37 @@ change outside #34.
 
   `npm audit --omit=dev` at `94fb003`: 28 (1 critical, 9 high, 18 moderate), identical to live `c9c85be`; none names these four (GitHub #39).
 - The deploy waits on the owner's screenshot check and word. It ships together: api-service at `ef28f2c`, mcp-shim 0.2.4, and the landing frontend at `fa1b80e` (copy cleared at 28aef06). Registry 0.2.4 is a separate owner word.
+
+## §12 P3 deployed (lead, owner's word "deploy #34 P3", 2026-10-22 16:22–16:25Z)
+
+- Built from rag-widget `ef28f2c` (= cleared `94fb003` plus docs) and landing `fa1b80e` (copy cleared at `28aef06`), `linux/amd64`, in throwaway worktrees.
+- Rollback tags on the host, `:pre-issue34p3`:
+  - api-service `sha256:3b9d9f71b1b0…`
+  - frontend `sha256:7787cfd819de…`
+  - mcp-shim `sha256:fb7c7a9f3ef4…`
+- **Incident during the build:** the Mac's disk filled (119 MB free); Docker went read-only and the mcp-shim and frontend builds failed. Nothing reached the host.
+  - Cause: 156 stale Chrome `code_sign_clone` copies (temp, `/private/var/folders/…/X/com.google.Chrome.code_sign_clone`, 219 GB apparent).
+  - The owner approved deleting them; mostly APFS-shared blocks, so only about 3–4 GB was freed.
+  - Docker was restarted and all three images rebuilt.
+  - The disk is still at 99% (about 3.3 GB free); owner follow-up.
+- Rolling restarts with no migration: api-service, then frontend, then mcp-shim. Live images:
+  - api-service `sha256:950f78d8ba9a…`
+  - frontend `sha256:f0544637b96a…`
+  - mcp-shim `sha256:b97aef27fd10…`
+- Pre-push image checks:
+  - the api image has `dist/services/uploads/mediaDurationWorker.mjs` and music-metadata 12.2.3
+  - the frontend image has "Pay as you go" and no "free during early access"
+- Live checks:
+  - llmexpert.io `/` serves "Pay as you go", "New accounts start with $5" and "per message, paid by the site owner", with no $49/$149
+  - `/api/billing/config` 200
+  - MCP `serverInfo.version` "0.2.4"; the `add_source` description carries the price and the 402
+  - api-service logs show 0 errors in the first 3 minutes
+- Not verified live (would need real spend or traffic):
+  - a widget answer debiting its owner $0.02, and the cap pause
+  - a charged dashboard import and add_source
+  - an upload refusal
+
+  These are covered by the reviewer's real-Postgres proof and the suites; the first real events will show in the ledger (`widget_fee`, ingest debits) and the `upload_duration_unreadable` log.
+- openapi-v1.yaml: `addSource` documents the charge and the `402` (status still `202`).
+- Local Docker hygiene: about 4.4 GB inside the Docker VM (build cache 3.23 GB, images about 1.1 GB, volumes 0.1 GB). Docker.raw does not shrink on the host on its own.
+- Registry 0.2.4: not published (separate owner word). The branches are not pushed: rag-widget `feat/issue34-p3-charging` @ `ef28f2c`, landing `feat/issue34-landing-copy` @ `fa1b80e`.
