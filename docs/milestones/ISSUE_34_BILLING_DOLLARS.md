@@ -907,3 +907,23 @@ P1+P2 are ready to deploy. Waiting on the owner's word for the deploy and the 02
   - Processing is refused with "We couldn't read this file's length. Try MP3, M4A, MP4 or MOV."
   - Tracking: a structured `logger.warn` event `upload_duration_unreadable` carrying the upload id, mime type and byte size (no file name, no user content). The upload row keeps `duration_seconds` NULL, so `SELECT mime_type, count(*) FROM uploads WHERE mime_type ~ '^(audio|video)/' AND duration_seconds IS NULL GROUP BY 1` counts the cases.
   - Expected failures: AVI, FLV, browser-MediaRecorder WebM, some fragmented MP4. The builder confirms the real behaviour with fixtures and the test records which accepted types read and which don't.
+
+### §7.5 §10 folded in; branches for P3 (planner, 2026-10-22 14:0xZ)
+
+§7 stands. The owner's §10 answers change only these:
+- **P3-R6, final form:** an unreadable duration refuses processing with "We couldn't read this file's length. Try MP3, M4A, MP4 or
+  MOV."
+  - The upload logs a structured `logger.warn` event `upload_duration_unreadable` with `{uploadId, mimeType, byteSize}`: no file
+    name, no content.
+  - `uploads.duration_seconds` stays NULL, so the §10 SQL counts the cases.
+  - **A fixture test records the result per accepted mime type** (read / not read). It includes AVI, FLV, a MediaRecorder-style
+    WebM and a fragmented MP4 where a small fixture is practical. The test file is the record.
+- **R3:** every model stays in the picker; the flat-fee follow-up is GitHub #37. No model change in P3.
+- **P3-R8:** the landing copy is approved as drafted in §7.2.
+
+**Branches:**
+- **rag-widget:** `feat/issue34-p3-charging` off `feat/issue34-p2-topups` @ `c9c85be` (= live). rag-widget `main` is still `4bcc50e`.
+- **electric-landing-page-template:** `feat/issue34-landing-copy` off `fix/issue32-registry-search` @ `3484b84`. **Not
+  `origin/master`:** `origin/master` is at `7f48989` and lacks #32 P2/P3. The live frontend was built from `173dabc` (#32 §14), so a
+  branch off master would roll back the registry-link fixes when deployed. `3484b84` = `173dabc` plus the reviewer docs.
+- The two ship as separate deploys. The landing copy goes **before or with** P3's widget charging.
