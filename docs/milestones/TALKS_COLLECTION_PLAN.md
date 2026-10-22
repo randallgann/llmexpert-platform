@@ -946,3 +946,9 @@ This refines §2 TC2. Where they differ, this wins.
   title and count, and an unknown id is reported as a source problem in the same one-pass report.
 - **The `channelHandle` + `titleContains` path stays** as an option, but none of the §3 sources needs it now that all ids are pinned.
 - **Lesson recorded:** I treated an unverified format assumption as a fact, and turned it into a validation rule.
+- **Fix verified at `d10a10e`** (read-only): one commit on `6f851c0` (`release/stack-2026-10-22`, live), 5 files:
+  - `talks-curate.ts`, `talks/curate.ts` and `talks/sources.ts`, plus 2 tests;
+  - `PLAYLIST_ID = /^PL[A-Za-z0-9_-]{11,40}$/` (format-only, §10.10);
+  - the three sources pinned to `PLDyBmFH9HlVc`, `PLFZU5nT4APFA` and `PLVE0XvC14ML8`.
+  - An unknown id is reported in the one-pass problem list (builder). The `--help` behaviour is per §10.9 (builder-reported).
+  - With the reviewer. The redeploy is image-only (the lead's).
