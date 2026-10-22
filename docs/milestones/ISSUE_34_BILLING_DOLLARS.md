@@ -1315,3 +1315,16 @@ change outside #34.
       upload that never processes), and it is now achieved by rollback instead of compensation. Calling the refund there "because it
       finds nothing" is **not** acceptable as the proof.
   - The dashboard repro needs only R20a's one-line change.
+- **R20c (15:1xZ), the builder's details, all accepted:**
+  - **`FOR UPDATE SKIP LOCKED`** in `uploadService`.
+    - A row another start holds answers 409 "already being processed" **immediately**, instead of waiting for that commit.
+      Plain `FOR UPDATE` would make the second start wait, and in the reviewer's repro never finish.
+    - A missing row is still 404, which means a plain lookup separates "missing" from "locked".
+    - Side effect, accepted: a row briefly locked by another writer (e.g. a status update) also gives a 409, and the user retries.
+    - The rollback-modelling mock and repro 1's `ledger == []`, row still `pending`, no refund call are as ruled in R20b.
+  - **Videos have no `processing_started_at` column.** The attempt start for R22's stale check is **the ingest job's `created_at`**.
+    The job is created in the same transaction as the claim and the debit, so it marks that attempt. R22.3 for videos reads this way.
+    No migration.
+  - **Uploads have no attempt key column.** The refund takes **the one debit created at or after the row's `processing_started_at`**.
+    The claim stamps it under the lock *before* the debit, in the same transaction, and R20 allows one attempt in flight. Combined with
+    R22's stale check, this identifies the exact attempt. It is not a "latest by prefix" lookup.
