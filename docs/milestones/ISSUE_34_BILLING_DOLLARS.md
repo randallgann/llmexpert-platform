@@ -522,3 +522,52 @@ completed answer server-to-server, or rag-widget proxies chat. That is the chat-
 - the chat-copilot fetch failing charges nothing (logged);
 - the pre-flight returns 402 below $0.02 and debits nothing;
 - a short balance at charge time debits nothing and the balance stays ≥ 0.
+
+## §5 P1 head `dbba486`: planner verification and rulings R6–R7 (read-only, 2026-10-22 00:1xZ)
+
+**Verified:**
+- `4bcc50e` is an ancestor of `dbba486`, which is one commit with 76 files (+2970/−3213).
+- The paths are `src/` (api, services, views, components, db, types), `tests/`, `database/` (020 plus its down, and `init.sql`),
+  `scripts/validate-migration-020.sh`, `mcp-shim/src` and its README, and `CLAUDE.md`. All are inside P1's scope.
+- **Migration 020 against R1:**
+  - Exact `×316` conversion of balance + trial, as `BIGINT`.
+  - A top-up to $5 only for `user_kind <> 'x402_payer'` and not the demo account.
+  - It skips users who already have a `balance_conversion` or `signup_credit` row, so a rerun grants nothing.
+  - It clears `payment_required` when the balance ends > 0.
+  - Old ledger rows are backfilled as `tokens×316`, and per-key budgets as `×316`.
+  - The type CHECK is widened. There are unique partial indexes on `stripe_checkout_session_id` and on
+    `(transaction_type, idempotency_key)` (R5), and the `widget_id` and `daily_cap_usd_micros` columns, as §1.2 planned.
+- **Per-key caps:** the /v1 flat fee still writes `consumption` (`v1QueryService.ts:356-364`), so `getPeriodConsumption` (consumption
+  + ingest − ingest refunds, in micros) still counts it. `chat_fee` is used only on the dashboard paths (no API key), so no key's
+  cap can be bypassed through it.
+
+**Builder-reported, not rerun by me:**
+- jest 2232 / 13 skipped / 0 failed;
+- lint 0 errors / 1104 warnings (below 1167);
+- tsc 0, build 0;
+- shim 78/78;
+- the 020 validator 60/60.
+
+**R6, the conversion row records the conversion, not money (change).**
+- 020 writes `balance_conversion` with `amount_usd_micros = converted` (positive). The old rows it converts are already in the
+  ledger at `tokens×316` (e.g. `trial_grant` +$3.16).
+- So the Billing history shows "+$3.16 Trial grant" *and* "+$3.16 Converted to dollars" for one $3.16. The history overstates the
+  money, and any future sum over the ledger double-counts.
+- **Ruling:** the `balance_conversion` row is written with `amount_usd_micros = 0`. `tokens` keeps the count, and the description
+  carries the value: "Balance of N tokens converted to $X.XX (Issue #34)". `transaction-history.tsx` already renders 0 as a
+  grey "$0.00".
+- The top-up `signup_credit` row is unchanged (that is real money).
+- Add a validator assertion: for each user, the conversion row amount is 0.
+- 020 has not been applied to any real DB, so changing it now costs nothing.
+
+**R7, mcp-shim version: bump to 0.2.3.**
+- The tool descriptions changed (tokens → dollars). MCP clients cache tool lists and key them on `serverInfo.version`, so the
+  version moves.
+- Change it in `mcp-shim/package.json` (and the lock file's own version field), `registry/server.json`, `SERVER_VERSION` in
+  `mcpServer.ts`, and `tests/registry.test.ts`.
+- **No registry publish.** Publishing 0.2.3 (and the still-unpublished 0.2.2) is outward-facing and needs the owner's word; the lead takes
+  that separately.
+
+**Sequencing:** the reviewer is reviewing `dbba486` on the shared tree. The builder applies R6 and R7 **after the reviewer releases
+the tree**, as one rework commit. The reviewer then checks the delta: 020, the validator, the shim version, and the history
+display.
