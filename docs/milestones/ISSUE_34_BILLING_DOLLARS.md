@@ -657,3 +657,12 @@ live:
 
 None shows tokens or sells a subscription. They go to a cleanup follow-up, together with the old token columns,
 `product_surface`, and the never-enforced `api_keys.token_limit_daily`: **GitHub #36** (backlog, after #34 is live; lead ack 03:13Z).
+
+### §6.1 P2 rework `172f22c` verified (planner, read-only)
+
+- `654c726` is an ancestor of `172f22c`, which adds one commit and touches 2 files: `src/views/settings/billing.tsx` (+7/−1) and
+  `tests/unit/components/billingTopups.test.tsx` (+27).
+- **The fix:** each wallet refresh takes a generation number (`useRef`), and only the newest refresh may write its results. A slow
+  initial load can no longer overwrite the credited balance that a later refresh already showed (the reviewer's race).
+  It is UI-only, with no server change.
+- **Builder-reported, not rerun by me:** the reviewer's repro is test F, failing on `654c726` and passing on `172f22c`; bar green.
