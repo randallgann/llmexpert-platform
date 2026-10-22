@@ -912,3 +912,27 @@ This refines §2 TC2. Where they differ, this wins.
   - eslint 0 / 1100; tsc 0; jest 171 + 1 skipped suites, **2678 passed / 13 skipped / 0 failed**; build 0
   - 021 validator ALL PASSED
 - The deploy is this stack: api-service image plus migration 021, via the init container. Waiting on the owner's word.
+
+### §10.9 Stack deployed; the curate run found a wrong premise (2026-10-22 22:12Z)
+
+- **Deployed** `release/stack-2026-10-22` @ `6f851c0` (#43 + TC2):
+  - live image `sha256:958cd158f3c5…`; rollback `api-service:pre-stack-1022` = `sha256:31226333889c…`
+  - DB backup `/root/backups/pre-stack-1022.dump` (1.9 MB)
+  - init container: "Migration 021 applied successfully"; `talk_metadata` exists with 0 rows; `schema_migrations` tops out at 021
+  - billing/config 200; 0 error lines
+- **Curate in-cluster** stopped at its first source: AI Engineer WF matched 4 playlists.
+- **The lead's read-only Data API check** (in-pod key, never printed) shows the "truncated" ids in §3 **are real**. YouTube issues 13-character `PL…` ids:
+
+  | Source | Playlist id | Title | Videos |
+  |---|---|---|---|
+  | AI Engineer WF | `PLDyBmFH9HlVc` | "AIE World's Fair 2026 Complete Playlist" | 392 |
+  | Google Cloud Next | `PLFZU5nT4APFA` | "Google Cloud Next '26" (@googlecloudevents) | 159 |
+  | OpenAI DevDay | `PLVE0XvC14ML8` | "DevDay 2026" | 8 |
+
+  These match §3's ids and counts exactly. `sources.ts`'s `PLAYLIST_ID` check (PL + 32) is the wrong premise.
+- **Fix (builder, small):**
+  - accept the 13-character `PL…` form;
+  - pin the three sources to these ids;
+  - have curate report every source problem in one pass instead of stopping at the first;
+  - `--help` must not run the script.
+- The rest of the run order (CSV review, credit, ingest, metadata) waits on that fix, an image-only redeploy.
