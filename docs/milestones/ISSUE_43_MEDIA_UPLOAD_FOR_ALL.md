@@ -218,3 +218,23 @@ The builder proposed converting them to refusal tests.
    - **converting the #34 tests to refusals:** it deletes the only proof of the R20/R21/R22 claim, rollback and attempt guarantees,
      while that code stays in production (unreachable, but live), and #44 would have to restore them from history;
    - **an env flag (`UPLOAD_MEDIA_ENABLED`):** I agree with the builder. It is a production switch that could charge with no consumer.
+
+## §4 Builder head `4771264`: planner verification (read-only, 2026-10-22 21:3xZ)
+
+- `25090a4` is an ancestor of `4771264`, which is one commit with 27 files (+984/−141). There is no migration, k8s or media-processing change.
+- **R1 as ruled:**
+  - the guard lives in `src/services/uploads/documentOnly.ts`;
+  - in `reviewerUpload.test.ts` and `uploadService.billing.test.ts` **the only diff is the comment line plus the `jest.mock` of `documentOnly`**,
+    so the bodies and money assertions are byte-for-byte unchanged;
+  - `contentSourceService.billing.test.ts` **only gains** new unmocked refusal tests (widget media create gives 415 with nothing created,
+    charged or published; retrying a pre-existing media source gives 415 with no charge and the row unchanged).
+- **New suites:** `uploadIsolation.test.ts` (two-user integration), `contentController.uploadOwnership.test.ts` (the path-trust fix),
+  `uploadController.documentsOnly.test.ts`, `uploadService.documentsOnly.test.ts`, and `uploadFormats.pin.test.tsx` (the client and server
+  lists are pinned equal).
+- **Builder notes, accepted:**
+  - The documents list lives in `uploadLimits.ts` (`uploadBilling` re-exports it), so the multer middleware loads no DB models.
+  - **`src/components/content-library.tsx`, outside the §3.3 file list:** a one-line change hides Delete on YouTube rows. It is the only
+    place Delete is rendered, so §3.2 step 6 needs it.
+  - **`views/library/index.tsx` showed uploads twice** (every `/api/library` row was treated as a video). Fixed; it is customer-visible
+    with #43, so it is in scope.
+- **Not verified by me:** the bar, the isolation runs and the screenshots, which are the reviewer's.
