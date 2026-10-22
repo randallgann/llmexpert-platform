@@ -229,3 +229,15 @@ Throwaway worktree, one slot:
 - `npm audit --omit=dev`: 0 critical / 0 high / 13 moderate (the #41 set)
 
 Deploy from `25090a4` (= `65b0e41` plus docs). No migration, no k8s change. Live check after deploy: one real GCS upload and the 100 MB cap shown in the UI. Waiting on the owner's word.
+
+## §6 Deployed (owner's word "deploy 38/39", 2026-10-22 18:14Z)
+
+- Built from `25090a4` (= `65b0e41` plus docs); the image carries multer 2.4.0, joi 17.13.8, axios 1.20.0.
+- Rollback: `api-service:pre-issue38` = `sha256:950f78d8ba9a…` (the #34 P3 image). Live image: `sha256:31226333889c…`. Rolling restart; no migration, no k8s change.
+- Live checks:
+  - `GET /api/config` → `uploadLimits {maxMediaBytes: 104857600, maxDocumentBytes: 104857600}` (100 MB)
+  - the upload temp dir exists and is empty
+  - pod `/tmp` overlay has 108 GB free
+  - 0 error lines after the start
+- **Pending:** one real upload by the owner, to confirm the streamed GCS write, the duration probe on a path, and no temp leftovers.
+- Local Docker hygiene: build cache and image pruned.
