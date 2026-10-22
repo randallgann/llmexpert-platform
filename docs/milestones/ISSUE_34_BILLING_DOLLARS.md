@@ -843,3 +843,17 @@ this wins.
 - **Confirm P3-R6's unreadable-duration refusal** (the narrower form of Q3(b)).
 - **Approve the P3-R8 landing copy draft.**
 - R3 (hiding models) is still open.
+
+## §8 P2 Stripe test-mode proof: PASSED (lead, 2026-10-22 ~13:09Z)
+
+Local compose stack on `feat/issue34-p2-topups` at `c9c85be`. The owner loaded a Stripe **test** key (prefix checked `sk_test_`) and the `stripe listen` webhook secret in their own shell. The `.env` key was a placeholder (`…_dev`, rejected 401), so the owner supplied a real sandbox key by `read -s`; `.env` was not opened or edited. The lead drove the browser.
+
+- Starting balance $5.00 (`balance_usd_micros` 5000000), 0 `topup` rows.
+- Add $10 → Stripe Checkout (Sandbox, `cs_test_…`) → test card 4242 → back to Billing.
+- api-service log: `Credited topup: 10000000 USD micros`, then `POST /api/webhooks/stripe 200`; the return page polled `GET /api/billing/topup/status 200`.
+- Page: green "$10.00 has been added to your balance.", balance **$15.00**, ledger first row **Top-up +$10.00 "Top-up: $10.00"**.
+- DB: one row `topup | 10000000 | has_session t | Top-up: $10.00`; balance 15000000.
+- Not run: the duplicate-event resend (needs the key in the owner's shell); covered by the idempotency tests.
+- Observation for production: the test key's Stripe account is the **Pineywoods Web** sandbox (Checkout branding "Pineywoods Web", domain pay.pineywoodsweb.com). The live key in the k8s Secret decides which account real top-ups go to. Owner to confirm that is the intended account before P2 goes live.
+
+Screenshot: scratchpad `i34p2/stripe-test-billing-after.jpg`. The shared tree is unfrozen; api-service stopped.
