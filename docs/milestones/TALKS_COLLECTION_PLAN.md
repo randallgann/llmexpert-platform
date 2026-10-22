@@ -880,7 +880,7 @@ This refines §2 TC2. Where they differ, this wins.
        then the init container's `migrate`) would replay 001–020 and fail at 020.
      - Production is unaffected: 020 is recorded as applied.
      - #34's validation covered fresh `init.sql` and "previous release + 020", but not "fresh `init.sql` + full replay".
-     - **The lead has the builder's details and opens a follow-up.** The fix is either 020 made replay-safe over a fresh schema, or
+     - **Tracked as GitHub #45** (lead, 21:48Z: also covers 016 and 018, plus a validator case). The fix is either 020 made replay-safe over a fresh schema, or
        `init.sql` seeding `schema_migrations` for the migrations it already contains.
   2. **Accepted:** `@googlecloudevents` is the builder's guess for the Google Cloud Events handle, unverified. **Curate stops and lists
      candidates if it's wrong**; nothing is guessed into an id. The lead confirms at the curate run.
