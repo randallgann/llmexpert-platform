@@ -571,3 +571,25 @@ completed answer server-to-server, or rag-widget proxies chat. That is the chat-
 **Sequencing:** the reviewer is reviewing `dbba486` on the shared tree. The builder applies R6 and R7 **after the reviewer releases
 the tree**, as one rework commit. The reviewer then checks the delta: 020, the validator, the shim version, and the history
 display.
+
+### §5.1 Rework `79cccca` verified; R8 the signup grant design (planner, read-only, 2026-10-22 00:2xZ)
+
+- **Scope:** `dbba486` is an ancestor of `79cccca`, which adds one commit and 12 files: 020, `init.sql`, the validator, five mcp-shim
+  version sites, `tokenTrackingService.ts`, `userService.ts`, and two test files.
+- **R6 as ruled:** the `balance_conversion` row is written with amount `0`, and the description is "Balance of N tokens converted to
+  $X.XX (Issue #34)", floored to the cent. The change is in both 020 and `init.sql`.
+- **R7 as ruled:** 0.2.3 in `package.json`, the lock file, `registry/server.json`, `SERVER_VERSION` and `registry.test.ts`.
+  Nothing is published.
+- **R8, the reviewer's signup must-fix: the builder's design is accepted** (a durable retry, not an atomic create+grant).
+  - `grantSignupCredit` runs in `findOrCreateUser`, whose only caller is `handleCallback`, the Auth0 login callback
+    (`authController.ts:124,255`). So it runs **once per sign-in, not per request**, and a row lock plus one lookup there costs nothing
+    that matters.
+  - It is checked and credited in one transaction with the user row locked. It grants only if the user has no `signup_credit` or
+    `balance_conversion` row, and never to an x402 payer or the demo account. The unique `signup:<userId>` idempotency key backs it up
+    at the DB level.
+  - So a grant that failed at creation is repaired at the next sign-in. A user who spent the $5 down to $0 is never granted again
+    (the marker row stays), and two concurrent sign-ins grant once.
+  - A credit failure is logged and does not fail the sign-in, which is right: a sign-in must not break on the wallet.
+  - Why it beats atomic create+grant: atomic would fail sign-ups on a credit error, and it would never repair accounts whose grant
+    had already failed.
+- **Builder-reported, not rerun by me:** jest 2237 / 0 failed, and the validator 64/64.
