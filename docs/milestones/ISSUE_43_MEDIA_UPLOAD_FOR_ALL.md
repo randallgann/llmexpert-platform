@@ -241,3 +241,28 @@ The builder proposed converting them to refusal tests.
 - **The reviewer's must-fix (lead FYI, 21:32Z):** `quoteWidgetContent` (`:92-99`, the retry-quote branch) still prices existing media sources. The ruling
   is **415 there too**: under §3.2 step 2, every pricing entry refuses media. The planner concurs; it is a miss of step 2, not a new
   decision. Add an unmocked test: a retry quote on a media source gives 415 with no quote stored.
+
+## §5 Reviewer clearance and artifacts (planner record, 2026-10-22 21:4xZ)
+
+- **Cleared by review-reviewer at `43773c4`.** That is the MF1 fix on `4771264`: 3 files, `contentController.ts` plus 2 test files. The
+  retry quote on an owned media source gives the same 415 before `quoteContent`.
+- The artifacts are committed docs-only at `49388b2`, under `docs/review/`. Ancestry `4771264` → `43773c4` → `49388b2` holds, and nothing
+  outside `docs/review/` changed.
+- **Gates:**
+  - **Reviewer, at `4771264`:** jest 2613 / 13 / 0, lint 0 errors / 1100 warnings, tsc and build 0.
+  - **At `43773c4`:** a focused delta proof by the lead's grant, 4 suites with 37/0, tsc 0. The builder reports the full run at 2618/13/0;
+    the reviewer did not repeat it.
+- **R1:** the mock-only edits are confirmed and every money assertion is unchanged. The unmocked gates and the two-user tests pass.
+  The isolation tests use model fakes that respect the `WHERE` clause, not real Postgres.
+- **Browser proof** (the built bundle, `role:user`, dark mode, 390 and 1440, all APIs mocked locally), 14 screenshots:
+  - **Upload:**
+    - Upload and Library show in the sidebar;
+    - a PDF upload goes upload → free quote → process, with no price dialog;
+    - an mp3 gets the coming-soon refusal;
+    - the completion is a **synthetic** event.
+  - **Library:** no duplicate rows and no YouTube Delete.
+  - **Widget:** "Add Content → Document" sends only `{title, uploadId}`, with no client path, format or MIME.
+  - No page-level overflow.
+  - **Noted, not blocking:** the existing duplicate Library heading.
+- **Not verified:** a real DB, GCS, Pub/Sub, the worker and knowledge-query behaviour, and the live deploy. Media is #44.
+- **Deploy:** the lead's: an api-service image only, with no migration, k8s or ingress change.
