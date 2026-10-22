@@ -857,3 +857,12 @@ Local compose stack on `feat/issue34-p2-topups` at `c9c85be`. The owner loaded a
 - Observation for production: the test key's Stripe account is the **Pineywoods Web** sandbox (Checkout branding "Pineywoods Web", domain pay.pineywoodsweb.com). The live key in the k8s Secret decides which account real top-ups go to. Owner to confirm that is the intended account before P2 goes live.
 
 Screenshot: scratchpad `i34p2/stripe-test-billing-after.jpg`. The shared tree is unfrozen; api-service stopped.
+
+### §8.1 Lead combined P1+P2 independent run at `c9c85be`: PASSED
+
+Throwaway worktree, one heavy slot, `--maxWorkers=2`, 2 GB heap.
+- eslint 0 errors / 1103 warnings (bar 1103–1104); tsc 0.
+- jest: 135 passed + 1 skipped suite; 2306 passed / 13 skipped / 0 failed.
+- `npm run build` exit 0, then `scripts/validate-migration-020.sh` exit 0: "ALL CHECKS PASSED — fresh, baseline+psql, baseline+compiled runner, pg_dump, data, shape, R1 backfill, idempotency, rollback". The `migtest020` container was removed.
+
+P1+P2 are ready to deploy. Waiting on the owner's word for the deploy and the 020 backfill on the production DB.
