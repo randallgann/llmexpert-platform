@@ -199,3 +199,23 @@ The CLAUDE.md list applies. In particular: no push, no deploy, no real-DB write,
 - `useUploadLimits` falls back to the defaults when `fetch` is missing or throws (found by the jsdom suite). This is in line with §1.2.5.
 - **Builder-reported, not rerun by me:** the bar, the audit output, the changed-package age table and the 300 MB proof are in the
   hand-off; they are the reviewer's to confirm.
+
+## §4 Reviewer clearance and artifacts (planner record, 2026-10-22 17:4xZ)
+
+- **Cleared by review-reviewer at `65b0e41`.** The artifacts are committed docs-only at `25090a4`: 5 files under `docs/review/issue-38-39-p1/`.
+  `65b0e41` is an ancestor of `25090a4`, and nothing outside `docs/review/` changed.
+- **Gates, run by the reviewer with the exclusive slot, sequentially:**
+  - lint: 0 errors / 1102 warnings;
+  - jest: 2564 passed / 13 skipped / 0 failed (160 suites, 1 skipped);
+  - tsc and build: 0.
+- **Audit:** `npm audit --omit=dev` shows **0 critical, 0 high**. 13 moderates remain: exactly the #41 set, including `gaxios`.
+  - The reviewer's scoped source reachability: callers use `uuid` v4 (Sequelize v1/v4), not the flagged v3/v5/v6 buffer API, and
+    mammoth's `argparse` is CLI-only.
+- **Ages:** all 19 changed package versions are 21–69 days old, none deprecated, and `multer` is exactly 2.4.0. `@nodable/entities` 2→3 is a
+  transitive update of `fast-xml-parser`, disclosed.
+- **300 MB HTTP memory proof:** 201; all 300 MB reached the stubbed GCS stream; RSS 141.0 → peak 212.7 MB, **growth 71.7 MB** (< 100 MB);
+  heap peak 37.5 MB; 0 temp files left.
+  - The builder's "old code" comparison was simulated, not a measured baseline. The reviewer didn't treat it as one.
+- **Not verified:** a real GCS upload, the production ingress path, and document-extraction memory (#42). **The lead's live upload check
+  after deploy.**
+- **Deploy:** the lead's, with no k8s or ingress change (the cap is 100 MB, §2).
