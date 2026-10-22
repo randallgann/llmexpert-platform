@@ -655,5 +655,5 @@ live:
 - `/api/studio-access-request` has no caller after R2;
 - the portal and `checkout-success` endpoints remain with no UI.
 
-None shows tokens or sells a subscription. The lead opens a cleanup follow-up, together with the old token columns,
-`product_surface`, and the never-enforced `api_keys.token_limit_daily`.
+None shows tokens or sells a subscription. They go to a cleanup follow-up, together with the old token columns,
+`product_surface`, and the never-enforced `api_keys.token_limit_daily`: **GitHub #36** (backlog, after #34 is live; lead ack 03:13Z).
