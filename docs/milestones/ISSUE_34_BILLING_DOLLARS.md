@@ -1067,3 +1067,34 @@ and track when it can't be read.
 
 **Bases moved (lead, 14:24Z):** rag-widget `main` = `c9c85be` (live P1+P2), and the landing `master` = `3484b84`, both pushed. P3 and
 the landing copy branches already sit on those commits, so nothing needs rebasing.
+
+### §7.10 R16: the `music-metadata` version (planner, 2026-10-22 14:3xZ)
+
+**Builder:** pinned `music-metadata` **12.2.3**.
+- 12.0.0–12.1.1 return no duration for MOV (QuickTime `qt` brand). 12.2.0 added it, and the owner-approved refusal copy promises MOV.
+- `npm audit --omit=dev` is clean for `music-metadata`, `file-type`, `strtok3` and `token-types`.
+- The fixture record:
+  - reads: mp3, wav, flac, aac, ogg, m4a, wma, mp4, m4v, mov, mkv, webm, wmv and fragmented mp4;
+  - unreadable: avi and flv (`parse_error`), and MediaRecorder-style webm (`no_duration`).
+
+**What I checked (npm registry, read-only):**
+- Every 12.2.x release is **under two weeks old**: 12.2.0 on 10-12, 12.2.3 on 10-18.
+- The newest release older than that, 11.16.1 (09-24), predates MOV support.
+- None of 11.16.1, 12.2.0 or 12.2.3 carries npm provenance.
+- **All three have the same sole maintainer** (`borewit`) and the same repository, so there is no sign of a takeover.
+- **The worker gives resource isolation, not a security sandbox.** Code in the worker runs with the API's privileges and environment.
+  That makes a supply-chain compromise of this dependency tree a real risk, and the reason for these checks.
+
+**Ruling R16: accept 12.2.3, with conditions.**
+1. **Exact pin** in `package.json` (`"music-metadata": "12.2.3"`, no caret), with the lock file committed. Integrity hashes are recorded
+   for it and its whole subtree.
+2. **In the hand-off,** list every package the lock file adds for this subtree, with its version and publish date. **Flag** any
+   published in the last 14 days.
+3. **Before deploy (the lead's check):**
+   - re-run `npm audit --omit=dev`;
+   - confirm 12.2.3 is not deprecated or unpublished, and that its maintainer list is unchanged;
+   - P3's review and owner screenshots are likely to put the deploy past 11-01, when 12.2.3 turns 14 days old. If a deploy comes
+     sooner, note the age in the deploy record.
+4. **Rejected:**
+   - 11.16.1, because MOV would be refused against the owner-approved copy, and changing the copy needs the owner for a smaller benefit;
+   - 12.0–12.1, for the same MOV gap and not older anyway.
