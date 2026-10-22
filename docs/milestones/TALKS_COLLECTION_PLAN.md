@@ -902,3 +902,13 @@ This refines §2 TC2. Where they differ, this wins.
 - **Not verified:** real YouTube, the Data API handle and playlist resolution (incl. the unverified `@googlecloudevents`), the reviewed
   CSV, and the paid ingest. These are run-time gates for the lead and owner (§10.4/10.5). The fresh-init replay defect is #45.
 - **Deploy (the lead's):** the image (with `dist/scripts/talks-*`) plus **migration 021**, on the owner's word. Then the §10.4 run order.
+
+### §10.8 Lead's runs: TC2 and the combined release stack (2026-10-22 ~22:3xZ)
+
+- **TC2 at `d0a7e29`:**
+  - eslint 0 / 1102; tsc 0; jest 165 + 1 skipped suites, 2624 / 13 / 0; build 0
+  - `validate-migration-021.sh`: ALL CHECKS PASSED (fresh, baseline+psql, baseline+compiled runner, pg_dump, shape, seeded, idempotency, cascade, rollback)
+- **`release/stack-2026-10-22` @ `6f851c0`** = `25090a4` + #43 @ `49388b2` + TC2 @ `dd2b479`, both `--no-ff`, clean, no other changes:
+  - eslint 0 / 1100; tsc 0; jest 171 + 1 skipped suites, **2678 passed / 13 skipped / 0 failed**; build 0
+  - 021 validator ALL PASSED
+- The deploy is this stack: api-service image plus migration 021, via the init container. Waiting on the owner's word.
