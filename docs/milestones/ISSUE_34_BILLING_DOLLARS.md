@@ -1135,3 +1135,36 @@ the landing copy branches already sit on those commits, so nothing needs rebasin
   retry would have charged for nothing. It is fixed in R13's scope: retry publishes the same job as the first attempt. **Accepted.**
   Under R13, a charged retry needs a job that runs. The hand-off includes a test that the retry job carries `video_url` and
   `correlation`.
+
+## §8 P3 head `114a31e`: planner verification and R17–R18 (read-only, 2026-10-22 15:0xZ)
+
+**Verified:**
+- `c9c85be` is an ancestor of `114a31e`, which is one commit with 85 files (+4758/−375). It has **no migration or `init.sql` change**:
+  020 carries the columns.
+- The paths are `src/` (services, api, views, db, contexts, components), `widget/src` and `widget-vanilla/src` (the visitor line),
+  `mcp-shim/src`, `tests/` (21 fixture files, which are the media fixtures), `package.json` and the lock file.
+- **R4:** the duplicate `POST …/channels/:channelId/process` in `videoRoutes.ts` is gone. The remaining routes there are status reads
+  and `PUT /:id/reset-processing`, which sets `pending` and does not queue.
+- **R15/R16:**
+  - `"music-metadata": "12.2.3"` is exact.
+  - The worker `src/services/uploads/mediaDurationWorker.mjs` is copied by `build:workers`, which is part of `build`, into
+    `dist/services/uploads/`.
+  - The Dockerfile runs `npm run build` and ships `dist`, so the worker is in the image.
+
+**Builder-reported, not rerun by me:** jest 2445 / 0 failed, and lint 0 errors / 1102 warnings.
+
+**R17, `add_source` keeps 202: accepted. That was my error.** P3-R5 said "201 with the Source shape", but the live
+`addSource` answers **202** (`v1WriteController.ts`, `res.status(202).json(mapVideoSource(video))` at `c9c85be`). Keeping the
+public contract means 202. Unchanged: the Source shape, 409 for an existing video, and 402 on a short balance.
+
+**R18, the widget cap can overshoot under concurrency: accepted, bounded.**
+- The pre-flight (balance ≥ fee and today + fee ≤ cap) runs before the answer. The fee is charged after it, in `chargeFee`'s own
+  locked transaction.
+- So N answers in flight at once for one widget can each pass the pre-flight, and the day's total can pass the cap by up to
+  (N−1) × $0.02.
+- **The balance is never overdrawn:** `chargeFee` locks the owner row, and a short balance debits nothing (R5.3).
+- N is bounded by the existing limits: the per-key limiter (100/min by default, 10/min keyless) and the ingress (20 rps / 20 connections
+  per IP).
+- Making it exact would need a reservation before the answer and a release on failure: new machinery for a cents-level gap on a
+  soft cap.
+- **Recorded as known.** Revisit if a creator reports it.
