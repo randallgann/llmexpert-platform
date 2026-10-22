@@ -1282,3 +1282,16 @@ change outside #34.
   - a second failure report is a no-op;
   - a missing timestamp gives no refund plus the warn log.
 - **R19:** the reviewer's cap repro gives exactly $1.00.
+- **R20a (15:0xZ), the reviewer repros versus R20's 409.**
+  - In `reviewer-dashboard` ("two quotes must not relink…") and `reviewer-upload` ("concurrent process requests…"), the second request
+    is a bare `await` that now rejects with R20's conflict.
+  - **Ruling: option (a).** Only those two lines change, to expect the refusal:
+    `await expect(…).rejects.toBeInstanceOf(DashboardQuoteConflict)`, and the upload's equivalent conflict error.
+  - **Every money assertion stays as written:** one debit, no relink, one publish.
+  - "Pass unchanged" in §8.2 meant the money assertions. The builder makes the two-line edit in the copied fixtures and names it in
+    the hand-off. **The reviewer confirms the edit** at re-review.
+  - Option (b), where a duplicate silently resolves as a no-op, is rejected: a second paid request deserves an explicit refusal and a
+    fresh quote.
+- **Upload guard:** no in-process "in-flight" guard. The guarantee is R20's **conditional claim on `uploads.processing_status`, in the
+  same transaction as, and before, the debit**. That has to live in `uploadService` so it holds even when `uploadBilling` is mocked: the
+  fake honours the `WHERE`, as the reviewer notes. A per-pod memory guard adds state without adding safety across pods.
