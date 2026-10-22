@@ -266,3 +266,12 @@ The builder proposed converting them to refusal tests.
   - **Noted, not blocking:** the existing duplicate Library heading.
 - **Not verified:** a real DB, GCS, Pub/Sub, the worker and knowledge-query behaviour, and the live deploy. Media is #44.
 - **Deploy:** the lead's: an api-service image only, with no migration, k8s or ingress change.
+
+## §6 Lead's independent run at `43773c4` (2026-10-22 ~21:5xZ)
+
+- eslint 0 errors / 1100 warnings; tsc 0; jest 166 + 1 skipped suites, 2618 passed / 13 skipped / 0 failed; build 0.
+- Deploy from `49388b2` (= `43773c4` plus docs), api-service image only.
+- Cosmetic, not blocking:
+  - The Library shows its "Content Library" heading twice.
+  - The media refusal on Upload is a native browser `alert()` ("Audio and video upload is coming soon…"), not an inline message.
+- Waiting on the owner's word.
