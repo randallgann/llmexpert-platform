@@ -1421,3 +1421,14 @@ The collection stays private until the corrected live call passes.
   - that the plugin instance is per request (the builder's design; the reviewer confirms, including the concurrency no-leak test);
   - the bars;
   - **the live re-check, which is the proof.**
+
+### §11.14 TC3 rework cleared; lead's checks (2026-10-23 21:4xZ)
+
+- **Reviewer** (queue `qitem-20261023213614-74cdbe26`; no review files were written this round, so its evidence is this row):
+  - rag-widget `34adc8f`: lint 0 / 1100; jest 2771 / 13 / 0; tsc and build 0.
+  - chat-copilot `8e557f8`: 0 errors / 564 warnings; integration 108 / 1 / 0; the real-point agent test passes.
+  - The controller-plus-real-point combination was not unit-tested. The lead ruled the live re-check covers it.
+- **Lead:**
+  - chat-copilot `8e557f8`: build 0 / 564; tests 108 / 1 / 0; `TheAgentPathAgainstTheRealStoredPointCitesOnlyTheRestrictedTalk` passes alone.
+  - rag-widget `34adc8f`: search suites 63 / 63; tsc 0.
+- **Deploy heads:** chat-copilot `8e557f8` and api-service from rag-widget `34adc8f`; mcp-shim unchanged (0.3.0 live). Waiting on the owner's word.
