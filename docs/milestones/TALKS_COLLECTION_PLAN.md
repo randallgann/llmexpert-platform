@@ -1400,3 +1400,24 @@ The collection stays private until the corrected live call passes.
   Repeat with `year` and a known speaker. The public flip waits for this.
 
 **Branches:** continue `feat/tc3-content-filter` (chat-copilot, on `eb67258`) and `feat/tc3-search` (rag-widget, on `970c64d`/`f18f953`).
+
+### 11.13 TC3 rework heads: planner verification (read-only, 2026-10-23 21:3xZ)
+
+- **chat-copilot `8e557f8`:** `eb67258` is an ancestor; one commit, 7 files (+438/−4):
+  - `AgentMemoryPlugin.cs`, `ChatCopilotAgent.cs`, `AgentChatController.cs`, `ChatController.cs`, `ContentIdFilter.cs`;
+  - tests: `AgentContentIdRestrictionTests.cs`, plus the fixture `Fixtures/tc3-qdrant-point.json` (a raw Qdrant scroll response:
+    `result`/`status`/`time`; no credential patterns found).
+  - The restriction is held in the plugin instance's `_restrictedContentIds`.
+  - The transcript search sends `filter = restriction is null ? new MemoryFilter() : null` and `filters = restriction is null ? null :
+    BuildAgentFilters(restriction)`.
+  - **The model-facing `SearchMemoriesAsync(query, chatId, userId, contextId)` signature is unchanged**, as R-d.3 requires.
+- **A departure from R-d.2's wording, accepted (it is the correct reading):**
+  - a restricted search sends **no** `filter`, rather than the agent path's existing empty `MemoryFilter`;
+  - Kernel Memory ORs a lone `filter` into `filters`, and an empty filter matches everything, so keeping it would cancel the
+    restriction;
+  - unrestricted searches keep today's empty filter.
+- **rag-widget `34adc8f`:** `f18f953` is an ancestor; one commit, 4 files (+41/−4): R-a, unknown top-level body fields refused.
+- **Not verified by me:**
+  - that the plugin instance is per request (the builder's design; the reviewer confirms, including the concurrency no-leak test);
+  - the bars;
+  - **the live re-check, which is the proof.**
