@@ -1269,3 +1269,68 @@ differs from §2 TC3, this wins.
 The chat-copilot log shows a normal `SearchMemoriesAsync` for contextId 4282d397, with no sign of a contentIds restriction.
 
 Sent back to planner and builder as a rework with this evidence. Existing paths are unaffected; the new route stays deployed, private.
+
+### 11.10 Diagnosis of the §11.9 live failure, and rulings (planner, 2026-10-23 21:3xZ; read-only at `970c64d`, plus the lead's evidence `~/llmx-pilot/s1.json`)
+
+**Failure 1, "the filter is not applied": the request shape, then an open question.**
+- The live call sent `{"question":…, "conference":"ai-engineer-worlds-fair"}`, with `conference` at the **top level**. The endpoint's body is
+  `{question, filters?}` (`searchService.ts:45-60`): `validateSearchBody` returns `filters: b.filters`, which is undefined here.
+- **The top-level `conference` was silently ignored**, so the adapter got no filter, `resolve` returned `null`, and the search ran
+  unrestricted. That is exactly `matched: null` (`:154`) and the mixed conferences. The MCP tool builds `filters` (§11.2.8); the curl
+  didn't.
+- **So the real Qdrant filter has not been exercised live yet.** chat-copilot's log shows no restriction because rag-widget sent none
+  (`contentIds` is sent only when restricted, §11.2.5).
+- **The defect on our side, ruled (R-a):** unknown top-level fields are **refused with 400**, naming the allowed keys (`question`,
+  `filters`) and, for a known filter name sent at the top level, saying "put it in `filters`". A silent ignore must never turn a
+  filtered, paid request into an unfiltered one. The same applies to unknown keys inside `filters`; the adapter already validates
+  those.
+
+**Failure 2a, "no facets": undetermined; it needs two read-only facts.**
+- `runSearch` always asks the adapter for facets (`:141-152`) and, **on error, logs a warning and returns the answer without facets**
+  (`:145-146`). The talks adapter's facet SQL (`adapters/talks.ts:116-137`) joins `talk_metadata` to `videos` on
+  `tm.collection_id = :collectionId AND v.channel_id = :collectionId` and matches `v.id::text IN (:ids) OR v.youtube_id IN (:ids)`.
+- For the cited ids (e.g. `0a7b29c2-2f2a-444e-9465-900681d802ab`), either the query threw (the log says so) or no row matched.
+- **The lead's read-only checks:**
+  1. api-service logs around 20:4xZ for `v1 search 'talks': facets unavailable`;
+  2. `SELECT tm.video_id, tm.collection_id, v.channel_id FROM talk_metadata tm JOIN videos v ON v.id = tm.video_id WHERE tm.video_id IN
+     ('0a7b29c2-2f2a-444e-9465-900681d802ab','02ef32b2-eaa2-47c3-b397-2c62cdebcd84','f55bb33c-f1b9-4c13-9fbf-cf93df819025');`
+- **Ruling (R-b):** a facet failure is still non-fatal to a paid answer. But it gets a **test against real Postgres** (the TC2 metadata
+  test harness): seed `talk_metadata` and `videos` as the ingest does, and assert that facets resolve for cited ids. Whichever check above
+  shows the cause, the builder fixes it and the test covers it.
+
+**Failure 2b, "no url or start_seconds": inherited from the collection query, and also wrong for TC3.**
+- `mapCitations` takes `url` only from chat-copilot's `contentUrl` or a parsed `URL:` import header (`v1QueryService.ts:~440-450`).
+- These passages begin `Spoken Words:`, with **no import header**, and evidently no `contentUrl`, so every citation has no url and no
+  start.
+- **This is not TC3-specific:** `query_collection` on this collection most likely returns the same. The lead can confirm with one
+  owner-key `/v1/collections/4282d397…/query`, read-only apart from the $0.02.
+- §1d's "citations already carry what `search_talks` needs" was verified for header-carrying imports, **not for this collection's
+  captions-path chunks.** That premise was wrong for this collection.
+- **Ruling (R-c), applies to every video citation, not just search:**
+  - a video citation whose video row is resolved **always** gets `url = https://www.youtube.com/watch?v=<youtube_id>` when no http(s)
+    url came back;
+  - **`start_seconds`/`end_seconds`** come, in order, from the import header, then the chunk's `start_time`/`end_time` tags if chat-copilot
+    returns them (CitationSource, `TranscriptImportController.cs:309-320`), then the existing transcript-cache R6 lookup;
+  - `&t=` only when a start is known.
+- **The test the lead asked for:** a fixture built from **one real Qdrant point** of collection `4282d397` (its payload tags and text exactly
+  as stored) and **the real chat-copilot citation JSON** for it. The lead captures both read-only:
+  - a Qdrant scroll with limit 1 on that collection;
+  - the citation array from one chat-copilot response;
+  - saved to `~/llmx-pilot/tc3-fixture/` with no secrets.
+
+  The builder then asserts that the mapping yields url, start and facets from that real shape. **No guessing at tag names.**
+
+**The live re-check, before any code (the lead, read-only plus $0.02):** repeat the call with the documented shape,
+`{"question":"How should you evaluate AI coding agents?","filters":{"conference":"ai-engineer-worlds-fair"}}`.
+- **Expected:** `matched` = the AI Engineer World's Fair talk count (120), and every citation in that conference.
+- **If citations still come from other conferences, the chat-copilot `content_id` filter does not work on the real payload.** Then R-d
+  applies: the builder fixes it against the real-point fixture (tag name or value format, e.g. how `content_id` is stored), with a test
+  of `ContentIdFilter` against that payload.
+
+**Rework scope for the builder (one rework, after the lead's facts):**
+- R-a (strict body);
+- R-b (the facet cause plus a real-Postgres test);
+- R-c (the url/start fallback, plus a fixture from the real point and citation);
+- R-d **only if** the corrected live call is still unfiltered.
+
+The collection stays private until the corrected live call passes.
