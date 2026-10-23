@@ -1192,3 +1192,26 @@ differs from §2 TC3, this wins.
 3. **The CSV rider:** **the builder copies** `~/llmx-pilot/curate/2026.reviewed.csv` (488 selected) into rag-widget `docs/talks/2026.csv`
    itself. The lead doesn't edit the rag-widget tree. That one file is the only thing under `~/llmx-pilot` the builder reads (the key
    files there stay untouched).
+
+### 11.6 TC3 builder heads: planner verification (read-only, 2026-10-23 19:5xZ)
+
+- **rag-widget `970c64d`:** `31f569f` is an ancestor; 46 files (+3532/−75). mcp-shim `SERVER_VERSION = '0.3.0'`, and no `0.2.4` remains outside
+  the lock file.
+- **chat-copilot `eb67258`:** `a414185` is an ancestor; 5 files (+344/−8): `ChatController.cs`, `ChatPlugin.cs`, the new `ContentIdFilter.cs`,
+  `KernelMemoryRetriever.cs`, and the tests `integration-tests/ContentIdFilterTests.cs`.
+  - When `contentIds` is present, the transcript search is
+    `SearchAsync(query, collectionName, filter: null, filters: BuildFilters(ids), minRelevance: <same threshold>, limit: -1)`.
+  - When it is absent, the code is **the unchanged `SearchMemoryAsync` path**.
+- **Departures from §11 wording, all accepted:**
+  1. **Each `content_id` filter also carries today's chat-id tag condition** (`ByTag(TagChatId, null)`, exactly as the unrestricted
+     `SearchMemoryAsync` builds it). Kernel Memory ORs a separate `filter` with the `filters` list, so the condition goes inside each
+     OR branch. That keeps the restricted search's semantics equal to today's, plus the content restriction.
+  2. **A private non-owner gets 403** (§11.5). The keyless x402 path, unsigned, quotes the private fee (402), and the signed half refuses
+     with 403 **before settle**, so no money moves. **This is the collection query's existing behaviour at `31f569f`**
+     (`priceQuery` prices by visibility; `x402Payment.ts:268`), inherited as §11.2 says. It only applies until the lead flips the
+     collection public at deploy.
+  3. **The shim's `conference` is a string whose description lists the slugs,** not a zod enum, with a drift test against the server list.
+     The server validates either way (§11.2.8).
+  4. **`TALKS_COLLECTION_ID` is added to `gcp-config` and the api-service env** (the §11.2.1 config, as a k8s manifest change). It is
+     **applied by the lead at deploy**.
+- **Not verified by me:** the bars (rag-widget, mcp-shim, chat-copilot `dotnet` warnings), which are the reviewer's.
