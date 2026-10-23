@@ -1025,3 +1025,156 @@ This refines §2 TC2. Where they differ, this wins.
 - Google I/O and Code with Claude (40 of the 47 Whisper fallbacks) carried the audio-download share.
 - Remaining on the 10 GB plan: ≈3.95 GB. That covers the AI Career starter (≈3.6 GB at these rates) only narrowly; flag it at that run.
 - Branches pushed (owner's word): `feat/issue43-media-upload-all`, `feat/tc2-talk-metadata`, `release/stack-2026-10-22`, `fix/tc2-playlist-ids`. rag-widget `main` moved to `31f569f` (= live). The shared tree is on main.
+
+## §11 TC3 build plan: a reusable house-collection search, with `search_talks` first (planner, read-only at rag-widget `31f569f` = live = `origin/main`, 2026-10-23 19:3xZ)
+
+This refines §2 TC3 so that the AI Career collection (`AI_CAREER_COLLECTION_PLAN.md`, #47) reuses it rather than duplicating it. Where it
+differs from §2 TC3, this wins.
+
+### 11.1 Facts at `31f569f`
+
+- **The collection query path:** `POST /v1/collections/:id/query` (`v1Routes.ts:80`) → `v1CollectionController.queryCollection` (`:366-387`) →
+  `v1QueryService.query({route:'collection', caller})` (`:205-265`) → `widgetService.executeQuery` → chat-copilot
+  `POST /chats/{chatId}/messages` with `{input, contextId, variables:[messageType, systemPrompt]}` (`widgetService.ts:266-276`).
+- **Public behaviour to reuse (TC1):**
+  - `publicQueryUsdMicros` 20,000 (`pricingService.ts:61,169-175`);
+  - the free allowance in `publicAllowance.ts` (20 per user, 3 per IP, 500 global);
+  - `collection_query_events` (`v1QueryService.ts:319`);
+  - the 400-character snippet cap (`:115-118,506`);
+  - single-turn (`publicCollection.ts:13`).
+- **The path regexes a new route must join:**
+  - `publicAllowance.COLLECTION_QUERY_PATH` (`:151`), used by `v1SpendPreGate.ts:33-34` and `v1ForwardAuthController.ts:117-118`;
+  - `x402Payment.ts:104` plus `eligibility()` (`:118-123`) and `priceQuery` (`:240-261`), and `x402PaidRequest.ts:180,274-288`;
+  - the Bazaar `discoveryFor` (`:62-76`);
+  - `/.well-known/x402` (`x402WellKnownController.ts:28-33`);
+  - APISIX `v1-x402-pay.json`: `uris` (`:4-7`) and the `uri` regex (`:23`).
+- **chat-copilot:**
+  - `Ask.Variables` (`webapi/Models/Request/Ask.cs:8-25`);
+  - `ChatPlugin.cs:291-295` → `KernelMemoryRetriever.QueryMemoriesAsync` (`:70`) → `SearchTranscriptCollectionAsync` (`:249-283`), which searches
+    with a `null` document filter (`:268-273`; the extension `KernelMemoryClientExtensions.cs:82-137`);
+  - **the tag is `content_id`** (`TranscriptImportController.cs:311`). Its value is `videos.id` (UUID) since T0, but **older imports may carry
+    the 11-character YouTube id** (`v1QueryService.ts:385-387`).
+- **Talks data:**
+  - 488 talks in `4282d397-a7f1-4e9f-bd3a-cdb4fc81887f`, with `talk_metadata` for all 488 (§10.13);
+  - speakers present for 234 / 488 (AIE WF, AIE Europe, KubeCon and PyCon only).
+- **mcp-shim is at 0.2.4,** with 13 tools; the payable set is `transcribe`, `query_collection`.
+
+### 11.2 Decisions
+
+1. **The endpoint is `POST /v1/search/{slug}`** with `{question, filters?}`, and the first slug is `talks`.
+   - A **server-side house-collection registry** (`src/services/search/houseCollections.ts`) maps `slug → {collectionId (from env,
+     TALKS_COLLECTION_ID for talks), adapter}`.
+   - An unknown slug gives 404.
+   - **The AI Career collection later adds one registry entry, one adapter and one MCP tool.** There is no new route and no new billing code.
+   - A slug, not a UUID: tools and public docs stay readable, and `search_talks` maps 1:1 to `/v1/search/talks`.
+2. **Adapter contract** (`src/services/search/adapters/*.ts`), the only collection-specific code:
+   - `filterFields`: the names, types and allowed values;
+   - `validate(filters)`: a 400 that lists the valid values (e.g. an unknown conference lists the slugs);
+   - `resolve(filters) → {videoIds: uuid[], youtubeIds: string[]} | null`: `null` means no filter given;
+   - `facets(videoIds) → Map<videoId, object>`: per-citation metadata.
+
+   **The talks adapter:**
+   - filters `talk_metadata` on `conference_slug =`, `year =`, and `speaker ILIKE` against any `unnest(speakers)` element;
+   - facets are `{conference, year, speakers, event_label}`.
+3. **Search = a collection query with a restriction.** The search controller:
+   1. resolves the slug;
+   2. validates the filters;
+   3. runs `adapter.resolve`;
+   4. **if a filter was given and matched nothing:** 200 `{answer: null, citations: [], matched: 0}`, **no charge, no free unit used**;
+   5. otherwise calls the **same** `v1QueryService.query` path as the collection query, with a new optional
+      `restrictContentIds: string[]`;
+   6. each citation gains `facets` from the adapter.
+   - **Everything else is inherited unchanged:** public pricing ($0.02), the free allowance, events, the snippet cap, single-turn
+     (no `session_id`), the scope `query`, and idempotency.
+   - **The restriction list is both ids for each video** (`videos.id` and `youtube_id`), because of the old-import tag fact.
+   - **The response** is the collection query's shape plus `matched` (the number of videos after filtering; `null` when there is no filter)
+     and `citations[].facets`.
+4. **The house collection must be `visibility = 'public'`.** The lead confirms `4282d397` is public before the live check. If it is
+   private, the search answers like a private collection: 403 for a non-owner.
+5. **The rag-widget → chat-copilot hand-off:** one more `variables` entry, `contentIds` (a JSON array string), **sent only when
+   restricted**. If it is absent, chat-copilot behaves as today.
+6. **chat-copilot** (the §6 Q3 owner-approved change; additive):
+   - `ChatPlugin` reads `contentIds` and passes it to `QueryMemoriesAsync`.
+   - `SearchTranscriptCollectionAsync` then searches with `filters = ids.Select(id => MemoryFilters.ByTag("content_id", id))` (Kernel
+     Memory ORs the list) **instead of** the null filter, keeping the same `minRelevance` and limit.
+   - Only the transcript search is restricted; chat memories are unchanged.
+   - The agent route (`AgentMemoryPlugin.cs:210-230`) is **not** changed: the API doesn't use it.
+   - An empty list never reaches chat-copilot (rule 3.4).
+   - Cap the list at 2,000 ids, and refuse with a clear error above that.
+7. **Payment and edges:**
+   - `x402Payment` gets a `search` eligibility kind (slug → collection → the public fee).
+   - `priceQuery` handles it, and so does `x402PaidRequest`'s pre-validation, where an invalid filter is a 400 **before** any 402.
+   - `publicAllowance`'s path matcher and the two callers (`v1SpendPreGate`, `v1ForwardAuthController`) recognise `/v1/search/:slug`.
+   - The Bazaar input example; `/.well-known/x402` lists `/v1/search/talks`.
+   - **APISIX `v1-x402-pay.json`:** `uris` adds `"/v1/search/*"`, and the `uri` regex becomes
+     `^/v1/(transcribe|collections/[^/]+/query|search/[^/]+)/?$`. `v1-api.json` is unchanged (`/v1/*`).
+   - The x402 header test gets a `/v1/search/talks` row (< 3 KiB).
+8. **mcp-shim 0.3.0:**
+   - **The `search_talks` tool:**
+     - `POST /search/talks`, `payable: true`, scope `query`;
+     - input `question` (1–4000), with optional `conference` (enum of the 9 slugs in the description; the server validates), `year`
+       (integer) and `speaker` (string), mapped to `filters`;
+     - **the description:** the 9 conferences, that answers cite the video URL + `start_seconds`, $0.02 or free daily allowance, and
+       **that speaker search covers about half the talks**.
+   - The version moves in all six places (§11.1 list).
+   - **Tests:** 14 tools, the payable set adds `search_talks`, the protocol name list, the T4 lists, auth wording, the README table and the
+     `server.json` description.
+   - **No registry publish** (TC4, owner).
+9. **Riders, small and in scope:**
+   - **(a)** the curate stdout fix: `talks-curate.ts:85`, `process.exit(code)` → `process.exitCode = code`, plus a test that a large output
+     isn't truncated. The AI Career collection needs it.
+   - **(b)** commit the reviewed CSV to rag-widget `docs/talks/2026.csv` from the lead's `~/llmx-pilot/curate/2026.reviewed.csv` (public
+     titles and URLs only; §10.13's open item). The lead copies it into the tree for the builder; **the builder never reads `~/llmx-pilot`
+     beyond that file.**
+
+### 11.3 Tests
+
+**rag-widget:**
+- the registry: unknown slug 404;
+- the talks adapter: each filter, combinations, `ILIKE` on speakers, unknown conference 400 with the list, empty match;
+- an empty match gives 200 `answer:null` with no charge and no free unit;
+- a restricted query passes both ids for each video to chat-copilot;
+- the unfiltered query sends no `contentIds`;
+- `facets` on the citations;
+- the public fee and free allowance, keyed and keyless;
+- events;
+- the snippet cap;
+- `session_id` refused;
+- x402: 402 for `/v1/search/talks`, a filter 400 before the 402, a paid answer, the header < 3 KiB, `/.well-known` lists it;
+- the APISIX route test (`tests/unit/kubernetes/x402Edge.test.ts`) for the new uri and regex;
+- the curate rider: no truncation.
+
+**chat-copilot** (`integration-tests`):
+- `contentIds` absent behaves as today;
+- present: the filter list is built, with ORed tags on `content_id`;
+- malformed JSON is ignored, with a warning, as absent;
+- the cap.
+
+**mcp-shim:** the tool's schema → body mapping, payable, x402 pass-through, the version, and the counts.
+
+**Bars:**
+- rag-widget: the standard bar (jest full run 0 failed, lint 0 errors, ≤ 1102 warnings, tsc 0, build 0);
+- mcp-shim: build, lint and test;
+- chat-copilot: `dotnet build` with no new warnings over its recorded bar (memory: chat-copilot warning bar; diff against a base
+  build), and the integration tests green.
+
+### 11.4 Branches, deploy and live checks
+
+- **Branches:**
+  - rag-widget (with mcp-shim): `feat/tc3-search` off `origin/main` @ `31f569f`;
+  - chat-copilot: `feat/tc3-content-filter` off chat-copilot `origin/main` @ `a414185`. **The lead confirms that's the live chat-copilot
+    head; if not, use the live one.**
+- **Deploy (the lead's, on the owner's word):**
+  1. chat-copilot-webapi first: it's additive, absent is today's behaviour;
+  2. then api-service and mcp-shim;
+  3. then re-run the APISIX configure Job.
+  - No migration.
+- **Live checks:**
+  - keyed and keyless `search_talks` with and without filters;
+  - a conference filter returns only that conference's talks;
+  - an unknown conference gives 400;
+  - an empty match is free;
+  - a cited URL opens at `start_seconds`;
+  - the free unit, then paid;
+  - `get_transcript` on a curated talk by a non-owner still gives 404.
+- **The AI Career reuse is proven by construction:** a second registry entry and adapter only, sketched in `AI_CAREER_COLLECTION_PLAN.md`.
