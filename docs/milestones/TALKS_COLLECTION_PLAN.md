@@ -1334,3 +1334,16 @@ Sent back to planner and builder as a rework with this evidence. Existing paths 
 - R-d **only if** the corrected live call is still unfiltered.
 
 The collection stays private until the corrected live call passes.
+
+### §11.11 Lead's facts for the TC3 rework (2026-10-23 ~21:3xZ)
+
+- **Correction to §11.9.** My first call sent `conference` at the top level, so it was ignored. Citations **do** carry the enrichment, nested: `facets` {conference, conference_slug, year, speakers, event_label} and `locator` {url with `&t=`, start_seconds, end_seconds}. Example: `https://www.youtube.com/watch?v=03l29gJXpCE&t=1256`. So failure 2 and the planner's (2)/(3) are moot: facets resolve, and url and start are present. The live response is `~/llmx-pilot/tc3-fixture/search-response-filtered.json`.
+- **The corrected call** `{"question":"How should you evaluate AI coding agents?","filters":{"conference":"ai-engineer-worlds-fair"}}` → `matched: 120` (the adapter resolves correctly). But the 5 citations are again google-io, code-with-claude, AIE WF ×2 and ai-engineer-europe: the same set as unfiltered. **The Qdrant restriction is not effective: R-d applies.** No `facets unavailable` warning appears in the api logs.
+- **Qdrant point shape** (`cc-77b9dde1-…-4282d397-…-default`, scroll limit 1, `~/llmx-pilot/tc3-fixture/qdrant-point.json`):
+  - tags include `content_id:4d9e8bc3-…`, `channel_id:4282d397-…`, `content_url`, `start_time`/`end_time`, `content_type:youtube`, `user_id`;
+  - **the `content_id` value equals `videos.id`** (checked in the DB).
+
+  So the tag name and value shape match what TC3 sends.
+- **chat-copilot logs** for these calls show `AgentMemoryPlugin.SearchMemoriesAsync … contextId: 4282d397` and nothing about a contentIds restriction.
+  - Hypothesis for the planner: the restriction was added to a retrieval path the search request does not take (e.g. the KernelMemoryRetriever transcript search), or contentIds is not forwarded from api-service to chat-copilot on this route.
+  - Not captured: a raw chat-copilot citation array (needs a direct internal call).
