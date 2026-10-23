@@ -998,3 +998,23 @@ This refines §2 TC2. Where they differ, this wins.
 - **Dry run:** 468 to ingest in 9 jobs (20 already in, skipped), 14,916 billed min, **$149.16**, proxy ≈4.3 GB. Nothing charged.
 - **Credit** (owner's "yes"): ledger row `adjustment`, +$160.00, idempotency key `owner-credit-talks-tc2-2026-10-22`, with `users.balance_usd_micros` incremented in the same transaction. `/v1/usage` shows `wallet_usd` 166.820136.
 - **Webshare before: 2.2 GB** (owner). `--apply` started at about 23:15Z; log `~/llmx-pilot/curate/ingest-apply.log`.
+
+### §10.13 Full ingest and metadata done (2026-10-23 01:51Z)
+
+- `--apply` ran 23:15Z → 01:51Z (≈2h36m). 9 jobs, **468 completed, 0 failed, 0 rejected, $0.00 credited**; $149.16 charged. Talks wallet is now $17.66.
+
+  | Conference | Captions / Whisper |
+  |---|---|
+  | AIE WF | 116 / 1 |
+  | AIE Europe | 54 / 1 |
+  | KubeCon | 65 / 3 |
+  | Cloud Next | 58 / 1 |
+  | Build | 45 / 1 |
+  | PyCon | 38 / 0 |
+  | **Google I/O** | **12 / 16** |
+  | **Code with Claude** | **26 / 24** |
+  | DevDay | 7 / 0 |
+
+- **Collection 4282d397 now holds 488 talks:** captions 439 (13,845 min), whisper 49 (1,461 min). Overall 90% captions; Google I/O and Code with Claude are the Whisper-heavy sources.
+- **Metadata** (`talks-metadata.js --apply`, CSV via stdin in-pod): insert 488, 0 missing, 0 ambiguous. Speakers are present for 234 / 488 rows (AIE WF 115/120, AIE Europe 57/57, KubeCon 39/71, PyCon 23/40; the rest 0), as expected from §10.11.
+- **Waiting:** the owner's Webshare "after" reading (before was 2.2 GB); the builder commits the reviewed CSV to rag-widget `docs/talks/2026.csv`.
