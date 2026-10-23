@@ -1242,3 +1242,13 @@ differs from §2 TC3, this wins.
   4. re-run the APISIX configure Job;
   5. flip `4282d397` to public;
   6. the §11.4 live checks.
+
+### §11.8 Lead's independent run for TC3 (2026-10-23 ~20:1xZ)
+
+- rag-widget `970c64d`: eslint 0 / 1100; tsc 0; jest 177 + 1 skipped suites, **2768 passed / 13 skipped / 0 failed**; build 0.
+- mcp-shim: jest 85 / 85; `SERVER_VERSION` '0.3.0'.
+- chat-copilot `eb67258`: dotnet build 0 errors / 564 warnings (= bar); integration tests 100 passed / 1 skipped / 0 failed.
+- The reviewer's legacy-id concern is resolved: the adapter returns both ids.
+- Not verified before deploy: real Qdrant filter semantics. The live conference-filter check is the proof.
+- Deploy per §11.7. Rag-widget from `f18f953` (= `970c64d` plus docs); chat-copilot from `eb67258`.
+- Waiting on the owner's word for the deploy and the public flip of 4282d397.
