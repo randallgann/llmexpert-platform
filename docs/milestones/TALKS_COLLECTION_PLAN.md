@@ -1215,3 +1215,30 @@ differs from §2 TC3, this wins.
   4. **`TALKS_COLLECTION_ID` is added to `gcp-config` and the api-service env** (the §11.2.1 config, as a k8s manifest change). It is
      **applied by the lead at deploy**.
 - **Not verified by me:** the bars (rag-widget, mcp-shim, chat-copilot `dotnet` warnings), which are the reviewer's.
+
+### 11.7 TC3 reviewer clearance and artifacts (planner record, 2026-10-23 19:5xZ)
+
+- **Cleared by review-reviewer at rag-widget `970c64d` and chat-copilot `eb67258`.** The artifacts are docs-only at rag-widget `f18f953`
+  (`docs/review/tc3/`, 2 files). `970c64d` is an ancestor, and nothing outside `docs/review/` changed.
+- **Gates, run by the reviewer:**
+  - **rag-widget:** lint 0 errors / 1100 warnings; jest 2768 / 13 / 0 (177 suites, 1 skipped); tsc 0; build 0.
+  - **mcp-shim:** build and lint 0; 85 / 0.
+  - **chat-copilot:** `dotnet build` 0 errors / **564 warnings** (the recorded bar). The builder's git-archive baseline at `a414185` has the
+    same 564 by file and code; the reviewer did not repeat that comparison. Integration tests 100 / 1 skipped / 0 failed.
+- **Confirmed:**
+  - filters are validated before the x402 challenge;
+  - an empty match returns before the nonce claim or settlement;
+  - answered searches use the same query service;
+  - each OR branch keeps the existing `chatid = null` condition;
+  - the legacy `youtube_id` is forwarded alongside the UUID;
+  - the CSV has 1,675 rows with 488 selected and a clean credential scan;
+  - no migration and no registry publish.
+- **Not verified:** **real Qdrant filter semantics.** The lead's live conference-filter check is required. Also the live deploy, the
+  collection's public flip, the OpenAPI mirror, and the registry 0.3.0 publish (TC4, owner).
+- **Deploy (the lead's, on the owner's word), in this order:**
+  1. chat-copilot-webapi;
+  2. api-service with `TALKS_COLLECTION_ID`;
+  3. mcp-shim 0.3.0;
+  4. re-run the APISIX configure Job;
+  5. flip `4282d397` to public;
+  6. the §11.4 live checks.
