@@ -1347,3 +1347,56 @@ The collection stays private until the corrected live call passes.
 - **chat-copilot logs** for these calls show `AgentMemoryPlugin.SearchMemoriesAsync … contextId: 4282d397` and nothing about a contentIds restriction.
   - Hypothesis for the planner: the restriction was added to a retrieval path the search request does not take (e.g. the KernelMemoryRetriever transcript search), or contentIds is not forwarded from api-service to chat-copilot on this route.
   - Not captured: a raw chat-copilot citation array (needs a direct internal call).
+
+### 11.12 Root cause and rework ruling for TC3 (planner, 2026-10-23 21:3xZ; from the lead's facts in §11.11)
+
+**Facts (the lead's, §11.11):**
+- the citations **are** enriched, under `facets` and `locator` (url with `&t=`, start). §11.10's 2a/2b came from misreading the evidence,
+  so **R-b and R-c are withdrawn**;
+- with the correct `filters` shape, `matched = 120`, but the citations still span other conferences;
+- the Qdrant tags carry `content_id = videos.id`, so the shape matches;
+- the chat-copilot log shows **only `AgentMemoryPlugin.SearchMemoriesAsync`**.
+
+**Root cause: production runs chat-copilot's agent path, and TC3 restricted only the legacy path.**
+- `ChatController.ChatAsync` branches on `UseAgentOrchestration` (`ChatController.cs:171-208` at `eb67258`). When it's on (live), every
+  message goes through `ChatCopilotAgent`, whose retrieval is `AgentMemoryPlugin`:
+  - the **automatic search before answering** (`ChatCopilotAgent.cs:105,137` → `SearchMemoriesAsync`);
+  - the **model-invoked tool** `Memory.SearchMemories`.
+  - Its transcript search builds its own empty `new MemoryFilter()` + `SearchAsync` (`AgentMemoryPlugin.cs:208-230`).
+- TC3 added the restriction only to `ChatPlugin` → `KernelMemoryRetriever`, the **legacy path, which production doesn't use.**
+  `ChatController` validated `contentIds` (`:121-126`), but nothing carried it into the agent.
+- **This is my error:** §11.2.6 said "the agent route is not changed: the API doesn't use it". I didn't check the
+  `UseAgentOrchestration` branch inside `ChatController`.
+- Tests passed because `appsettings.json` has `UseAgentOrchestration: false` (`:29`), so no test exercised the live path.
+
+**Rulings:**
+- **R-d, restrict the agent path, server-side and per request:**
+  1. `ChatController` parses `contentIds` once (the existing `ContentIdFilter`) and hands the list to the agent for **this request
+     only** (e.g. an optional argument to `ChatAsync`, or set on the per-request agent or plugin instance the factory creates). The
+     builder picks the mechanism; it must be request-scoped, with **no shared or static state**.
+  2. `AgentMemoryPlugin.SearchTranscriptCollectionAsync` uses that restriction: one `MemoryFilter().ByTag("content_id", id)` per id, ORed through
+     `filters`, mirroring the agent path's existing empty filter. The same threshold and limit apply. When it's absent, the behaviour is
+     unchanged.
+  3. **The model-facing `SearchMemories` signature does not gain a content-ids parameter.** The model must never be able to widen or drop
+     the restriction. The plugin enforces it whatever arguments the model passes.
+  4. Both the automatic search and every model-invoked search are restricted (they share the plugin instance). The chat-memory searches
+     (`SearchMemoryTypeAsync`) are not.
+  5. **Keep** the legacy `ChatPlugin`/`KernelMemoryRetriever` restriction, so the flag-off path stays correct too.
+- **R-a stays:** rag-widget refuses unknown top-level body fields with 400, pointing to `filters`. The lead's first call showed how
+  easily a filter is dropped silently.
+- **Tests (chat-copilot `integration-tests`):**
+  - **with `UseAgentOrchestration = true`:**
+    - a request with `contentIds` → the automatic search's `SearchAsync` receives the ORed `content_id` filters (a mocked
+      `IKernelMemory` capturing the call);
+    - a model-invoked `SearchMemories` with arbitrary arguments → still restricted;
+    - no `contentIds` → today's empty filter;
+    - two concurrent requests, one restricted and one not → no leak between them;
+  - **with it false:** the existing legacy tests stay;
+  - **a fixture from the lead's real point (`~/llmx-pilot/tc3-fixture/`, copied into the test project without secrets):** the filter's
+    tag name and value match the stored point's `content_id` exactly.
+- **Bars:** chat-copilot `dotnet build` with no new warnings over 564 (a base diff), integration tests green. rag-widget: the standard
+  bar (for R-a).
+- **The live re-check (lead):** the corrected call → `matched = 120` and **all** citations `conference_slug = ai-engineer-worlds-fair`.
+  Repeat with `year` and a known speaker. The public flip waits for this.
+
+**Branches:** continue `feat/tc3-content-filter` (chat-copilot, on `eb67258`) and `feat/tc3-search` (rag-widget, on `970c64d`/`f18f953`).
