@@ -1178,3 +1178,17 @@ differs from §2 TC3, this wins.
   - the free unit, then paid;
   - `get_transcript` on a curated talk by a non-owner still gives 404.
 - **The AI Career reuse is proven by construction:** a second registry entry and adapter only, sketched in `AI_CAREER_COLLECTION_PLAN.md`.
+
+### 11.5 Lead answers (2026-10-23 19:26Z)
+
+1. **The chat-copilot base is confirmed:** live is #15's `2ecad64` (deployed 10-19), and `origin/main` `a414185` = `2ecad64` + docs only. Branch
+   off `a414185`.
+2. **Collection `4282d397` is `private` today.** Flipping it to `public` is a publication step: **the lead does it at the TC3 deploy, on the
+   owner's word**, not before.
+   - For the build: **tests must not assume the house collection is public.** Fixtures cover both:
+     - private: the owner's key gets the answer, a non-owner gets 403;
+     - public: the full public behaviour.
+   - §11.2 rule 4 stands as written.
+3. **The CSV rider:** **the builder copies** `~/llmx-pilot/curate/2026.reviewed.csv` (488 selected) into rag-widget `docs/talks/2026.csv`
+   itself. The lead doesn't edit the rag-widget tree. That one file is the only thing under `~/llmx-pilot` the builder reads (the key
+   files there stay untouched).
