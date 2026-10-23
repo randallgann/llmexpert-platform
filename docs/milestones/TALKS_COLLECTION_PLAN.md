@@ -1018,3 +1018,10 @@ This refines §2 TC2. Where they differ, this wins.
 - **Collection 4282d397 now holds 488 talks:** captions 439 (13,845 min), whisper 49 (1,461 min). Overall 90% captions; Google I/O and Code with Claude are the Whisper-heavy sources.
 - **Metadata** (`talks-metadata.js --apply`, CSV via stdin in-pod): insert 488, 0 missing, 0 ambiguous. Speakers are present for 234 / 488 rows (AIE WF 115/120, AIE Europe 57/57, KubeCon 39/71, PyCon 23/40; the rest 0), as expected from §10.11.
 - **Waiting:** the owner's Webshare "after" reading (before was 2.2 GB); the builder commits the reviewed CSV to rag-widget `docs/talks/2026.csv`.
+
+### §10.14 Measured proxy use for the full ingest (owner's Webshare reading, 2026-10-23)
+
+- Webshare **2.2 GB → 6.05 GB = 3.85 GB** for 468 talks (14,680 min). That is ≈8.2 MB per talk and ≈0.26 MB per minute, against the §10.12 projection of ≈4.3 GB.
+- Google I/O and Code with Claude (40 of the 47 Whisper fallbacks) carried the audio-download share.
+- Remaining on the 10 GB plan: ≈3.95 GB. That covers the AI Career starter (≈3.6 GB at these rates) only narrowly; flag it at that run.
+- Branches pushed (owner's word): `feat/issue43-media-upload-all`, `feat/tc2-talk-metadata`, `release/stack-2026-10-22`, `fix/tc2-playlist-ids`. rag-widget `main` moved to `31f569f` (= live). The shared tree is on main.
