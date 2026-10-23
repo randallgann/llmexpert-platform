@@ -1252,3 +1252,20 @@ differs from §2 TC3, this wins.
 - Not verified before deploy: real Qdrant filter semantics. The live conference-filter check is the proof.
 - Deploy per §11.7. Rag-widget from `f18f953` (= `970c64d` plus docs); chat-copilot from `eb67258`.
 - Waiting on the owner's word for the deploy and the public flip of 4282d397.
+
+### §11.9 TC3 deployed; live check FAILED: conference filter not applied (2026-10-23 ~20:4xZ)
+
+**Deployed** (owner's word "deploy TC3"):
+- chat-copilot `eb67258` → api-service `f18f953` → mcp-shim 0.3.0.
+- `TALKS_COLLECTION_ID` was added by targeted `kubectl patch` of `gcp-config` plus `set env`. **Not** `apply -k`: the overlay also carries a `youtube-video-transcriptor` `YTDLP_PROXY_CHAIN` env from the parked #3 work, which was not applied.
+- The APISIX `apisix-config` ConfigMap was applied alone, and the configure Job re-run: 6 routes applied.
+- Rollbacks `:pre-tc3` for all three images; config snapshots in the lead's scratchpad.
+- **4282d397 stays PRIVATE.** The public flip is withheld.
+
+**Live check:** the Talks key, `POST /v1/search/talks` `{"question":"How should you evaluate AI coding agents?","conference":"ai-engineer-worlds-fair"}`, returned 200 in 9.3 s; $0.02 charged to the Talks wallet. Two failures:
+1. **The filter is not applied.** Of 5 citations, 2 are AIE WF; the others are `google-io` ("Build core skills to thrive as an AI-era developer"), `code-with-claude` ("Where code meets court…") and `ai-engineer-europe` ("The Production AI Playbook…"). The response's `matched` is `null`.
+2. **The citations lack the TC3 fields.** Each has only `type`, `source_id`, `title` and `snippet`: no conference, year, speakers, url or start_seconds.
+
+The chat-copilot log shows a normal `SearchMemoriesAsync` for contextId 4282d397, with no sign of a contentIds restriction.
+
+Sent back to planner and builder as a rework with this evidence. Existing paths are unaffected; the new route stays deployed, private.
