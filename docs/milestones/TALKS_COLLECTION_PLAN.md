@@ -1432,3 +1432,22 @@ The collection stays private until the corrected live call passes.
   - chat-copilot `8e557f8`: build 0 / 564; tests 108 / 1 / 0; `TheAgentPathAgainstTheRealStoredPointCitesOnlyTheRestrictedTalk` passes alone.
   - rag-widget `34adc8f`: search suites 63 / 63; tsc 0.
 - **Deploy heads:** chat-copilot `8e557f8` and api-service from rag-widget `34adc8f`; mcp-shim unchanged (0.3.0 live). Waiting on the owner's word.
+
+### §11.15 TC3 rework deployed; live re-check PASSED (2026-10-24 ~18:3xZ)
+
+- **Deployed** (owner's word "redeploy TC3"):
+  - chat-copilot `8e557f8`, rollback `chat-copilot-webapi:pre-tc3r` = `sha256:c8a53b0d2856…`;
+  - api-service from rag-widget `e1a479f`, rollback `api-service:pre-tc3r` = `sha256:a61b38d762e5…`;
+  - `TALKS_COLLECTION_ID` present; mcp-shim 0.3.0 unchanged.
+- **Live checks** (Talks key, collection still private; $0.02 each):
+  - `filters.conference=ai-engineer-worlds-fair` → matched 120, **5 of 5 citations AIE WF**, each with `locator.url` carrying `&t=` (e.g. `watch?v=03l29gJXpCE&t=1256`).
+  - `filters.speaker="Angie Jones"` → matched 1; the citation is her talk.
+  - `filters.conference=kubecon-eu, year=2026` → matched 71; the citation is the KubeCon KEDA talk.
+  - A filter with no match → 200 `answer:null`, `citations:[]`, `fee_usd "0.00"` (free).
+  - A top-level `conference` → 400, telling the caller to send it inside `filters` (R-a).
+  - An unknown conference → 400 listing the 9 valid slugs.
+  - An unfiltered question → PyCon free-threading talks (the unrestricted path works).
+- **Logs:**
+  - chat-copilot only shows the usual BYOK "No API key found for provider openai" lookups for other users (pre-existing; falls back to the platform key);
+  - api-service shows one transient startup Redis "rate limiter failing OPEN" warning.
+- **Public flip of 4282d397:** waiting on the owner's word.
