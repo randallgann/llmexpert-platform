@@ -1451,3 +1451,12 @@ The collection stays private until the corrected live call passes.
   - chat-copilot only shows the usual BYOK "No API key found for provider openai" lookups for other users (pre-existing; falls back to the platform key);
   - api-service shows one transient startup Redis "rate limiter failing OPEN" warning.
 - **Public flip of 4282d397:** waiting on the owner's word.
+
+### §11.16 Collection 4282d397 flipped PUBLIC; public paths verified (2026-10-25 19:19Z)
+
+- Owner's word "make it public". `UPDATE channels SET visibility='public' … WHERE visibility='private'` → 1 row (was private).
+- **Keyless, no payment** (the lead's IP): calls 1–3 answered free (`fee_usd "0.00"`, `free: true`, matched 71 for kubecon-eu, citations all kubecon-eu); call 4 → **HTTP 402** with an x402Version 2 document on `eip155:8453` (Base). The 3-per-IP daily allowance and the paywall both work.
+- **Non-owner keyed** (gannsystems key through the MCP `search_talks` tool, conference=ai-engineer-worlds-fair): free within the 20-per-account allowance, matched 120, all 5 citations AIE WF with `locator.url` (`&t=`) and facets.
+- **Non-owner transcript**: `get_transcript` on 03l29gJXpCE in 4282d397 → 404 "Channel … does not exist" (existence hidden; reads stay owner-only).
+- `/.well-known/x402` lists `POST /v1/search/talks` on Base mainnet alongside transcribe and collection query.
+- TC3 is done. Open: TC4 listings (owner-gated), the openapi path, and the pushes.
