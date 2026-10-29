@@ -1482,5 +1482,8 @@ The collection stays private until the corrected live call passes.
 - **Smithery: closed.** Owner's submit failed at Connect with 403 "Updating servers has been removed" (namespace forced to `gannhometech`).
   Smithery shuts down its connection services 2026-10-31 and stays only as a directory (`smithery.ai/future`); no listing made.
 - **Glama claim:** the first TXT was created as `_glama-claim.llmexpert.io.llmexpert.io` (Namecheap appends the domain); Host must be
-  `_glama-claim`. Owner fixing.
+  `_glama-claim`. Fixed; the TXT resolves on 8.8.8.8, 1.1.1.1, 9.9.9.9 and the Namecheap authoritative servers.
+- **Glama: claimed (2026-10-29).** Owner verified ownership. The connector page now carries the 0.3.0 description and no
+  claim prompt.
+- **TC4 done**: registry 0.3.0 and Glama (claimed) live; Smithery closed; PulseMCP paused (picks up from the registry).
 - **PulseMCP:** not re-checked; paused as of 10-25.

@@ -121,4 +121,4 @@ paid call shows the 402 result. That is accurate, not broken. Smithery's banner:
 4. PulseMCP: automatic, later (§4).
 
 Each step: the owner's word in chat → the lead runs it → the result recorded in `TALKS_COLLECTION_PLAN.md` with the read-only verification
-URL. **Registry 0.3.0 published 2026-10-29** (§12.1 of the plan); Glama is listed but unclaimed; Smithery is closed to new servers (§2).
+URL. **Registry 0.3.0 published 2026-10-29** (§12.1 of the plan); Glama is listed and claimed (2026-10-29); Smithery is closed to new servers (§2).
