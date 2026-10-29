@@ -54,6 +54,12 @@ log):
 
 ## 2. Smithery: submit by URL
 
+**2026-10-29: closed to new servers.** The owner's submit (namespace forced to `gannhometech`, id `transcription`, one optional
+`apiKey` → `Authorization` parameter) failed at Connect with `403 {"error":"Updating servers has been removed. Contact support@smithery.ai."}`.
+Others report the same 403 for new servers since about 10-17. `smithery.ai/future`: connection services (run.tools URLs, API, accounts,
+CLI) shut down **2026-10-31**; the site stays as a public, non-proxied directory (Arcade.dev). No submission path is documented. Nothing to do;
+re-check at the monthly review. Record: `TALKS_COLLECTION_PLAN.md` §12.2.
+
 **Verified:** the keyless scan works. `tools/list` with user-agent `SmitheryBot/1.0`, no key, returns 200 with 14 tools; `initialize`
 returns 200. `/.well-known/mcp/server-card.json` is 404, which is fine: the card is only a fallback when scanning fails.
 
@@ -74,6 +80,10 @@ paid call shows the 402 result. That is accurate, not broken. Smithery's banner:
 31; we don't use either (bring-your-own hosting).
 
 ## 3. Glama: connector plus a DNS claim
+
+**2026-10-29: Glama already lists the server** (ingested from the registry) at
+`https://glama.ai/mcp/connectors/io.llmexpert/transcription`, unclaimed. Skip step 1; only the claim (step 2) remains. Record:
+`TALKS_COLLECTION_PLAN.md` §12.2.
 
 **Steps (owner's word first):**
 1. Glama → "Add MCP Server → Connector": name `LLMExpert Transcription`; short description as in §2; server URL
@@ -111,4 +121,4 @@ paid call shows the 402 result. That is accurate, not broken. Smithery's banner:
 4. PulseMCP: automatic, later (§4).
 
 Each step: the owner's word in chat → the lead runs it → the result recorded in `TALKS_COLLECTION_PLAN.md` with the read-only verification
-URL. Nothing in this doc has been submitted.
+URL. **Registry 0.3.0 published 2026-10-29** (§12.1 of the plan); Glama is listed and claimed (2026-10-29); Smithery is closed to new servers (§2).
