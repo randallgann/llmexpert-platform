@@ -1479,5 +1479,8 @@ The collection stays private until the corrected live call passes.
 - **Glama: already listed** at `https://glama.ai/mcp/connectors/io.llmexpert/transcription`, ingested from the registry (0.2.3 text
   at the check; 0.3.0 should replace it on Glama's next ingest). **Unclaimed.** `TALKS_LISTINGS.md` §3 step 1 (add a connector) is
   not needed; what remains is the claim: the owner takes the token from the claim page and adds TXT `_glama-claim` at Namecheap.
-- **Smithery:** not listed (`https://smithery.ai/servers/llmexpert` → 404). Submission per `TALKS_LISTINGS.md` §2, owner's word first.
+- **Smithery: closed.** Owner's submit failed at Connect with 403 "Updating servers has been removed" (namespace forced to `gannhometech`).
+  Smithery shuts down its connection services 2026-10-31 and stays only as a directory (`smithery.ai/future`); no listing made.
+- **Glama claim:** the first TXT was created as `_glama-claim.llmexpert.io.llmexpert.io` (Namecheap appends the domain); Host must be
+  `_glama-claim`. Owner fixing.
 - **PulseMCP:** not re-checked; paused as of 10-25.
