@@ -653,6 +653,114 @@ paths:
         '502': { $ref: '#/components/responses/X402SettlementUnknown' }
         '503': { $ref: '#/components/responses/X402Unavailable' }
 
+  /search/{slug}:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema: { type: string, enum: [talks] }
+        description: A house collection. `talks` = Conference Talks 2026 (about 490 curated talks).
+    post:
+      tags: [Collections]
+      operationId: searchHouseCollection
+      summary: Search a house collection with facet filters (flat fee; TC3)
+      description: |
+        Ask a question across a public house collection and get a generated answer whose
+        citations carry the talk's facets (conference, year, speakers) and a locator (the
+        video URL with `&t=` and `start_seconds`). Filters go **inside** `filters`; a filter
+        name at the top level answers `400` saying so.
+
+        Billing and access are those of a **public collection query** (`POST
+        /collections/{collectionId}/query`): `$0.02` flat, the same daily free allowance
+        (20 per keyed account, 3 per client IP keyless, 500 across all callers), keyed
+        callers with the `query` scope or keyless x402 on Base mainnet, single-turn. A
+        filter that matches no talk answers `200` with `answer: null`, `citations: []`,
+        `matched: 0` and **no charge**. Reads of the collection (sources, transcripts,
+        status) stay owner-only and answer `404` to everyone else.
+
+        **`talks` filters:** `conference` (slug, one of ai-engineer-worlds-fair,
+        ai-engineer-europe, kubecon-eu, google-cloud-next, microsoft-build, pycon-us,
+        google-io, code-with-claude, openai-devday; an unknown value answers `400` listing
+        them), `year` (integer), `speaker` (part of a name, case-insensitive; speakers are
+        known for about half the talks).
+      security:
+        - ApiKeyAuth: []
+        - OAuth2M2M: [query]
+        - X402Payment: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [question]
+              properties:
+                question: { type: string, minLength: 1, maxLength: 4000 }
+                filters:
+                  type: object
+                  description: Per-collection facet filters (see the description).
+                  properties:
+                    conference: { type: string }
+                    year: { type: integer }
+                    speaker: { type: string, maxLength: 200 }
+            example:
+              question: How should you evaluate AI coding agents?
+              filters: { conference: ai-engineer-worlds-fair }
+      responses:
+        '200':
+          description: >
+            Generated answer with faceted citations. `matched` is the number of talks
+            the filters selected (null when unfiltered).
+          headers:
+            PAYMENT-RESPONSE:
+              schema: { type: string }
+              description: x402 settlement receipt (base64 JSON), paid x402 callers only.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  answer: { type: [string, 'null'] }
+                  matched: { type: [integer, 'null'] }
+                  session_id: { type: string }
+                  usage: { $ref: '#/components/schemas/QueryUsage' }
+                  payment: { $ref: '#/components/schemas/X402PaymentReceipt' }
+                  citations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        type: { type: string, example: video }
+                        source_id: { type: string, format: uuid }
+                        title: { type: string }
+                        snippet: { type: string, description: At most 400 characters. }
+                        score: { type: number }
+                        locator:
+                          type: object
+                          properties:
+                            url: { type: string, example: "https://www.youtube.com/watch?v=03l29gJXpCE&t=1256" }
+                            start_seconds: { type: number }
+                            end_seconds: { type: number }
+                        facets:
+                          type: object
+                          properties:
+                            conference: { type: string }
+                            conference_slug: { type: string }
+                            year: { type: integer }
+                            speakers: { type: array, items: { type: string } }
+                            event_label: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '402': { $ref: '#/components/responses/PaymentRequiredKeyedOrX402' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/X402Replayed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502': { $ref: '#/components/responses/X402SettlementUnknown' }
+        '503': { $ref: '#/components/responses/X402Unavailable' }
+
   /quote:
     post:
       tags: [Collections]
