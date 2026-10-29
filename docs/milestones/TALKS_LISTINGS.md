@@ -75,6 +75,10 @@ paid call shows the 402 result. That is accurate, not broken. Smithery's banner:
 
 ## 3. Glama: connector plus a DNS claim
 
+**2026-10-29: Glama already lists the server** (ingested from the registry) at
+`https://glama.ai/mcp/connectors/io.llmexpert/transcription`, unclaimed. Skip step 1; only the claim (step 2) remains. Record:
+`TALKS_COLLECTION_PLAN.md` §12.2.
+
 **Steps (owner's word first):**
 1. Glama → "Add MCP Server → Connector": name `LLMExpert Transcription`; short description as in §2; server URL
    `https://llmexpert.io/mcp` (streamable-http). Skip the private test credentials: the server answers keyless. Glama indexes only
@@ -111,4 +115,4 @@ paid call shows the 402 result. That is accurate, not broken. Smithery's banner:
 4. PulseMCP: automatic, later (§4).
 
 Each step: the owner's word in chat → the lead runs it → the result recorded in `TALKS_COLLECTION_PLAN.md` with the read-only verification
-URL. Nothing in this doc has been submitted.
+URL. **Registry 0.3.0 published 2026-10-29** (§12.1 of the plan); Glama is listed but unclaimed; Smithery not submitted.

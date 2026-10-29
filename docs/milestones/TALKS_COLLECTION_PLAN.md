@@ -1460,3 +1460,24 @@ The collection stays private until the corrected live call passes.
 - **Non-owner transcript**: `get_transcript` on 03l29gJXpCE in 4282d397 → 404 "Channel … does not exist" (existence hidden; reads stay owner-only).
 - `/.well-known/x402` lists `POST /v1/search/talks` on Base mainnet alongside transcribe and collection query.
 - TC3 is done. Open: TC4 listings (owner-gated), the openapi path, and the pushes.
+
+## §12 TC4 listings (2026-10-29)
+
+### §12.1 Registry 0.3.0 published (2026-10-29 20:05Z)
+
+- Owner's word in chat: publish 0.3.0 with the Talks-first description (`TALKS_LISTINGS.md` §1 main proposal).
+- rag-widget `chore/registry-listing-0.3.0` (PR #87, off `main` at `ab8080c`): `server.json` `description` → `Cited Q&A over 2026
+  conference talks and YouTube videos. $0.02/query, free daily tier, key or x402.` (99 chars). `mcp-publisher validate` passes.
+- `mcp-publisher login dns --domain llmexpert.io` with the existing apex key, then `publish`: `io.llmexpert/transcription 0.3.0`.
+- Read-only check: `curl "https://registry.modelcontextprotocol.io/v0/servers?search=io.llmexpert"` → 0.3.0 `active`, `isLatest`,
+  published 2026-10-29T20:05:09Z; 0.2.0, 0.2.1 and 0.2.3 still `active` (immutable).
+- Facts at the same check: the collection has **488** talks (the doc's "490" alternatives were not used); the live price is the
+  `PRICE_PUBLIC_QUERY_USD` default, $0.02.
+
+### §12.2 State of the other listings (2026-10-29)
+
+- **Glama: already listed** at `https://glama.ai/mcp/connectors/io.llmexpert/transcription`, ingested from the registry (0.2.3 text
+  at the check; 0.3.0 should replace it on Glama's next ingest). **Unclaimed.** `TALKS_LISTINGS.md` §3 step 1 (add a connector) is
+  not needed; what remains is the claim: the owner takes the token from the claim page and adds TXT `_glama-claim` at Namecheap.
+- **Smithery:** not listed (`https://smithery.ai/servers/llmexpert` → 404). Submission per `TALKS_LISTINGS.md` §2, owner's word first.
+- **PulseMCP:** not re-checked; paused as of 10-25.
