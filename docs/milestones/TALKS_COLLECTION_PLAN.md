@@ -1487,3 +1487,117 @@ The collection stays private until the corrected live call passes.
   claim prompt.
 - **TC4 done**: registry 0.3.0 and Glama (claimed) live; Smithery closed; PulseMCP paused (picks up from the registry).
 - **PulseMCP:** not re-checked; paused as of 10-25.
+
+## §13 TC6 plan: keep the talks current (planner, 2026-10-30; read-only at rag-widget `main` `f1613b1`)
+
+**Owner's word (2026-10-29):** "these talks will go out of popularity quickly so we need a way to discover new talks continuously
+and upload them." Owner decisions, the same day:
+
+| Question | Decision |
+|---|---|
+| Automation | **Manual first, auto later.** Weekly runs by hand; a CronJob only after a clean month (the original TC6 rule). |
+| Old talks | **Keep them, rank fresh first.** Nothing is retired; search favours recent and trending talks. |
+| Weekly cap | **About 40 talks a week** (≈ $13 list price and ≈ 0.33 GB of proxy data at the §10.13/§10.14 rates). |
+| Discovery | **A watch list plus new playlists.** The watched channels' new event playlists are picked up automatically; new *channels* are only suggested. |
+
+### 13.1 Facts at `f1613b1`
+
+- **The list of conferences is hard-coded in three places.** The search filter (`TALK_CONFERENCES`, built from `sources.ts`'s `take > 0`
+  entries in `src/services/search/adapters/talks.ts:18`), the MCP tool (`TALK_CONFERENCE_SLUGS` in `mcp-shim/src/tools.ts:78`, and the
+  description's "about 490 curated 2026 conference talks"), and `openapi/openapi-v1.yaml` (~:682). A newly discovered conference would
+  be **rejected by the filter (400)** until a release, and the tool text dates every week.
+- **`talk_metadata` has no date or popularity:** `conference, conference_slug, year, speakers, event_label` only. The curate CSV has
+  `published_at` and `views`, but they are never stored.
+- **Selection is by total views** (`curate.ts:125`). That favours old talks: a talk two weeks old can't compete with one five months old.
+- **Ingest runs from the lead's laptop** (`scripts/talks/ingest.ts`, key in `~/llmx-pilot/.talks-key`). A CronJob later needs it in-cluster.
+- **Search can restrict up to `MAX_RESTRICTED_IDS` = 2000 videos**, and ranks purely by vector relevance in chat-copilot.
+- **Budget:** the Talks wallet held $17.66 after the full ingest (§10.13), about one week at the cap. About 3.95 GB of Webshare data
+  remained (§10.14), shared with the AI Career starter (≈ 3.6 GB). At about 1.4 GB a month for Talks, the plan needs a bigger Webshare tier
+  within about a month, whichever runs first.
+- **Upcoming:** KubeCon NA (Nov 9–12) and re:Invent (Nov 30–Dec 4) each post hundreds of talks; GitHub Universe (Oct 28–29) and the
+  AI Engineer NYC per-talk cuts are due now.
+
+### 13.2 Decisions
+
+1. **Migration (the next free number at build time; 022 is reserved for AC's `house_item_metadata`):** add to `talk_metadata`
+   `published_at TIMESTAMPTZ`, `view_count BIGINT`, `views_refreshed_at TIMESTAMPTZ`, `source_playlist_id TEXT`. Index
+   `(collection_id, published_at DESC)`. Backfill the 488 rows from `docs/talks/2026.csv` (`published_at`, `views`) through the existing
+   `talks-metadata.js` upsert. Idempotent, mirrored in `init.sql`, with a `.down.sql`, validated in throwaway Docker Postgres both ways.
+2. **The watch list, `src/scripts/talks/watch.ts`:** one entry per channel, `{channelHandle, eventPattern, conference, conference_slug,
+   minMinutes?}`.
+   - `eventPattern` is a regex over playlist titles that captures the event and the year. Example: CNCF
+     `KubeCon \+ CloudNativeCon (North America|Europe|India|Japan|China) (\d{4})` → `kubecon-na` / `kubecon-eu`…, year from the title.
+   - **A new playlist on a watched channel that matches its `eventPattern`** is picked up automatically, with the slug and year derived.
+     That is the decision above. A matching playlist that maps to an **unknown slug** is still taken, and flagged in the report so the
+     slug can be corrected before it spreads.
+   - **New channels are never added by the job.** The report lists unwatched channels seen in the candidates' metadata (for
+     example, a collaboration upload) as suggestions.
+   - The existing `sources.ts` entries become the seed watch list: ~12 channels (CNCF, AI Engineer, Google Cloud, Microsoft, PyCon US,
+     Google for Developers, Anthropic, OpenAI, plus AWS events, GitHub and AGNTCon once their channels are confirmed).
+3. **The score is views per day, not views:** `score = view_count / max(age_days, 2)`, over candidates published within the last 60
+   days. Same filters as §6 Q5: drop anything under 10 minutes, keynotes and highlight clips, and unavailable items. Already-ingested
+   `youtube_id`s are skipped. The top 40 overall win, not 40 per conference, so a big event is limited by popularity, not by quota. A
+   per-conference floor of 3 keeps a small event from being shut out by KubeCon.
+4. **`src/scripts/talks-refresh.ts` (compiled, in-cluster; `kubectl exec … node dist/scripts/talks-refresh.js`):** one run does
+   discover → score → select → (optional) ingest → metadata → stats → report.
+   - **Dry-run by default:** prints the selection CSV (same columns as `2026.csv`, plus `score` and `source_playlist_id`), the quote
+     total, `sufficient_funds`, and the proxy estimate at 8.2 MB per talk. Nothing is written.
+   - **`--apply`** submits one `add_sources` job per conference through `/v1` from inside the cluster, using the Talks key from a new
+     k8s Secret (`talks-refresh-key`; it never appears in a log, the CSV or a doc). It polls each job to completion before starting the
+     next, then upserts `talk_metadata` for the completed talks. It reuses `ingest.ts`'s guards: it **stops** on `sufficient_funds: false`
+     or any `failed` job, and never retries a paid job.
+   - **Hard caps, enforced in code, overridable only by flags:** `--max-talks 40`, `--max-usd 15`, `--max-proxy-gb 0.35`. It stops at
+     the first cap reached.
+   - **`--stats-only`** refreshes `view_count` for every talk in the collection (`videos.list`, 50 per call: 488 talks ≈ 10 quota units)
+     and writes nothing else. Every `--apply` also runs it.
+   - **Quota:** discovery (`playlists.list` + `playlistItems.list` per watched channel) plus `videos.list` for candidates is well under
+     1k units per run, against 10k a day.
+   - **The report** (stdout, then pasted into this doc by the lead): talks added per conference, captions/Whisper mix, $, proxy
+     estimate, new playlists picked up, unknown slugs, suggested channels, and the wallet balance after the run.
+   - `docs/talks/2026.csv` stays the record. Each run appends its selected rows to `docs/talks/<year>.csv`, committed by the lead.
+5. **The conference list comes from the data (rag-widget api-service + mcp-shim):**
+   - The talks adapter validates `filters.conference` against `SELECT DISTINCT conference_slug FROM talk_metadata WHERE collection_id =
+     $1`, cached for 5 minutes, instead of `sources.ts`. An unknown slug is still a 400, listing the current slugs.
+   - The mcp-shim's `search_talks` stops listing the slugs and the count. It says "a conference slug, as returned in `facets`" and "a
+     curated, weekly-updated set of recent conference talks". That makes **mcp-shim 0.3.1**, and a registry 0.3.1 publish on the
+     owner's word (the server description can stay).
+   - `openapi-v1.yaml` drops the `enum` and points to the facets.
+6. **Fresh first, in two steps:**
+   - **Step 1, TC6 (rag-widget only):** a `since` filter (`published_at >=`, ISO date) through the existing restriction path; `published_at`
+     and `view_count` on every citation and in `facets`; and **a default freshness restriction when the caller gives no date filter.**
+     The search restricts to the 2000 most recent talks. With 488 talks today that is every talk, so it has no effect until the
+     collection passes 2000, about 9 months at 40 a week. It is in place so the cap never cuts relevance silently.
+   - **Step 2, TC7 (chat-copilot; planned after a month of TC6 data):** a re-rank inside retrieval. chat-copilot fetches more candidates
+     (for example topK × 3) and orders them by `relevance × (1 + w · freshness)`, where freshness blends age and views per day from the
+     citation tags, before generation. `w` is set by an eval on fixed questions, so fresh talks win ties without burying the best
+     answer. Ordering citations after generation is **not** enough, because the answer is already written from the original order.
+7. **What TC6 does not include:** no CronJob (owner decision after the manual month, §13.4), no retirement of old talks, no broad
+   YouTube keyword search, no chat-copilot change (TC7).
+
+### 13.3 Tests (jest `--maxWorkers=2`)
+
+- **Watch:** `eventPattern` fixtures per channel (real playlist titles, including 2027 and an unknown event); slug and year derivation;
+  a non-matching playlist is ignored; a matching playlist with an unknown slug is taken and flagged.
+- **Score and selection:** views per day with the 2-day floor; the 60-day window; the filters; skipping already-ingested ids; the global
+  top 40 with the per-conference floor of 3; a deterministic tie-break on `youtube_id`.
+- **Caps:** each cap stops the run before the first job over it; `sufficient_funds: false` stops; a failed job stops without a retry.
+- **Dry run:** writes nothing (DB and `/v1` mocks assert no writes and no `add_sources`).
+- **Migration:** both validation orders; the backfill matches 488 of 488.
+- **Search:** an unknown slug is a 400 listing the DB slugs; a new slug becomes valid without a deploy (cache expiry); `since` restricts;
+  `published_at` and `view_count` appear on citations and facets; the default freshness restriction is a no-op under 2000 talks.
+- **mcp-shim:** the description no longer contains a slug list or a count (a snapshot assert).
+
+### 13.4 Run order and owner gates
+
+1. **Build and review** TC6 (rag-widget: migration, `watch.ts`, `talks-refresh.ts`, adapter and openapi changes; mcp-shim 0.3.1).
+2. **Deploy** (owner's word): api-service image + migration + backfill; mcp-shim 0.3.1. Registry 0.3.1 publish (owner's word).
+3. **Credit:** an admin credit grant to the Talks wallet (owner's word; at least $60 covers a month at the cap). **Webshare:** the owner
+   reads the remaining data before the first `--apply`, and before each AC batch.
+4. **Weekly, by hand, for four weeks:** the lead runs the dry run and posts the selection and the report. `--apply` runs on the owner's
+   word in chat. The report goes into §13.5 here, one subsection per week.
+5. **After four clean runs** (no failed jobs, caps respected, no wrong slugs), the owner decides on a weekly CronJob that runs
+   `--apply` with the same caps and posts the report somewhere the owner reads (the plan doc or email; owner's choice then).
+6. **About a month of TC6 data, then TC7** (the chat-copilot re-rank), planned separately.
+
+**Timing:** if TC6 is built and deployed in the first week of November, the first `--apply` (around Nov 6) picks up GitHub Universe and the
+AI Engineer NYC cuts. The KubeCon NA videos should land during the run of Nov 13 or Nov 20, and re:Invent's in early December.
