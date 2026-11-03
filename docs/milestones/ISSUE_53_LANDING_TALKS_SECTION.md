@@ -105,3 +105,10 @@ tsc (baseline error only), `pnpm build` 0, a built-output fact grep (the numbers
   overflow at 390/1440.
 - **Not verified:** the live click-through to an answer (the lead's check after the frontend deploy). **Deploy:** the frontend image, on the
   owner's word.
+
+## §2 Cleared; lead's independent run (2026-11-03 18:2xZ)
+
+- Reviewer: no findings at `8cf66b8`; report committed docs-only at `3c4c23b` (branch head).
+- Lead, throwaway worktree at `3c4c23b`, real pnpm install: tsc shows only `final-cta.tsx:25` (baseline); `pnpm build` 0; `out/` has `/talks?q=` ×4, `/talks?conference=` ×9, `href="/talks"` ×2 in static HTML (the mobile menu's link is client-rendered, shown in the builder's open-menu screenshot), "488 talks" present, no `$49`/`$149`, no "free during early access".
+- Screenshots (builder): nav 1440/390, mobile menu 390, section 1440/390, in the lead's scratchpad `i53/`.
+- Deploy = frontend image from `3c4c23b`. Waiting on the owner's word.
