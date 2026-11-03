@@ -246,3 +246,15 @@ overlay. Live checks: anonymous search, 11th → sign-in card, sign-in returns t
 - eslint 0 / 1100; tsc 0; jest 180 + 1 skipped suites, 2845 passed / 13 skipped / 0 failed; build 0.
 - `validate-migration-022.sh`: ALL CHECKS PASSED (fresh, baseline+psql, baseline+compiled runner, pg_dump, shape, seeded, writers, rollback, full-replay parity). The #45 fresh-replay defect is unchanged by 022 (parity only); #45 stays open.
 - Deploy from `3d5d310` (= `c404be4` plus the review report): api-service image, migration 022 via the init container, both ingress files' `/talks` rule, and the two `PUBLIC_FREE_QUERIES_WEB_*` env values. Waiting on the owner's word.
+
+## §6 Deployed (owner's word "deploy 51", 2026-11-03 16:19Z)
+
+- Image from `3d5d310`; rollback `api-service:pre-issue51` = `sha256:8ffa82457c45…`; DB backup `/root/backups/pre-issue51.dump`. Migration 022 applied by the init container (`schema_migrations` max 022; `collection_query_events.source` present). `gcp-config` gained the two web values and the deployment reads them; `rag-widget-ingress` gained `/talks → api-service` as its first path (the k3s overlay file in the branch matches).
+- **Live checks:**
+  - `GET /talks` 200 (the SPA).
+  - From the Vultr host's IP: searches 1–10 free (`allowance.remaining` 9 → 0), the 11th → 402 `web_allowance_reached` with `sign_in_url=/api/auth/login?returnTo=%2Ftalks` and the sign-in copy. From the lead's IP, a separate counter (distinct `ip_hash`; remaining 9 after one search), so `req.ip` is the real client address.
+  - A KubeCon-filtered search returns KubeCon talks with `&t=` locators. Events are recorded with `source` and the `refused` outcome.
+  - `/api/auth/login?returnTo=%2Ftalks` → 302 to Auth0 with PKCE.
+- **Found:** my first search, 30 s after the pod started, got the allowance-exhausted card because the Redis client was not yet connected (fail-closed, as designed, but the wrong message). Follow-up: https://github.com/randallgann/llmexpert-platform/issues/52.
+- **Not verified by the lead:** the signed-in flow (sign-in returning to `/talks?q=…`, a signed-in search keyed to the account, the out-of-credit card) and whether an off-site `returnTo` is dropped after the callback. Covered by tests and the builder's screenshots; the owner checks it in a browser.
+- Local Docker hygiene: build cache 2.1 GB and 1.25 GB of volumes pruned; 32 GB free.
