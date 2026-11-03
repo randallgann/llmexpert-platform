@@ -62,3 +62,9 @@ brief); rag-widget off `origin/main` @ `3d5d310` (= live).
 - Lead, throwaway worktree at `97b0778`: eslint 0 / 1100; tsc 0; jest 2852 / 13 / 0; build 0.
 - Not exercised: a real Redis outage. Post-deploy check: the first seconds after the pod starts (a search in the startup window should answer 503 `web_allowance_unavailable`, not the exhausted card).
 - Deploy = api-service image from `b21d8a7`; no migration, no k8s change. Waiting on the owner's word.
+
+## §5 Deployed; startup-window check PASSED (owner's word "deploy both", 2026-11-03 18:46Z)
+
+- api-service image from `b21d8a7`; rollback `api-service:pre-issue52` = `sha256:694996fa8f40…` (the #51 image). Rolling restart, no migration.
+- **The check that failed last time now passes:** the new pod was ready at 18:46:17Z; the first web search in the startup window answered **503 `web_allowance_unavailable`** (no allowance consumed), and the next two answered 200 free with the counter intact (remaining 8, then 7). The exhausted card no longer appears for a transient store failure.
+- Closed.
