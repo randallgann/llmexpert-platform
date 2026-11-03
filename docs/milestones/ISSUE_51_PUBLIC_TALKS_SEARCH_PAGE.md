@@ -48,3 +48,139 @@ reuses this page later with its own slug, so don't hard-code `talks` where a slu
 The usual rag-widget bar (full jest 0 failed, lint 0 errors, warnings ≤ last count, tsc 0, build 0), screenshots at 390 and 1440 as
 an anonymous visitor and as a signed-in user (search, filters, result with timestamps, the allowance-reached state), and the
 reviewer's browser proof. Heavy verifies need the lead's slot. Hard stops per CLAUDE.md.
+
+## §1 Planner: facts settled, recommendations and plan (read-only at rag-widget `origin/main` f1613b1 = live, 2026-11-03 15:4xZ)
+
+### 1.1 Facts (verified)
+
+- **Live surface:** since TC3 only the registry listing and a README line landed (`e1a479f..f1613b1`). The search path is unchanged.
+- **The browser can call `/v1/search/talks` today:** from origin `https://llmexpert.io` the APISIX x402 route answers CORS (allow-origin
+  llmexpert.io, credentials, preflight 204) and a bad body gets a 400 before any allowance is spent. A keyless call then gets 3/day per
+  IP, and the 4th a **402 with an x402 `PAYMENT-REQUIRED`** document.
+- **The free allowance** (`publicAllowance.ts`): Redis `v1:free:u:{userId}:{day}`, `v1:free:ip:{sha256(ip)}:{day}`, `v1:free:all:{day}`; defaults
+  **20 per account, 3 per IP, 500 global per UTC day**; env `PUBLIC_FREE_QUERIES_PER_USER_DAY` / `_PER_IP_DAY` / `_GLOBAL_DAY`, **none set in
+  prod**. `consumeFree` is an atomic Lua increment and fails closed.
+- **The search pipeline is reusable without APISIX:** `prepareSearch` (no principal) → `authorizeSearch(principal, collection)` → `resolveSearch`
+  → `runSearch(prepared, restriction, principal, caller)` → `v1QueryService.query`. The keyless x402 path already synthesizes a frozen
+  anonymous principal (`x402Payment.ts:342-345`, `authMode:'x402'`, `scopes:['query']`) and a caller `{kind:'anon', ip, freeUnit}`. For a
+  signed-in user, a synthesized principal with `ownerUserId = users.id` and `caller.kind = 'key'` makes `chargePublic` consume the
+  **account** allowance first and then `chargeFlatFee` debit the wallet (`apiKeyId` is nullable). **Pre-gate needed** before the run:
+  `freePublicQueryAvailable`, else `checkQueryBudget(principal, 20_000)`, or an empty wallet is answered and charged 0 (`v1SpendPreGate.ts:34-42`).
+- **Events** (`collection_query_events`, migration 019): `caller_kind CHECK IN ('key','payer','anon')`, `outcome CHECK IN
+  ('free','paid','uncharged','failed')`, `user_id`, `api_key_id`, `ip_hash`, `fee_usd_micros`. **No free-form column**, and **no outcome for
+  "refused for allowance"**. A web row cannot be told from an x402 keyless row without a column.
+- **The SPA has no public route:** `App.tsx` has `GuestRoute "/"` then a catch-all (`:888`) that sends an unauthenticated visitor to the landing
+  page (`:897-899`). The `state_token` exchange runs on any path. `app.ts` has an explicit SPA fallback list (`:399`) plus a universal
+  fallback (`:405-412`). **Both ingress files lack `/talks`**: prod `/talks` reaches the landing site today.
+- **Login has no return path:** `initiateLogin` (`authController.ts:43-118`) accepts only `intent`/`plan`/demo fields; `handleCallback` always
+  redirects to `/dashboard?state_token=…` (`:328-342`).
+- **CSP** (`app.ts:270-283`): `img-src` allows **`https://i.ytimg.com`** but **not** `img.youtube.com`; `connect-src 'self'`; `frame-src` self +
+  Stripe (no YouTube embed).
+- **Thumbnails:** `img.youtube.com/vi/<id>/mqdefault.jpg` → 200 `image/jpeg`; `i.ytimg.com/vi/<id>/mqdefault.jpg` is the same CDN. Hotlinking
+  YouTube thumbnails is standard and allowed for displaying YouTube content; no key, no quota.
+- **Rate limiting on `/api`:** ingress 50 rps / 1,000 rpm / 200 connections per IP; `createCustomRateLimiter` (per IP, probably per-pod memory,
+  1 replica). `req.ip` is the ingress-recorded client address (`trust proxy 1`).
+- **Frontend reuse:** nothing in the dashboard renders v1 citations (`locator.url`, `start_seconds`); `ReactMarkdown` + `remark-gfm` from
+  `channels/chat.tsx`, the Catalyst components and the Tailwind v4 theme are reusable. `public/index.html` has no OG/share metadata.
+- **Landing site:** unchanged since #34; no mention of Talks.
+
+### 1.2 Recommendations (the lead brings 1–3 and 5 to the owner)
+
+1. **Where: the rag-widget SPA at `/talks`**, as the lead leans. The page is dynamic (results come from a POST), the session gives
+   "sign in for more" and account-keyed searches for free, and it's one deploy. SEO/share previews are the cost: `index.html` has no
+   OG tags, so a shared `/talks?q=…` link previews as "llmexpert.io — Dashboard". **v1 accepts that**, with a minimal fix: a `/talks`-specific
+   `<title>`/`og:title`/`og:description` set by the page at runtime (helps browsers and some unfurlers; not server-rendered). The landing
+   site gets a **section that links to `llmexpert.io/talks`** (a separate small landing packet, owner's word). Revisit SSR when content links in.
+2. **How the browser calls the API: a new same-origin api-service route, not the `/v1` x402 route.** `POST /api/public/search/:slug`
+   (`{question, filters?}`) plus `GET /api/public/search/:slug/meta`. Reasons: the x402 route's 402 is a payment document and its
+   allowance is shared with API callers; a signed-in search can't go through `/v1` without a key, and no key goes to the browser
+   (session/Bearer only); and web attribution needs the server to know it's the web. The route reuses `searchService` unchanged.
+3. **Allowance for the page: 10 anonymous searches per IP per day, and 1,000 web searches per day globally, both new env values
+   (`PUBLIC_FREE_QUERIES_WEB_PER_IP_DAY`, `PUBLIC_FREE_QUERIES_WEB_GLOBAL_DAY`) on their own Redis keys (`v1:free:web:…`),** independent of
+   the API's 3 / 500. Why 10: 3 is one question and two follow-ups; 10 lets a visitor try filters and example questions and still hit the wall
+   inside an engaged session, so sign-in happens on the hook, not at the door; shared office NATs also argue for ≥10. The global 1,000 bounds
+   the worst day at ≈$10 of model cost. Signed-in stays **20/day per account**, then $0.02 from the $5 credit (≈250 searches).
+4. **Thumbnails: hotlink `https://i.ytimg.com/vi/<youtube_id>/mqdefault.jpg`** (already in CSP; `loading="lazy"`). No CSP change, no embed
+   (frame-src would block a player; the cited-second link opens YouTube).
+5. **Attribution needs a small migration (022), despite the packet's "if possible":** `collection_query_events` gains `source TEXT NOT NULL
+   DEFAULT 'v1' CHECK (source IN ('v1','web'))`, and the `outcome` CHECK adds `'refused'` so allowance refusals are counted at all. Without it,
+   anonymous web rows are indistinguishable from x402 keyless rows and refusals aren't recorded. Idempotent, mirrored in `init.sql`, with a
+   `.down.sql`; validated three ways (fresh `init.sql`; previous + 022; fresh `init.sql` + full replay per #45, using the validate-021
+   pattern that records 001..021 first). The metrics then are plain `GROUP BY source, outcome, date`; "sign-ups that followed a search"
+   is a SQL join of `users.created_at` to a web `anon` row with the same `ip_hash` in the prior hour (documented in the plan, no schema).
+
+### 1.3 Plan
+
+**Branch:** rag-widget `feat/issue51-talks-page` off `origin/main` @ `f1613b1`. One repo. The landing section is a separate packet.
+
+**Server**
+1. **`src/api/routes/publicSearchRoutes.ts`**, mounted at `/api/public/search` (no API key; same-origin): `createCustomRateLimiter(20, 60_000)`
+   per IP, then **optional auth**: if a valid Bearer is present → `req.user` + `resolveUserFromAuth0` → signed-in; otherwise anonymous. A
+   present-but-invalid token is 401 (never silently anonymous).
+2. **`GET /:slug/meta`** → `{slug, title, tagline, talk_count, conferences:[{slug,label,count}], years:[…], example_questions:[…],
+   allowance:{kind:'anon'|'account', remaining, limit}}`. `talk_count`/conferences from `talk_metadata` for the registry's collection (the
+   adapter exposes `filterFields` + a `summary()`); example questions from a small per-slug config in the registry entry. Cache 60 s in memory.
+3. **`POST /:slug`** (`{question, filters?}`; unknown fields 400 as `/v1`):
+   - `prepareSearch` → 400s before anything;
+   - **anonymous:** web allowance check+consume (`v1:free:web:ip:{hash}:{day}` ≤ 10, `v1:free:web:all:{day}` ≤ 1,000; the API's keys untouched);
+     on refusal **402 problem+json** `type …/web-allowance`, `code:'web_allowance_reached'`, `{limit, resets_at, sign_in_url:'/api/auth/login?returnTo=…'}`,
+     **no `PAYMENT-REQUIRED` header, no `accepts`**; record an event `source:'web', caller_kind:'anon', outcome:'refused'`;
+     on success run with the frozen anonymous principal and caller `{kind:'anon', ip, freeUnit}`, event `source:'web'`;
+   - **signed-in:** synthesized principal `{authMode:'web', keyId:'web', publicKeyId:'web', ownerUserId: users.id, scopes:['query'],
+     allChannels:true, allowedChannelIds:[], rateLimitPerMinute, budgetUsdMicrosPeriod:null}`, caller `{kind:'key', ip}`. **`authMode:'web'`
+     is added to the union and treated like `'x402'` everywhere that is special-cased** (`attributedKeyId` → null, the `recordSpendInRedis`
+     skip, `recordUsage` skip); the builder greps every `'x402'` comparison and lists them. Pre-gate: `freePublicQueryAvailable` else
+     `checkQueryBudget(principal, 20_000)` → on failure **402 `insufficientBalance`** (existing copy) with `top_up_url:'/settings/billing'`.
+     Then run; `chargePublic` consumes the account unit or `chargeFlatFee` debits $0.02. Event `source:'web', caller_kind:'key', user_id`.
+   - Response = the `/v1` search shape (`answer`, `citations[{title, snippet, locator:{url,start_seconds}, facets}]`, `matched`, `usage`)
+     plus `allowance:{remaining, limit, kind}` and, per citation, `youtube_id` and `thumbnail_url`.
+   - An empty filter match: 200 `answer:null`, no unit consumed (as `/v1`).
+4. **Migration `022_query_events_source.sql`** (§1.2.5) + `init.sql` + `.down.sql` + `scripts/validate-migration-022.sh`; `publicQueryEvents`
+   writes `source` (default `'v1'` for every existing caller, `'web'` here) and the new `'refused'` outcome.
+5. **Login return path:** `initiateLogin` accepts `returnTo`, allowlisted to a **same-origin path** matching `^/(talks|ai-career)(\?[^#]*)?$`
+   (no scheme, no host, no `//`), stored in the session like `demoIntent`; `handleCallback` redirects there with `state_token`. Anything
+   else falls back to `/dashboard`.
+6. **`app.ts`:** mount the route; add `/talks` (and `/ai-career`, for later) to the explicit SPA list. **Both ingress files** get a `/talks`
+   Prefix rule to api-service **above** the `/` catch-all (edited in the repo; **applied by the lead at deploy**, `kubectl diff` first).
+
+**Page (`src/views/talks/`, slug-parametrized; the `/talks` route passes `slug='talks'`)**
+7. `App.tsx`: a plain `<Route path="/talks">` **before** the catch-all, rendering for anonymous and signed-in alike (no redirect). Lazy at
+   module scope. It uses `authenticatedFetch` when signed in, plain `fetch` otherwise.
+8. **Layout** (Catalyst + the theme; dark; 390 and 1440): header with the brand and **Sign in / Dashboard**; the tagline from `meta`
+   ("Ask 488 talks from 9 conferences of 2026"); the conference chips (from `meta`, clickable = filter); 4 example questions (click = run);
+   the question box; filters: conference (select), year, speaker (text); a result card: the answer (`ReactMarkdown`) and citations, each with
+   thumbnail, title, conference · year · speakers, excerpt, and **"Open at m:ss"** linking to `locator.url` (new tab); `matched` when filtered;
+   remaining allowance ("7 free searches left today").
+9. **Shareable URL:** `/talks?q=…&conference=…&year=…&speaker=…`; `pushState` on each search; on load with `q`, run it. **Runtime meta:** set
+   `document.title` and `og:title`/`og:description` meta for the page.
+10. **Allowance-reached state** (402 `web_allowance_reached`): "You've used today's 10 free searches. Sign in or create a free account: $5 of
+    credit and 20 free searches a day." → the login link with `returnTo` = the current URL. **Signed-in, no funds** (402 insufficient balance):
+    "Your balance is $0.00" → Top up (`/settings/billing`). Errors: a plain line, retry.
+11. **No key, no token in the page.** The page sends only the question/filters and, when signed in, the existing Bearer the dashboard already
+    uses.
+
+**Tests (jest `--maxWorkers=2`)**
+- route: anonymous free → event `web/anon/free`; 11th anonymous → 402 `web_allowance_reached` with no `PAYMENT-REQUIRED`, event `refused`;
+  the API's `v1:free:ip` key untouched; global web cap; signed-in free unit → `web/key/free`; signed-in paid → `$0.02` debit, `web/key/paid`;
+  signed-in empty wallet → 402 insufficient balance, nothing debited; invalid Bearer → 401; unknown slug 404; unknown field 400; empty
+  match free; rate limiter 429; `authMode:'web'` never records key spend;
+- meta: counts and conferences from fixtures; cached;
+- `returnTo` allowlist: accepts `/talks?q=x`, rejects `https://…`, `//evil`, `/dashboard`, `/talks#…`;
+- migration 022 in the three orders; events default `source='v1'` for existing writers;
+- App: `/talks` renders without a session (no redirect); the catch-all still redirects elsewhere;
+- component: result rendering with `locator.url`, thumbnail URL shape, the 402 states.
+
+**Bars:** full jest 0 failed; lint 0 errors, warnings ≤ last count (1100); tsc 0; build 0; migration validated; screenshots at 390/1440 as
+anonymous (landing state, a result with timestamps, the allowance-reached card) and signed-in (search, filters, result, remaining
+allowance); the reviewer's browser proof.
+
+**Deploy (the lead, owner's word):** image + migration 022 + both ingress files (`/talks` rule) + the two new env values in the production
+overlay. Live checks: anonymous search, 11th → sign-in card, sign-in returns to `/talks?q=…`, signed-in search, events rows by `source`.
+
+### 1.4 Owner decisions (via the lead)
+
+1. SPA `/talks` (§1.2.1), landing section later.
+2. Web allowance **10/day per IP, 1,000/day global**; signed-in unchanged.
+3. Migration 022 (`source`, `refused`) for attribution.
+4. The sign-in return path on `/talks`.
+5. A landing-page section linking to `/talks` (separate packet).
