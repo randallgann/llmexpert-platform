@@ -195,3 +195,30 @@ overlay. Live checks: anonymous search, 11th → sign-in card, sign-in returns t
 
 - **Allowance approved:** 10 anonymous web searches per IP per day and 1,000 web searches per day globally, on their own Redis keys; signed-in accounts keep 20/day then $0.02. The API's 3/500 stay as they are.
 - **Migration 022 approved:** `collection_query_events` gains `source` ('v1' | 'web') and the `refused` outcome, so web searches and refusals are counted. It ships with the #51 deploy.
+
+## §3 Builder head `c404be4`: planner verification (read-only, 2026-11-03 15:5xZ)
+
+- `f1613b1` is an ancestor of `c404be4`, which is one commit with 36 files (+2284/−38): `src/api` (9), `src/services` (6), `src/views` (2, the
+  page), `src/types`, `src/db`, `app.ts`, migration 022 + `.down` + `init.sql` + `validate-migration-022.sh`, both ingress files, the production
+  overlay (`gcp-config` + `kustomization` for the two env values), `CLAUDE.md`, and 7 test files. All inside §1.3.
+- **Migration 022** adds `source TEXT NOT NULL DEFAULT 'v1'` with `CHECK (source IN ('v1','web'))`, widens the `outcome` CHECK with `'refused'`,
+  adds an index on `(source, created_at)`; idempotent (`IF NOT EXISTS` / `DROP … IF EXISTS` before re-adding); mirrored in `init.sql`; the
+  validator runs convergence (fresh, baseline + 022 by psql, baseline + compiled runner) and the **full replay (#45, informational)**.
+- **`authMode: 'web'`** is in the union; the special-casing moved to `isSynthesizedPrincipal()` (`programmaticApi.ts:36-45`, used in the five v1
+  controllers, `ingestJobService` and `v1QueryService`). The remaining literal `=== 'x402'` sites are the right ones to keep: caller kind
+  `payer` vs `key` (a web session is `key`, which is what makes `chargePublic` use the account allowance), ingest and collection-token
+  checks (a web session never reaches them).
+- **The web allowance** lives on its own keys `v1:free:web:ip:{hash}:{day}` / `v1:free:web:all:{day}` (env `PUBLIC_FREE_QUERIES_WEB_PER_IP_DAY` 10,
+  `_WEB_GLOBAL_DAY` 1000); the API's `v1:free:ip` / `all` keys are untouched.
+- **The refusal** is 402 `web_allowance_reached`, documented as "never an x402 payment document (no PAYMENT-REQUIRED, no `accepts`)"; the
+  signed-in no-funds case is `budgetDenialProblem` + `top_up_url`.
+- **`safeReturnTo`**: a string ≤ 2000 chars, no backslash, no leading `//`, no control characters, and the `RETURN_TO` allowlist regex; the state
+  token is appended to the query.
+- **The SPA route** `/talks` is declared at `App.tsx:891`, **before** the catch-all (`:904`); `/talks` is in both ingress files above the `/`
+  catch-all (`ingress.yml:80` vs `:191`; `ingress-prod.yaml:208` vs `:310`).
+- **No key or token in `src/views/talks`** (grep clean).
+- **Builder's three calls, accepted:** (1) a signed-in empty-wallet refusal also writes `outcome:'refused'` (`caller_kind:'key'`), which is the
+  refusal metric; (2) `meta` returns a generic `count` with `tagline`, `conferences`, `years`, so `ai-career` reuses it; (3) the `/v1` event writers
+  never name `source`, so they don't depend on 022.
+- **Not verified by me:** the bar, the three-order validation run, the screenshots and the browser proof (the reviewer's); and the live
+  `req.ip` on a direct `/api` route (the ingress-recorded client address; the lead's live check after deploy).
