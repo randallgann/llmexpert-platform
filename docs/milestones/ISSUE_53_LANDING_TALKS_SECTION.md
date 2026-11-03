@@ -112,3 +112,9 @@ tsc (baseline error only), `pnpm build` 0, a built-output fact grep (the numbers
 - Lead, throwaway worktree at `3c4c23b`, real pnpm install: tsc shows only `final-cta.tsx:25` (baseline); `pnpm build` 0; `out/` has `/talks?q=` ×4, `/talks?conference=` ×9, `href="/talks"` ×2 in static HTML (the mobile menu's link is client-rendered, shown in the builder's open-menu screenshot), "488 talks" present, no `$49`/`$149`, no "free during early access".
 - Screenshots (builder): nav 1440/390, mobile menu 390, section 1440/390, in the lead's scratchpad `i53/`.
 - Deploy = frontend image from `3c4c23b`. Waiting on the owner's word.
+
+## §3 Deployed (owner's word "deploy both", 2026-11-03 18:27Z)
+
+- Frontend image from `3c4c23b`; rollback `frontend:pre-issue53` = `sha256:f0544637b96a…` (the #34 P3 landing). Rolling restart.
+- Live: `llmexpert.io/` serves "Ask 488 talks from 9 conferences of 2026", the four `/talks?q=…` example links (URL-encoded) and two static `href="/talks"` (nav + button; the mobile menu's link is client-rendered). The example links open `/talks` with `q` prefilled, which the #51 page runs on arrival (the owner clicked a sample question on 2026-11-03).
+- Closed.
