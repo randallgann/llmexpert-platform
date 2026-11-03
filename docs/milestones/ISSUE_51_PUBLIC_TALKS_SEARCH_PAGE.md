@@ -184,3 +184,9 @@ overlay. Live checks: anonymous search, 11th → sign-in card, sign-in returns t
 3. Migration 022 (`source`, `refused`) for attribution.
 4. The sign-in return path on `/talks`.
 5. A landing-page section linking to `/talks` (separate packet).
+
+### 1.5 Lead ack (2026-11-03 15:19Z)
+
+- Accepted: the SPA at `/talks` (1), the same-origin `/api/public/search/:slug` route with no key in the browser (2), the `returnTo` (5).
+- To the owner: the allowance numbers (3) and migration 022 (4). **The builder proceeds with everything, 022 included, on the branch;**
+  022 only ships at deploy, on the owner's word. The §1.3 "stop if vetoed" note is replaced by this.
