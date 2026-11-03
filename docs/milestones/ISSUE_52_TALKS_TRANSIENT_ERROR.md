@@ -55,3 +55,10 @@ brief); rag-widget off `origin/main` @ `3d5d310` (= live).
 - **The `/v1` keyless path:** `x402Payment.search.test.ts` runs with `getRedisClient: () => null`, i.e. the unavailable case, and expects today's
   402. The reviewer confirms the pin.
 - **Not verified by me:** the bar and the screenshots (the reviewer's); the live first-seconds window (the lead's, if it can be caught).
+
+## §4 Cleared; lead's independent run (2026-11-03 18:3xZ)
+
+- Reviewer: clear at `97b0778`; evidence committed docs-only at `b21d8a7` (branch head). Browser proof: the "briefly unavailable" state with Retry on a mocked 503, no exhausted card, no counter.
+- Lead, throwaway worktree at `97b0778`: eslint 0 / 1100; tsc 0; jest 2852 / 13 / 0; build 0.
+- Not exercised: a real Redis outage. Post-deploy check: the first seconds after the pod starts (a search in the startup window should answer 503 `web_allowance_unavailable`, not the exhausted card).
+- Deploy = api-service image from `b21d8a7`; no migration, no k8s change. Waiting on the owner's word.
