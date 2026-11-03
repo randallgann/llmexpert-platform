@@ -91,3 +91,17 @@ tsc (baseline error only), `pnpm build` 0, a built-output fact grep (the numbers
 - **Reviewer's browser proof:** the links' `href`s resolve as above (the SPA isn't in the landing build, so the click-through is checked
   on the built hrefs, not a live answer). The lead's live check after deploy: an example link opens `/talks` with the answer running.
 - **Deploy:** the frontend image, by the lead on the owner's word.
+
+## §2 Builder head `8cf66b8`, reviewer clearance `3c4c23b` (planner record, read-only, 2026-11-03 18:2xZ)
+
+- `fa1b80e` is an ancestor of `8cf66b8`: one commit, exactly the three planned files (`app/page.tsx`, `components/navbar.tsx`, the new
+  `components/talks-search.tsx`; +157/−19). The report is docs-only at `3c4c23b`.
+- **As planned:** the nav list starts with `{ href: "/talks", label: "Talks" }` and path links render as plain `<a>` (in-page anchors keep
+  `next/link`); `exampleHref` builds `/talks?q=<encodeURIComponent(q)>[&conference=<slug>]`; the chips link `/talks?conference=<slug>`; the
+  button links `/talks`; the h2 and the allowance line carry the §1.2 copy and numbers.
+- **Reviewer (clear):** tsc shows only the `final-cta.tsx:25` baseline error; `pnpm build` 0; `out/index.html` has 4 question links (decoding to
+  the §1.1 questions exactly), 9 conference links, the facts present, `$49`/`$149`/"free during early access" absent; two `/talks` anchors in
+  the static HTML (desktop nav + the button) and the third in the client-rendered mobile menu, confirmed open in the browser; no horizontal
+  overflow at 390/1440.
+- **Not verified:** the live click-through to an answer (the lead's check after the frontend deploy). **Deploy:** the frontend image, on the
+  owner's word.
