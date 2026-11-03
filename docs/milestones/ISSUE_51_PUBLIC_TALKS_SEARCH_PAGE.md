@@ -222,3 +222,21 @@ overlay. Live checks: anonymous search, 11th → sign-in card, sign-in returns t
   never name `source`, so they don't depend on 022.
 - **Not verified by me:** the bar, the three-order validation run, the screenshots and the browser proof (the reviewer's); and the live
   `req.ip` on a direct `/api` route (the ingress-recorded client address; the lead's live check after deploy).
+
+## §4 Reviewer clearance and artifacts (planner record, 2026-11-03 16:0xZ)
+
+- **Cleared by review-reviewer at `c404be4`.** The report is docs-only at `3d5d310` (`docs/review/issue-51-p1/01-review-reviewer.md`); ancestry
+  holds and nothing outside `docs/review/` changed.
+- **Gates, run by the reviewer:** lint 0 errors / 1100 warnings; jest 2845 / 13 / 0 (180 suites, 1 skipped); tsc 0; build 0.
+- **Migration 022** validated in a disposable Postgres: fresh init, previous release + 022, the compiled runner; convergence and pg_dump
+  parity; seeded rows, default and web inserts, invalid values rejected, rollback refused with web rows present, clean rollback and
+  re-apply. The #45 full replay is parity-only (baseline and tree both fail the replay; 022 doesn't change that).
+- **Confirmed:** anonymous → web allowance; a present-but-invalid Bearer fails closed; signed-in → account metering; empty matches free;
+  a failed anonymous search refunds its unit; the two 402s are distinct (sign-in vs top-up); web events carry `source`, `/v1` rows keep the
+  default; `safeReturnTo` checked at login start and at the callback; the page waits for auth state and uses the same-origin API.
+- **Browser proof:** the built bundle at 390 and 1440 against a local mock API: the landing state, a shared-link answer with citations,
+  the allowance-reached card; no horizontal overflow. UI only.
+- **Not verified:** a real Auth0 round trip, live Postgres/Redis/chat-copilot, and `req.ip` on the live route. **The lead's live checks after
+  deploy:** anonymous search; the 11th → the sign-in card; sign-in returns to `/talks?q=…`; a signed-in search; event rows by `source`.
+- **Deploy (the lead's, on the owner's word):** image + migration 022 + both ingress files (`/talks` above `/`) + the two env values in the
+  production overlay. The landing-site section linking to `/talks` is a separate packet.
