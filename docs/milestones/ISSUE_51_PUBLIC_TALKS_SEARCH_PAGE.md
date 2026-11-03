@@ -258,3 +258,7 @@ overlay. Live checks: anonymous search, 11th → sign-in card, sign-in returns t
 - **Found:** my first search, 30 s after the pod started, got the allowance-exhausted card because the Redis client was not yet connected (fail-closed, as designed, but the wrong message). Follow-up: https://github.com/randallgann/llmexpert-platform/issues/52.
 - **Not verified by the lead:** the signed-in flow (sign-in returning to `/talks?q=…`, a signed-in search keyed to the account, the out-of-credit card) and whether an off-site `returnTo` is dropped after the callback. Covered by tests and the builder's screenshots; the owner checks it in a browser.
 - Local Docker hygiene: build cache 2.1 GB and 1.25 GB of volumes pruned; 32 GB free.
+
+## §7 Owner's browser check (2026-11-03): PASSED. Closed.
+
+"It looks good; I asked one of the sample questions, got a response and was able to click the link to take me to the exact moment in that particular YouTube video." Branch pushed; rag-widget `main` = `3d5d310` = live. Next, in the owner's order: #53 (landing section), #52 (the transient-error message), then content pieces linking to /talks.
