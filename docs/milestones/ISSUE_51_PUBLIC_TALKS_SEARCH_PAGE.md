@@ -190,3 +190,8 @@ overlay. Live checks: anonymous search, 11th → sign-in card, sign-in returns t
 - Accepted: the SPA at `/talks` (1), the same-origin `/api/public/search/:slug` route with no key in the browser (2), the `returnTo` (5).
 - To the owner: the allowance numbers (3) and migration 022 (4). **The builder proceeds with everything, 022 included, on the branch;**
   022 only ships at deploy, on the owner's word. The §1.3 "stop if vetoed" note is replaced by this.
+
+## §2 Owner decisions (2026-11-03, via the lead)
+
+- **Allowance approved:** 10 anonymous web searches per IP per day and 1,000 web searches per day globally, on their own Redis keys; signed-in accounts keep 20/day then $0.02. The API's 3/500 stay as they are.
+- **Migration 022 approved:** `collection_query_events` gains `source` ('v1' | 'web') and the `refused` outcome, so web searches and refusals are counted. It ships with the #51 deploy.
