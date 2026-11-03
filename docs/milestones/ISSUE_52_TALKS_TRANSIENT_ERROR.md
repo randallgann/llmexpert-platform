@@ -40,3 +40,18 @@ brief); rag-widget off `origin/main` @ `3d5d310` (= live).
 7. **Bars:** the standard rag-widget bar (full jest 0 failed; lint 0 errors, warnings ≤ 1100; tsc 0; build 0); a screenshot of the
    unavailable state at 390 and 1440 (a mocked 503). **Deploy:** api-service image, by the lead on the owner's word; the live check is a
    fresh pod's first seconds (`/talks` shows "briefly unavailable", not the sign-in card) if that window can be caught, else the mocked proof.
+
+## §3 Builder head `97b0778`: planner verification (read-only, 2026-11-03 18:2xZ)
+
+- `3d5d310` is an ancestor of `97b0778`: one commit, 6 files (+200/−51): the three planned source files and three tests
+  (`publicAllowance.web.test.ts`, `publicSearchRoutes.test.ts`, `publicSearchPage.test.tsx`). No migration, no `/v1` source change.
+- **As planned:** `FreeResult`/`PeekResult` with `reason: 'exhausted' | 'unavailable'` (`publicAllowance.ts:109-142`); the web route's anonymous
+  branch answers **503 `web_allowance_unavailable` with `retryAfterSeconds: 10`**, touches no key and writes no event (`publicSearchController.ts:145-149`),
+  and keeps 402 `web_allowance_reached` + the `refused` event for `exhausted`; the page's `Allowance.remaining` is `number | null`, the counter
+  line renders only when it isn't `null` (`index.tsx:337`), and a 503 or `web_allowance_unavailable` maps to the `unavailable` state with a
+  Retry button (`:119`, `:377-380`).
+- **Builder's note, accepted:** the web route uses `consumeFreeWeb`, so `consumeFreeWebResult` was added beside `consumeFreeResult`/`peekFreeResult`.
+  A tier at 0 or a missing IP counts as `exhausted` (nothing is offered), and only "no client" or a throw as `unavailable`. Right.
+- **The `/v1` keyless path:** `x402Payment.search.test.ts` runs with `getRedisClient: () => null`, i.e. the unavailable case, and expects today's
+  402. The reviewer confirms the pin.
+- **Not verified by me:** the bar and the screenshots (the reviewer's); the live first-seconds window (the lead's, if it can be caught).
