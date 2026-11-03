@@ -240,3 +240,9 @@ overlay. Live checks: anonymous search, 11th → sign-in card, sign-in returns t
   deploy:** anonymous search; the 11th → the sign-in card; sign-in returns to `/talks?q=…`; a signed-in search; event rows by `source`.
 - **Deploy (the lead's, on the owner's word):** image + migration 022 + both ingress files (`/talks` above `/`) + the two env values in the
   production overlay. The landing-site section linking to `/talks` is a separate packet.
+
+## §5 Lead's independent run at `c404be4` (2026-11-03 ~16:1xZ)
+
+- eslint 0 / 1100; tsc 0; jest 180 + 1 skipped suites, 2845 passed / 13 skipped / 0 failed; build 0.
+- `validate-migration-022.sh`: ALL CHECKS PASSED (fresh, baseline+psql, baseline+compiled runner, pg_dump, shape, seeded, writers, rollback, full-replay parity). The #45 fresh-replay defect is unchanged by 022 (parity only); #45 stays open.
+- Deploy from `3d5d310` (= `c404be4` plus the review report): api-service image, migration 022 via the init container, both ingress files' `/talks` rule, and the two `PUBLIC_FREE_QUERIES_WEB_*` env values. Waiting on the owner's word.
