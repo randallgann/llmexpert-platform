@@ -6,9 +6,9 @@
 
 - **Angle:** the poor man's AI. Practical, budget-minded takes on what the big AI and dev conferences actually said, one insight per
   video, with the exact moment in the source talk. No hype, no clips of other people's footage, every speaker credited.
-- **Bio (≤80 chars):** `What 488 conference talks say about AI, one insight at a time. Ask them yourself ↓`
+- **Bio (≤80 chars):** `What AI's biggest conferences actually said, one insight at a time. Ask the talks yourself ↓`
 - **Link in bio:** `https://llmexpert.io/talks` (one tap on a phone, free, no account).
-- **Series name on every cover:** `488 TALKS` (series hashtag `#488talks`).
+- **Series name on every cover:** `QUOTE THE TALK` (series hashtag `#quotethetalk`; owner chose it 2026-11-04 over "488 TALKS", which was only the current count).
 
 ## Format (every video)
 
@@ -62,7 +62,7 @@
 
 1. The owner approves the bio, the angle and the five scripts (edits welcome).
 2. The lead renders the five videos (9:16, captions, end card) and puts the files where the owner can review them.
-3. The owner posts (it's the owner's account): one a day for five days, each with the source link and `#488talks` in the caption.
+3. The owner posts (it's the owner's account): one a day for five days, each with the source link and `#quotethetalk` in the caption.
 4. Measure after a week: views, profile taps, and `/talks` searches on those days (the events have `source='web'`; a `src=tiktok`
    parameter on the bio link would make it exact: a small follow-up if the pilot gets any traction).
 5. If it works, batch the next 20 from the weekly digest.
