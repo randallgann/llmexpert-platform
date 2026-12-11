@@ -70,7 +70,7 @@ flowchart TB
 ```
 
 Everything in the box runs on one 4 vCPU / 8 GB VM as a single-node k3s cluster. The manifests are plain Kustomize:
-[`kubernetes/base`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/kubernetes/base/kustomization.yaml#L4-L14) lists the eleven resources, the production overlay adds the
+[`kubernetes/base`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/kubernetes/base/kustomization.yaml#L4-L15) lists the eleven resources, the production overlay adds the
 ingress and config, and the [k3s overlay](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/kubernetes/overlays/k3s/kustomization.yaml) renames every image to `llmexpert.local/*`
 with `imagePullPolicy: IfNotPresent` because there is no registry: images are built locally and streamed into the node (§2.4). One
 [ingress](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/kubernetes/overlays/production/ingress-prod.yaml#L90) does the first routing decision by path prefix.
@@ -84,7 +84,7 @@ migrations run by an [init container](https://github.com/randallgann/rag-widget/
 
 **chat-copilot-webapi** is a fork of Microsoft's Chat Copilot: Semantic Kernel for the model call, Kernel Memory for vector search over
 Qdrant. It is the only service that reads or writes Qdrant. Configured with OpenAI `gpt-4o` for chat and `text-embedding-ada-002` for
-embeddings ([appsettings](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/appsettings.json#L280-L295)); production runs the agent orchestration path
+embeddings (generator selection at appsettings [161](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/appsettings.json#L161) and [196](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/appsettings.json#L196), the active models at [439–441](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/appsettings.json#L439-L441)); production runs the agent orchestration path
 ([`Service__UseAgentOrchestration=true`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/kubernetes/base/chat-copilot-webapi.yml#L48-L49)).
 
 **youtube-video-transcriptor** is a Python worker with no HTTP API. It pulls one Pub/Sub subscription, downloads audio, takes the YouTube
