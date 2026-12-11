@@ -1,93 +1,63 @@
-# LLMExpert Platform
+# LLMExpert platform
 
-Platform repository for [llmexpert.io](https://llmexpert.io) - containing all microservice repositories for the RAG Widget Kubernetes cluster.
+The plans, contracts and build record behind [llmexpert.io](https://llmexpert.io): a production RAG platform (YouTube and document
+ingest, vector search, timestamped answers, a versioned API and an MCP server) running on one Kubernetes node.
 
-## Quick Start (New Machine)
+**Since December 2026 this project exists to teach, not to sell.** The code is open, the live site is the reference deployment, and this
+repo holds the part that is usually missing from open source: how each change was planned, built, verified and shipped. Start with
+[`docs/LEARNING_PLATFORM_DIRECTION.md`](./docs/LEARNING_PLATFORM_DIRECTION.md).
 
-```bash
-# 1. Clone the platform repo
-git clone git@github.com:randallgann/llmexpert-platform.git
-cd llmexpert-platform
+## What is where
 
-# 2. Clone all child repositories
-chmod +x clone-repos.sh
-./clone-repos.sh
+| Repo | What it is | Visibility |
+|---|---|---|
+| **this repo** | plans, milestone packets, the `/v1` OpenAPI contract, architecture notes, the agent-team operating file | public |
+| [rag-widget](https://github.com/randallgann/rag-widget) | Express API, React dashboard, embeddable widget, MCP shim, migrations, Kubernetes manifests | public |
+| [video-processing-service](https://github.com/randallgann/video-processing-service) | Python transcription worker (yt-dlp, Whisper) | public |
+| [llmexpert-landing-page](https://github.com/randallgann/llmexpert-landing-page) | Next.js static landing site | public |
+| rag-widget-chat-copilot | .NET Semantic Kernel chat service with Qdrant (a fork of Microsoft's Chat Copilot) | private |
 
-# 3. Set up environment
-source setup-environment.sh
+`./clone-repos.sh` clones the service repos into this folder; the private one is skipped without access.
+
+## How it fits together
+
+```
+browser / widget / agent
+        |
+   nginx ingress  (k3s on one VM, cert-manager)
+        |
+   +----+-----------------+----------------+
+   |                      |                |
+landing page        APISIX gateway      dashboard + API  (rag-widget)
+(static site)       (/v1, /mcp)              |
+                          |             PostgreSQL
+                      mcp-shim               |
+                              Pub/Sub  <-----+----->  chat service + Qdrant
+                                 |                    (retrieval and answers)
+                        transcription worker
 ```
 
-## Directory Structure
+## Reading guide
 
-```
-llmexpert-platform/
-├── rag-widget/                      # Main API service and dashboard
-├── chat-copilot/                    # Semantic kernel chat service
-├── youtube-video-transcriptor/      # Video transcription service
-├── electric-landing-page-template/  # Marketing landing page (frontend)
-├── clone-repos.sh                   # Script to clone all child repos
-├── setup-environment.sh             # Environment setup script
-├── update-configs.sh                # Configuration update script
-├── ARCHITECTURE_DIAGRAMS.md         # System architecture documentation
-├── PROJECT_OVERVIEW.md              # Project overview
-└── SHARING_STRATEGY.md              # Knowledge sharing documentation
-```
+- **Direction and plan:** `docs/LEARNING_PLATFORM_DIRECTION.md` (the current plan), `docs/PRODUCT_STRATEGY.md` (the earlier
+  monetization analysis, kept as history).
+- **How the system works:** `ARCHITECTURE_DIAGRAMS.md`, `SK_QDRANT_DATA_FLOW.md`, `WIDGETS_VS_CHANNELS.md`, `BOUNDARIES_AND_CONTRACTS.md`.
+  `diagram-viewer/` renders the Mermaid diagrams locally (`./diagram-viewer/serve.sh`).
+- **The API contract:** `openapi/openapi-v1.yaml`, browsable with `openapi/index.html`.
+- **How changes were shipped:** `docs/milestones/`. Every feature since October 2026 has a packet: the owner's decision, the planner's
+  facts and plan, the builder's head commit and bars, the reviewer's clearance, the lead's deploy record and rollback tag. Start with
+  `TRANSCRIPTION_API_PLAN.md` and `TALKS_COLLECTION_PLAN.md`, then any `ISSUE_<n>_*.md`.
+- **How the agent team works:** `docs/HOW_THE_AGENT_TEAM_WORKS.md`, the operating file the lead, planner, builder and reviewer seats run
+  under (OpenRig).
+- **Older notes** (`PROJECT_OVERVIEW.md`, `SHARING_STRATEGY.md`, `KNOWLEDGE_CONTEXT_ROADMAP.md`, the GKE and Minikube guides in
+  `rag-widget/docs`) describe earlier versions of the system and are kept as they were written.
 
-## Child Repositories
+## Running the code
 
-| Service | Repository | Description |
-|---------|------------|-------------|
-| API Service | [rag-widget](https://github.com/randallgann/rag-widget) | Main API, dashboard UI, and embeddable widget |
-| Chat Service | [rag-widget-chat-copilot](https://github.com/randallgann/rag-widget-chat-copilot) | Semantic Kernel chat backend |
-| Landing Page | [electric-landing-page-template](https://github.com/randallgann/electric-landing-page-template) | Marketing landing page |
-| Transcriptor | [video-processing-service](https://github.com/randallgann/video-processing-service) | YouTube video transcription |
+Each service repo has its own README with install, test and run steps. Production runs on a single k3s node from
+`rag-widget/kubernetes/overlays/k3s`; the deploy procedure is in `rag-widget/scripts/production/` and recorded per change in the packets.
+A local stack that needs no Google Cloud account is planned (`LEARNING_PLATFORM_DIRECTION.md` §5, weeks 3–4).
 
-## Development
+## License
 
-Each repository maintains its own git history and can be developed independently.
-
-### Working with individual services:
-
-```bash
-# API Service (Node.js)
-cd rag-widget && npm install && npm run dev
-
-# Chat Copilot (.NET)
-cd chat-copilot/webapi && dotnet run
-
-# Landing Page (Next.js)
-cd electric-landing-page-template && npm install && npm run dev
-
-# Transcriptor (Python)
-cd youtube-video-transcriptor && python cloud-vm-processor.py
-```
-
-## Deployment
-
-### SIT Environment (GKE)
-
-```bash
-# Ensure correct context
-kubectl config use-context gke_rag-widget_us-central1-a_rag-widget-sit
-
-# Build and deploy a service
-cd rag-widget
-docker build -t us-central1-docker.pkg.dev/rag-widget/sit-images/api-service:latest .
-docker push us-central1-docker.pkg.dev/rag-widget/sit-images/api-service:latest
-kubectl rollout restart deployment/api-service -n rag-widget-sit
-```
-
-### Local Development (Minikube)
-
-```bash
-cd rag-widget
-./scripts/build-minikube-images.sh
-./scripts/deploy-minikube.sh
-```
-
-## Documentation
-
-- [ARCHITECTURE_DIAGRAMS.md](./ARCHITECTURE_DIAGRAMS.md) - System architecture and diagrams
-- [PROJECT_OVERVIEW.md](./PROJECT_OVERVIEW.md) - Detailed project overview
-- [SHARING_STRATEGY.md](./SHARING_STRATEGY.md) - Knowledge sharing strategy
-- [rag-widget/CLAUDE.md](./rag-widget/CLAUDE.md) - Development guide (after cloning)
+MIT. See `LICENSE`.
