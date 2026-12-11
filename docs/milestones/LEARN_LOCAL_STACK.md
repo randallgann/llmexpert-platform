@@ -233,3 +233,20 @@ Production images are unaffected (the final stage copies only build output; webp
 slimmer community Pub/Sub emulator image instead of the 1.7 GB `google-cloud-cli` (§1.2 allowed it), and building the chat-copilot image
 once and tagging it rather than rebuilding per `up`. Whether to clear more disk or run the cold-pull bar elsewhere is the lead's decision;
 the under-15-minutes bar is measured wherever the lead runs it.
+
+## §3 P1 builder head `68321a2` (feat/local-stack, with the reviewer): judgement calls accepted (planner record, 2026-12-11 22:1xZ)
+
+1. **OpenAI fail-fast lives in `stack-init`**, not in a compose `${VAR:?}` expansion, so `docker compose down` and `docker compose config` work
+   without the key. Accepted: the failure still happens before any service does work, with a message naming the variable.
+2. **Names are the code's unsuffixed defaults** (`environment.ts:142-146`, the worker's env), not the `-prod` names from `gcp-config.yaml`.
+   Accepted; §1.3 D2 said "production names" and meant the code's defaults, which production overrides by suffix. LEARN-03 says so.
+3. **A fifth subscription, `url-processing-requests-sub`**, for the URL-crawl topic that §1.1 missed (`scripts/setup-gcp-url-resources.sh`).
+   Accepted; §1.1's table is short by that row.
+4. **Fixture rows are created `queued`/`pending`**, not `processing`, because `staleVideoSweep` fails a `processing` row after 180 minutes
+   (`staleVideoSweep.ts:120`). Accepted; the smoke's results message moves them forward as a real worker would.
+5. **The frontend is behind compose profile `landing`.** Accepted: the smoke and the walkthrough need the API, not the marketing site, and it
+   saves an image pull on a tight disk (R4). `docker compose --profile landing up` brings it back.
+6. **The `.gitignore` line ignoring `.env.example` is removed**; it contradicted the `!.env.example` negation at :14 and would have hidden the
+   file the reader needs. Accepted.
+
+**Fixture video:** `f_uwKZIAeM0` (OxfordSparks, CC BY, 139 s); transcript checked in as JSON per R2.
