@@ -95,7 +95,7 @@ reads it cold.
 
 1. Both learn: walkthroughs written for the owner's own study, published for the community as they land.
 2. Local-without-GCP stack: later (weeks 3–4 in §5), not first.
-3. Paid gates: all free. Metering, x402 and billing code stays as teaching material; enforcement off.
+3. Paid gates: all free. Metering, x402 and billing code stays as teaching material; enforcement off. **Amended 2026-12-11 21:26Z (owner: "A"):** enforcement stays on for now and the walkthroughs describe it as a working demo; switching it off is deferred, no packet.
 4. `llmexpert-platform` goes public, packets and OpenRig culture included, after the scrub (§5 week 1).
 5. Format: written walkthroughs in the repo plus shorts (TikTok/YouTube), one pattern a week.
 6. Talks product stays as the "what the conferences said" companion.
