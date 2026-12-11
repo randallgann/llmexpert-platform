@@ -113,3 +113,8 @@ reads it cold.
   (planner 1c72161, rework c3e8ec1/b56f42a, reviewer cleared: 106 anchors resolve, sequence diagram renders, Try-it steps run live without an
   account, 2,225 words). One review finding was ruled a false positive after the lead's live check (cards render after the answer streams). In
   the viewer as the second entry; linked from the tour's reading map. Next: LEARN-02, an MCP tool call becomes a metered query (direction §5 week 3).
+- **2026-12-11** **LEARN-02 "An MCP tool call becomes a metered query"** merged: `docs/learn/02-mcp-call-to-metered-query.md` + its sequence
+  diagram (planner a1299ed, reworks fe4ab57/70d0a35, reviewer cleared after three passes: 86 anchors at c3cbbbd, price inventory matches
+  `mcp-shim` tools.ts, Try-it runs keyless, nothing paid, 2,6xx words). §4 states the owner's choice A: gates stay enforced as the live demo.
+  Week 3's walkthrough is done; the local-without-GCP stack (direction §5 weeks 3–4) and the landing repositioning (week 2) remain, both
+  waiting on the owner's go.
