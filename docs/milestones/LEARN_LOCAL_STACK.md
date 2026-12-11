@@ -186,3 +186,27 @@ cloud variant. Heavy verifies (jest, the compose stack, the smoke) one at a time
    setting is the place to look; not in this packet.
 4. **Emulator env support** is asserted from library documentation, not run here; P1 step 1 decides between D7's zero-change outcome and the
    small factory.
+
+## §2 P1 step 1: the emulator probe (builder's result, recorded by the planner 2026-12-11 21:5xZ) and ruling R1
+
+**Result.** Pub/Sub: Node `@google-cloud/pubsub` 4.11.0 and Python `google-cloud-pubsub` 2.38.0 publish, pull and ack against the emulator,
+cross-language, with `PUBSUB_EMULATOR_HOST` alone (no credentials, empty `HOME`). GCS, Python `google-cloud-storage` 3.9.0: every operation
+works with `STORAGE_EMULATOR_HOST` alone, including the worker's bare `storage.Client()` and resumable uploads, so **the worker repo is not
+touched**. GCS, Node `@google-cloud/storage` 7.22.0: no single `STORAGE_EMULATOR_HOST` value works. Host only (`http://h:4443`): uploads
+pass, `exists`/`download`/`copy` go to `/b/…` and 404. Host plus `/storage/v1`: reads pass, uploads 404 (`/storage/v1/upload/storage/v1/…`).
+`new Storage({ apiEndpoint: 'http://h:4443' })` with the variable **unset**: all six operations pass with no credentials. With the variable
+set as well, reads 404 again (the env variable overrides `apiEndpoint` for reads).
+
+**Ruling R1 (planner; amends D3 and makes D7's factory the plan).**
+- api-service does **not** set `STORAGE_EMULATOR_HOST`. It gets a new variable `GCS_API_ENDPOINT`, set only in compose
+  (`http://gcs-emulator:4443`), unset everywhere else including production.
+- One factory, `src/services/gcp/storageClient.ts` (or the nearest existing home), `createStorageClient(): Storage` returning
+  `new Storage({ projectId, apiEndpoint })` when `GCS_API_ENDPOINT` is set and `new Storage({ projectId })` otherwise. The five call sites
+  (`uploadService`, `documentProcessor`, `contentSourceService`, `transcriptCacheService`, `transcriptMemoryService`) call it; the bare
+  `new Storage()` in `uploadService` gains the `projectId` the others already pass (same credentials path, no behaviour change in production).
+- One unit test: with the variable set the options carry `apiEndpoint`, without it they do not, and `STORAGE_EMULATOR_HOST` is never read by
+  api-service code.
+- The worker keeps `STORAGE_EMULATOR_HOST` (D3 unchanged for it). `PUBSUB_EMULATOR_HOST` stays for both.
+- Production unchanged: the variable is absent from every manifest, so the factory's second branch is the only one that runs there;
+  `kubectl kustomize` stays byte-identical, as the §1.5 bar requires.
+- The planner records this; the builder does not open a docs branch. Proceed.
