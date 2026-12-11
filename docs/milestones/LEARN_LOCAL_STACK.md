@@ -250,3 +250,15 @@ the under-15-minutes bar is measured wherever the lead runs it.
    file the reader needs. Accepted.
 
 **Fixture video:** `f_uwKZIAeM0` (OxfordSparks, CC BY, 139 s); transcript checked in as JSON per R2.
+
+## §4 P1 cleared (2026-12-11 22:14Z)
+
+- Builder head rag-widget `feat/local-stack` @ `68321a2` (one commit off `origin/main` c3cbbbd, 22 named paths). Bar: tsc 0, eslint 0 errors /
+  1100 warnings (= recorded bar), full jest `--maxWorkers=2` 2877 passed / 0 failed / 1 skipped suite, k3s kustomize render byte-identical,
+  gitleaks clean on the range.
+- Reviewer: no blocking finding (static read of every path; production storage defaults unchanged when `GCS_API_ENDPOINT` is absent; seed
+  refuses production; generated key written 0600).
+- **Not run yet, by design:** `docker compose up`, the API image build under `.dockerignore`, `stack-init`, `smoke.sh`. That is P3, run on the
+  lead's machine with the owner present to export `OPENAI_API_KEY` (and optionally `YOUTUBE_API_KEY`) in the shell that starts compose, after
+  the owner frees disk (cold stack 5–6 GB vs 5.6 GB free). The branch is **not merged** until P3 passes.
+- P2 (LEARN-03 `docs/learn/03-run-it-locally.md`) starts now, anchored at `68321a2`.
