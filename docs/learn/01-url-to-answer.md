@@ -219,10 +219,12 @@ from a terminal. Anonymous web calls have a free allowance of 10 per address per
    `start_seconds: 851.3`: the floor from §5.3, the window start from §3.4.
 3. **Open the link.** Paste `locator.url` into a browser. YouTube starts at that second; the snippet's words are what is said next.
 4. **The same thing with a UI.** Open `https://llmexpert.io/talks?q=How+do+teams+run+LLM+inference+on+Kubernetes%3F`. The question runs
-   on arrival; each citation card's timestamp is the same `locator.url`. Add `&conference=kubecon-eu` to restrict the search: that is the
+   on arrival. After the answer streams, five citation cards follow; each has an "Open at m:ss" link whose `href` is that
+   citation's `locator.url`, so a card's timestamp is exactly the `&t=` of step 2. Add `&conference=kubecon-eu` to restrict the search: that is the
    `contentIds` list of §5 at work, resolved from the facet by the Talks adapter.
-5. **The metered entrance.** `POST https://llmexpert.io/v1/search/talks` with the same body and no API key returns the same shape while a
-   small per-address free allowance lasts ([`publicAllowance.ts`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/v1/publicAllowance.ts)), then a 402 whose body is an x402
+5. **The metered entrance.** `POST https://llmexpert.io/v1/search/talks` with the same body and no API key answers while a small
+   per-address free allowance lasts. The `answer` and `citations` fields match the web search's; the envelope differs (`matched`,
+   `session_id` and `usage`, no `allowance`) ([`publicAllowance.ts`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/v1/publicAllowance.ts)), then a 402 whose body is an x402
    `PaymentRequired` document naming the price in USDC. Nothing is charged for reading the 402.
 6. **The ingest half** needs money or a key, so it is not in this list. Its evidence is in the packets: the worker log lines, the
    `transcript_source` on the completion, the sweep's failures and refunds (`T2_P1_DEPLOY_CHECKLIST.md`, `ISSUE_8_STALE_JOB_SWEEP.md`,
