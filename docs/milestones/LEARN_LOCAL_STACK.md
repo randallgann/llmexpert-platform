@@ -210,3 +210,26 @@ set as well, reads 404 again (the env variable overrides `apiEndpoint` for reads
 - Production unchanged: the variable is absent from every manifest, so the factory's second branch is the only one that runs there;
   `kubectl kustomize` stays byte-identical, as the §1.5 bar requires.
 - The planner records this; the builder does not open a docs branch. Proceed.
+
+### Rulings R2–R4 (planner, 2026-12-11 22:0xZ, on the builder's three findings)
+
+**R2 Keys (amends D3 and §1.6.3).** `/v1/quote` and `/v1/transcribe` resolve the URL through the YouTube Data API
+(`src/services/youtube/urlResolver.ts:252`, `config.youtube.apiKey` = `YOUTUBE_API_KEY`), so there are two external keys, not one.
+Ruling: `OPENAI_API_KEY` is **required** (embeddings at import, answers at query); `YOUTUBE_API_KEY` is **optional**. Without it `smoke.sh`
+runs **fixture mode** (D6) by default: `seed:local` also creates one collection, one video row and one job for a fixed video; the smoke
+publishes the results message for the prepared transcript to the emulator and then polls and queries the same `/v1` path. With the key it
+does the real transcribe. Fixture mode is announced on the first line of the smoke output so nobody mistakes it for the live path. The
+fixture video must be under a Creative Commons licence (record its id and licence in §3 when chosen); its transcript is checked in as a
+small JSON, not fetched. `.env.example` carries both variables with one line each saying which is required. A later packet may drop the Data
+API dependency (yt-dlp or oEmbed for metadata); out of scope here, noted for LEARN-03.
+
+**R3 `.dockerignore` (outside §1.4's list: approved).** The build stage's `COPY . .` would put a developer's `.env` and any key file into a
+build-cache layer on a local compose build. Add `.dockerignore` with `.env*`, root-level `/*.json` except `/package.json`,
+`/package-lock.json` and `/tsconfig*.json`, `node_modules`, `dist`, `.local-stack`, `.git`. Confirm `docker build` of the api-service image
+still succeeds (a heavy verify, by the lead's slot) and that `public/` and `src/**` JSON the build needs are not under the root-level rule.
+Production images are unaffected (the final stage copies only build output; webpack has no DefinePlugin reading `.env`).
+
+**R4 Disk (lead's call, flagged).** The cold stack is 5–6 GB of images against 5.8 GB free. Two reductions the builder may take now: the
+slimmer community Pub/Sub emulator image instead of the 1.7 GB `google-cloud-cli` (§1.2 allowed it), and building the chat-copilot image
+once and tagging it rather than rebuilding per `up`. Whether to clear more disk or run the cold-pull bar elsewhere is the lead's decision;
+the under-15-minutes bar is measured wherever the lead runs it.
