@@ -1,0 +1,33 @@
+%% LEARN-03: the local stack, docker compose up at rag-widget feat/local-stack 68321a2. Same services as LEARN-01, two emulators in place of Google Cloud.
+%% Rendered inline in docs/learn/03-run-it-locally.md; this file is the editable source.
+flowchart LR
+    subgraph oneshots[one-shots, exit when done]
+        INIT[stack-init<br/>refuses without OPENAI_API_KEY<br/>creates 5 topics + 5 subscriptions]
+        SEED[local-seed<br/>account, $5 credit, one /v1 key<br/>fixture collection + job]
+    end
+    subgraph emu[in place of Google Cloud]
+        PS[(pubsub-emulator<br/>:8681)]
+        GCS[(gcs-emulator<br/>fake-gcs-server :4443<br/>3 seeded buckets)]
+    end
+    subgraph same[the production services, unchanged images]
+        EDGE[edge nginx :8080] --> GW[apisix :9080]
+        GW -->|forward-auth| API[api-service :3001]
+        GW --> SHIM[mcp-shim :8090]
+        API --> PG[(postgres)]
+        API --> R[(redis)]
+        API --> CC[chat-copilot :3080<br/>OPENAI_API_KEY from your shell]
+        CC --> Q[(qdrant)]
+        W[transcription-worker<br/>captions only, no Replicate]
+    end
+    INIT --> PS
+    INIT -.-> GCS
+    SEED --> PG
+    API -->|publish request| PS
+    PS -->|pull| W
+    W -->|transcript JSON| GCS
+    W -->|progress, results| PS
+    PS -->|pull| API
+    API -->|download gs:// path| GCS
+    API -->|import-content| CC
+    SMOKE[smoke.sh<br/>real: quote, transcribe<br/>fixture: publish the results message] --> EDGE
+    SMOKE -.->|fixture mode| PS
