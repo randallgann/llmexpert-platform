@@ -224,8 +224,8 @@ from a terminal. Anonymous web calls have a free allowance of 10 per address per
    `contentIds` list of §5 at work, resolved from the facet by the Talks adapter.
 5. **The metered entrance.** `POST https://llmexpert.io/v1/search/talks` with the same body and no API key answers while a small
    per-address free allowance lasts. The `answer` and `citations` fields match the web search's; the envelope differs (`matched`,
-   `session_id` and `usage`, no `allowance`) ([`publicAllowance.ts`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/v1/publicAllowance.ts)), then a 402 whose body is an x402
-   `PaymentRequired` document naming the price in USDC. Nothing is charged for reading the 402.
+   `session_id` and `usage`, no `allowance`). The allowance is kept in Redis by [`publicAllowance.ts`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/v1/publicAllowance.ts); once it is spent the call
+   answers 402 with an x402 `PaymentRequired` document naming the price in USDC. Nothing is charged for reading the 402.
 6. **The ingest half** needs money or a key, so it is not in this list. Its evidence is in the packets: the worker log lines, the
    `transcript_source` on the completion, the sweep's failures and refunds (`T2_P1_DEPLOY_CHECKLIST.md`, `ISSUE_8_STALE_JOB_SWEEP.md`,
    `TALKS_COLLECTION_PLAN.md` §10 for how the 488 talks were ingested).
