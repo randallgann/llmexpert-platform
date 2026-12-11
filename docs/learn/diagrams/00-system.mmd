@@ -1,0 +1,55 @@
+%% LLMExpert: what runs in production (rag-widget kubernetes/overlays/k3s at c3cbbbd, 2026-12-11).
+%% Rendered inline in docs/learn/00-tour.md; kept here as the editable source.
+flowchart TB
+    subgraph clients["Clients"]
+        B["Browser: landing, dashboard, /talks"]
+        W["Embedded widget<br/>(a site's visitor)"]
+        A["AI agent (MCP) or any HTTP client"]
+    end
+
+    subgraph vm["One Vultr VM, k3s, namespace rag-widget"]
+        ING["ingress-nginx + cert-manager<br/>llmexpert.io"]
+
+        FE["frontend<br/>Next.js static export in nginx :80"]
+        API["api-service<br/>Express API + React dashboard :3001<br/>migrations run as an init container"]
+        CC["chat-copilot-webapi<br/>.NET Semantic Kernel + Kernel Memory :8080"]
+        WK["youtube-video-transcriptor<br/>Python worker: yt-dlp, captions, Whisper"]
+        GW["apisix-gateway :9080<br/>forward-auth, rate limit, x402 routes"]
+        SHIM["mcp-shim :8090<br/>stateless MCP server, 14 tools"]
+        ETCD[("apisix-etcd")]
+
+        PG[("PostgreSQL 13<br/>users, channels, videos, widgets,<br/>api keys, balances, ledger")]
+        QD[("Qdrant<br/>cc-{userId}-{contextId}-{type}")]
+        RD[("Redis 7<br/>rate windows, spend counters,<br/>quotes, free-tier allowances")]
+    end
+
+    subgraph gcp["Google Cloud"]
+        PS["Pub/Sub<br/>video-processing-requests / -progress / -results"]
+        GCS["Cloud Storage<br/>audio chunks, transcripts"]
+    end
+
+    EXT["OpenAI (chat + embeddings)<br/>Replicate (Whisper)<br/>Auth0 · Stripe · Base USDC facilitator"]
+
+    B --> ING
+    W --> ING
+    A --> ING
+    ING -->|"/"| FE
+    ING -->|"/api, /dashboard, /talks, /api/v1/widget"| API
+    ING -->|"/v1, /mcp, /.well-known/x402"| GW
+    ING -->|"/chat-copilot (SignalR)"| CC
+    GW -->|"/v1 after forward-auth"| API
+    GW -->|"/mcp"| SHIM
+    SHIM -->|"/v1 through the gateway"| GW
+    GW -.-> ETCD
+    API -->|"POST chats/{id}/messages<br/>POST api/memory/import-content"| CC
+    API --> PG
+    API --> RD
+    CC --> QD
+    API -->|"publish requests;<br/>subscribe progress + results"| PS
+    PS -->|"requests-prod-sub"| WK
+    WK -->|"progress, results"| PS
+    WK <--> GCS
+    API -->|"transcript download"| GCS
+    WK -.-> EXT
+    CC -.-> EXT
+    API -.-> EXT
