@@ -35,3 +35,9 @@ push are the owner's actions; the lead prepares the tree and reports.
 
 `gitleaks` and `trufflehog` clean on the final tree; `git grep` for the IP, the home IP and personal emails returns nothing; `clone-repos.sh`
 runs on a fresh machine without SSH access to the private repo and leaves the three public repos cloned.
+
+## Done (owner's word "approved to push and merge. go ahead and flip the repo", 2026-12-11 20:33Z)
+
+- Pushed `main` 724e588..4abcc5c to origin at 20:3xZ; `origin/main == HEAD`.
+- Visibility flipped to **Public** with `gh repo edit --visibility public`; confirmed by `gh repo view`: https://github.com/randallgann/llmexpert-platform
+- Final scans on the pushed tree: gitleaks 521 commits, no leaks; trufflehog 0 verified; no IP, home IP or personal emails in tracked files.
