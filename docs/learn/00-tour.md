@@ -259,7 +259,7 @@ multi-environment and ingress guides, and `KubernetesDeployment.md`; in the work
 repo, `PROJECT_OVERVIEW.md`, `SHARING_STRATEGY.md`, `KNOWLEDGE_CONTEXT_ROADMAP.md` and `docs/PRODUCT_STRATEGY.md`. Pub/Sub topic names in
 `rag-widget/CLAUDE.md` are the non-`-prod` originals; production uses the `-prod` names in `gcp-config.yaml`.
 
-**Planned walkthroughs** ([direction §5](../LEARNING_PLATFORM_DIRECTION.md)): 01 a YouTube URL becomes a timestamped answer; 02 an MCP
+**Planned walkthroughs** ([direction §5](../LEARNING_PLATFORM_DIRECTION.md)): [01 a YouTube URL becomes a timestamped answer](./01-url-to-answer.md) (published); 02 an MCP
 tool call becomes a paid query; 03 deploying to one VM with k3s, and rolling back; 04 running a solo project with an agent team. Each
 expands one section of this tour.
 

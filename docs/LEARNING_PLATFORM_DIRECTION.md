@@ -109,3 +109,7 @@ reads it cold.
   `docs/learn/00-tour.md` + `docs/learn/diagrams/00-system.mmd` (planner 0d648c4, review rework 66a0663, reviewer cleared: 82 anchors
   resolve at the four current repo heads, diagram renders, 2,157 words). In the viewer as the first entry. LEARN-01 packet written, starts
   now.
+- **2026-12-11** **LEARN-01 "A YouTube URL becomes a timestamped answer"** merged: `docs/learn/01-url-to-answer.md` + `diagrams/01-url-to-answer.mmd`
+  (planner 1c72161, rework c3e8ec1/b56f42a, reviewer cleared: 106 anchors resolve, sequence diagram renders, Try-it steps run live without an
+  account, 2,225 words). One review finding was ruled a false positive after the lead's live check (cards render after the answer streams). In
+  the viewer as the second entry; linked from the tour's reading map. Next: LEARN-02, an MCP tool call becomes a metered query (direction §5 week 3).
