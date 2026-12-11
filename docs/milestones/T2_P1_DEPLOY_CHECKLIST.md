@@ -27,7 +27,7 @@ cd /Users/rgann/source/llmexpert-platform/youtube-video-transcriptor
 git checkout feat/t2-captions-worker && git log --oneline -1      # expect 4342ebf
 
 # 1. Keep a rollback tag of the running image on the node (tag today: :optimized)
-ssh root@64.177.115.211 'k3s ctr -n k8s.io images tag llmexpert.local/youtube-video-transcriptor:optimized llmexpert.local/youtube-video-transcriptor:pre-t2p1'
+ssh root@llmexpert.io 'k3s ctr -n k8s.io images tag llmexpert.local/youtube-video-transcriptor:optimized llmexpert.local/youtube-video-transcriptor:pre-t2p1'
 
 # 2. Build (amd64) and push + restart
 docker build --platform linux/amd64 -f Dockerfile.optimized -t llmexpert.local/youtube-video-transcriptor:optimized .

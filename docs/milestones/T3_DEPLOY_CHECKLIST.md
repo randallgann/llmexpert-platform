@@ -39,7 +39,7 @@ sed -i '' 's#REPLACE_WITH_NODE_POD_CIDR#10.42.0.0/24#' kubernetes/overlays/produ
 git commit -am "k3s: APISIX_TRUSTED_INGRESS_CIDR for the single-node cluster"
 
 # 1. Rollback tag of the running (T2) image
-ssh root@64.177.115.211 'k3s ctr -n k8s.io images tag llmexpert.local/api-service:latest llmexpert.local/api-service:pre-t3'
+ssh root@llmexpert.io 'k3s ctr -n k8s.io images tag llmexpert.local/api-service:latest llmexpert.local/api-service:pre-t3'
 
 # 2. Build + push + restart (migration 018 runs in the init container)
 docker build --platform linux/amd64 -t llmexpert.local/api-service:latest .

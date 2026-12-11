@@ -56,7 +56,7 @@ cd /Users/rgann/source/llmexpert-platform/rag-widget
 git checkout release/t2 && git log --oneline -1          # expect e85073b
 
 # 1. Rollback tag of the running (T1) image on the node
-ssh root@64.177.115.211 'k3s ctr -n k8s.io images tag llmexpert.local/api-service:latest llmexpert.local/api-service:pre-t2'
+ssh root@llmexpert.io 'k3s ctr -n k8s.io images tag llmexpert.local/api-service:latest llmexpert.local/api-service:pre-t2'
 
 # 2. Build + push + restart
 docker build --platform linux/amd64 -t llmexpert.local/api-service:latest .

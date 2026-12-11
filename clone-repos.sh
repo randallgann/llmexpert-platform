@@ -16,7 +16,7 @@ REPOS="
 rag-widget|git@github.com:randallgann/rag-widget.git
 chat-copilot|git@github.com:randallgann/rag-widget-chat-copilot.git
 youtube-video-transcriptor|git@github.com:randallgann/video-processing-service.git
-electric-landing-page-template|git@github.com:randallgann/electric-landing-page-template.git
+electric-landing-page-template|git@github.com:randallgann/llmexpert-landing-page.git
 "
 
 # Clone each repo if it doesn't exist
@@ -26,8 +26,11 @@ echo "$REPOS" | while IFS='|' read -r repo url; do
         echo "✓ $repo already exists, skipping..."
     else
         echo "→ Cloning $repo..."
-        git clone "$url" "$repo"
-        echo "✓ $repo cloned successfully"
+        if git clone "$url" "$repo"; then
+            echo "✓ $repo cloned successfully"
+        else
+            echo "✗ $repo not cloned (chat-copilot is private; the rest are public)"
+        fi
     fi
     echo ""
 done

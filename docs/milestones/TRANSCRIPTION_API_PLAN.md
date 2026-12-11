@@ -46,7 +46,7 @@ green without a refresh, (d) the browser console is clean.
 
 ### Environment quick reference
 - Single Vultr VM running k3s: `KUBECONFIG=~/.kube/llmexpert-k3s`, namespace `rag-widget`,
-  SSH `root@64.177.115.211`.
+  SSH `root@llmexpert.io`.
 - Deploy an image: build `--platform linux/amd64 -t llmexpert.local/<svc>:<tag>` (Docker Desktop
   running), then `rag-widget/scripts/production/k3s-push-image.sh llmexpert.local/<svc>:<tag> <deployment>`.
   Transcriptor builds with `-f Dockerfile.optimized` and tag `:optimized`.

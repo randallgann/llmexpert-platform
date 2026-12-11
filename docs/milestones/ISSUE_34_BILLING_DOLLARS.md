@@ -871,7 +871,7 @@ P1+P2 are ready to deploy. Waiting on the owner's word for the deploy and the 02
 
 - Built from `c9c85be` (contains origin/main `4bcc50e`) in a throwaway worktree, `linux/amd64`.
 - Rollback tags on the host: `api-service:pre-issue34` = `sha256:eddde5649946…`, `mcp-shim:pre-issue34` = `sha256:d8f424cf44ff…`.
-- Production DB backup before the backfill: `root@64.177.115.211:/root/backups/pre-issue34.dump` (pg_dump -Fc, 1.9 MB).
+- Production DB backup before the backfill: `root@llmexpert.io:/root/backups/pre-issue34.dump` (pg_dump -Fc, 1.9 MB).
 - Stripe (owner): payments go to the Pineywoods Web account (owner's decision). The live endpoint `https://llmexpert.io/api/webhooks/stripe` had been disabled by Stripe after delivery failures on 2026-05-14 (history no longer available). The owner re-enabled it, confirmed `checkout.session.completed`, rolled the signing secret, and patched `stripe-secret/STRIPE_WEBHOOK_SECRET` from their own terminal.
 - api-service: image imported, scaled 1→0 (old pod gone 13:43:54Z), then 0→1; the init container applied **020** ("Migration 020 applied successfully"); rolled out 13:44:33Z. Downtime about 40 s. Live image `sha256:3b9d9f71b1b0…`.
 - Backfill result, all 8 users, as the validator predicted:

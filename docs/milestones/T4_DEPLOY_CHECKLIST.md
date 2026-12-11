@@ -20,7 +20,7 @@ the server, stays with the owner).
 export KUBECONFIG=~/.kube/llmexpert-k3s
 cd /Users/rgann/source/llmexpert-platform/rag-widget && git log --oneline -1 feat/t4-discovery   # the closed P4 head
 # rollback tags on the node
-ssh root@64.177.115.211 'k3s ctr -n k8s.io images tag --force llmexpert.local/mcp-shim:latest llmexpert.local/mcp-shim:pre-t4 && k3s ctr -n k8s.io images tag --force llmexpert.local/api-service:latest llmexpert.local/api-service:pre-t4'
+ssh root@llmexpert.io 'k3s ctr -n k8s.io images tag --force llmexpert.local/mcp-shim:latest llmexpert.local/mcp-shim:pre-t4 && k3s ctr -n k8s.io images tag --force llmexpert.local/api-service:latest llmexpert.local/api-service:pre-t4'
 # shim image (build from a throwaway worktree at the P4 head; never switch the shared tree)
 docker build --platform linux/amd64 -t llmexpert.local/mcp-shim:latest -f mcp-shim/Dockerfile mcp-shim
 scripts/production/k3s-push-image.sh llmexpert.local/mcp-shim:latest mcp-shim
