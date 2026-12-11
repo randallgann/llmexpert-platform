@@ -204,3 +204,15 @@ Learn section matches its neighbours; no new dependencies.
   the planner's slip. Builder's reading accepted.
 - **Footer path links** (`/docs`, `/changelog`, `/privacy`, `/terms`, `/talks`) are plain `<a>`, not `next/link`, for the reason in §1.1 (a
   static export has no client routes for them). In-page anchors keep `next/link`. Accepted; it is the #53 rule applied consistently.
+
+## §2 Cleared; lead's independent run (2026-12-11 21:5xZ)
+
+- Reviewer: clear at `614e87e` (one commit off `f36c69d`, exactly the ten §1.4 paths; browser proof on the built `out/`: 8 GitHub hrefs 200,
+  demo modal opens, `#pricing` lands on the metered section, no overflow at 390, no page errors).
+- Lead, throwaway worktree at `614e87e`, real `pnpm install --frozen-lockfile`: `tsc --noEmit` **0 errors** (the `final-cta.tsx:25` baseline is
+  gone), `pnpm build` 0. `out/index.html`: the three walkthrough URLs present (5/3/5), "How the API is metered" heading present (split by a
+  gradient span), `href="/talks"` ×4, `/talks?q=` ×4, the three public repo links present; `$49`, `$149`, "free during early access",
+  "Get Early Access", "Start free trial" all 0.
+- Deploy = frontend image from `614e87e`, rollback tag `frontend:pre-learn-landing`. **Waiting on the owner's word.** Open points for the
+  owner (§1.6): "Code" in the nav points at the platform repo (no GitHub org); the $5 sign-up credit is mentioned as a fact in the metered
+  notes.
