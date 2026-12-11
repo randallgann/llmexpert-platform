@@ -221,7 +221,7 @@ none. Nothing here asks you to pay.
 
 1. **Any MCP client.** Add a remote server at `https://llmexpert.io/mcp` (Streamable HTTP; no auth header). In Claude Desktop or Cursor
    that is a `mcpServers` entry with that `url`; with the inspector, `npx @modelcontextprotocol/inspector` and paste the URL. List tools:
-   expect 14, `search_talks` among them. Five descriptions name a price (`query_channel`, `query_collection`, `search_talks` at $0.02 flat, `transcribe` and `add_sources` per billed minute) and `quote` says "Free"; the read-only tools and `add_source` say nothing about price ([`tools.ts`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/mcp-shim/src/tools.ts#L64)). Call `search_talks` with `question`
+   expect 14, `search_talks` among them. Six descriptions say "Charged" with a rate (`query_channel`, `query_collection`, `search_talks` at $0.02 flat; `transcribe`, `add_source` and `add_sources` per billed minute), four say "Free" (`quote`, `create_collection`, `get_status`, `get_transcript`), and the other four reads say nothing about price. The whole table is [`tools.ts`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/mcp-shim/src/tools.ts#L115); `add_source` is at [line 210](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/mcp-shim/src/tools.ts#L210). Call `search_talks` with `question`
    `How do teams run LLM inference on Kubernetes?`. Expect a result whose text is the `/v1` JSON: `answer`, `citations[]` with
    `locator.url …&t=<s>`, `matched: null`, `session_id`, `usage`.
 2. **The same over raw JSON-RPC**, which is what the client did:
