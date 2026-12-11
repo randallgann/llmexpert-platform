@@ -90,3 +90,15 @@ talks corpus (B). That uses everything already built and produces a durable arti
 
 Each walkthrough is a packet with its own bar: code anchors verified at a named commit, a reader can follow it without us, and the reviewer
 reads it cold.
+
+## 6. Owner decisions (2026-12-11 20:25Z, Slack): "both, later, free, yes, written+shorts, keep, keep"
+
+1. Both learn: walkthroughs written for the owner's own study, published for the community as they land.
+2. Local-without-GCP stack: later (weeks 3–4 in §5), not first.
+3. Paid gates: all free. Metering, x402 and billing code stays as teaching material; enforcement off.
+4. `llmexpert-platform` goes public, packets and OpenRig culture included, after the scrub (§5 week 1).
+5. Format: written walkthroughs in the repo plus shorts (TikTok/YouTube), one pattern a week.
+6. Talks product stays as the "what the conferences said" companion.
+7. Name stays LLMExpert.
+
+§5 is now the plan. Week 1 packets: the architecture tour and the go-public scrub.
