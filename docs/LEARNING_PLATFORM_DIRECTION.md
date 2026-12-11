@@ -102,3 +102,10 @@ reads it cold.
 7. Name stays LLMExpert.
 
 §5 is now the plan. Week 1 packets: the architecture tour and the go-public scrub.
+
+## 7. Progress
+
+- **2026-12-11** Repo scrubbed, pushed and made public (`docs/milestones/GO_PUBLIC_PLATFORM_REPO.md`). **LEARN-00 architecture tour** merged:
+  `docs/learn/00-tour.md` + `docs/learn/diagrams/00-system.mmd` (planner 0d648c4, review rework 66a0663, reviewer cleared: 82 anchors
+  resolve at the four current repo heads, diagram renders, 2,157 words). In the viewer as the first entry. LEARN-01 packet written, starts
+  now.

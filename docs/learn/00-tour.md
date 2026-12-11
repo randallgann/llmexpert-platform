@@ -268,12 +268,13 @@ To render this page with its diagram locally: `./diagram-viewer/serve.sh`, then 
 
 ## 4. What it costs to run
 
-Monthly, supplied by the lead from the invoices (the planner does not estimate these):
+Monthly, as of December 2026. The owner pays these personally; only the VM is a fixed line item, the rest are usage-based and small
+at the current traffic.
 
 | Item | What it pays for | USD / month |
 |---|---|---|
-| Vultr VM | the one k3s node, 4 vCPU / 8 GB, and its disk | *lead* |
-| Google Cloud | Pub/Sub, Cloud Storage, Secret Manager | *lead* |
-| Auth0 | dashboard sign-in | *lead* |
-| Replicate | Whisper minutes for uncaptioned videos | *lead* |
-| OpenAI | chat completions and embeddings | *lead* |
+| Vultr VM | the one k3s node (`vc2-4c-8gb`: 4 vCPU, 8 GB, 150 GB disk) | 40 |
+| Google Cloud | Pub/Sub, Cloud Storage, Secret Manager | small, usage-based |
+| Auth0 | dashboard sign-in | small, usage-based |
+| Replicate | Whisper minutes for uncaptioned videos; voice work for the shorts | cents per run |
+| OpenAI | chat completions and embeddings | small, usage-based |
