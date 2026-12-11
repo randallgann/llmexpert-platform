@@ -118,3 +118,8 @@ reads it cold.
   `mcp-shim` tools.ts, Try-it runs keyless, nothing paid, 2,6xx words). §4 states the owner's choice A: gates stay enforced as the live demo.
   Week 3's walkthrough is done; the local-without-GCP stack (direction §5 weeks 3–4) and the landing repositioning (week 2) remain, both
   waiting on the owner's go.
+- **2026-12-11** **LEARN-03 "Run it locally, no cloud account"** merged: `docs/learn/03-run-it-locally.md` (planner a0e1c7b, rework 607f77e,
+  reviewer cleared: 46 anchors at rag-widget `feat/local-stack` 68321a2, 1,855 words). Its status box says the compose run and smoke are not
+  yet executed; P3 (owner-attended) updates it. The code branch is cleared for review but **not merged or pushed** until P3 passes, so the
+  doc's GitHub links to it 404 until then. Landing repositioning: reviewed, lead run passed, waiting on the owner's deploy word.
+  chat-copilot going public: audit done (`GO_PUBLIC_CHAT_COPILOT.md`), waiting on the owner's key rotation and go.

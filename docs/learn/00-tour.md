@@ -260,7 +260,7 @@ repo, `PROJECT_OVERVIEW.md`, `SHARING_STRATEGY.md`, `KNOWLEDGE_CONTEXT_ROADMAP.m
 `rag-widget/CLAUDE.md` are the non-`-prod` originals; production uses the `-prod` names in `gcp-config.yaml`.
 
 **Planned walkthroughs** ([direction §5](../LEARNING_PLATFORM_DIRECTION.md)): [01 a YouTube URL becomes a timestamped answer](./01-url-to-answer.md) (published); [02 an MCP
-tool call becomes a paid query](./02-mcp-call-to-metered-query.md) (published); 03 deploying to one VM with k3s, and rolling back; 04 running a solo project with an agent team. Each
+tool call becomes a paid query](./02-mcp-call-to-metered-query.md) (published); [03 run it locally, no cloud account](./03-run-it-locally.md) (published; the k3s deploy walkthrough follows); 03 deploying to one VM with k3s, and rolling back; 04 running a solo project with an agent team. Each
 expands one section of this tour.
 
 To render this page with its diagram locally: `./diagram-viewer/serve.sh`, then open
