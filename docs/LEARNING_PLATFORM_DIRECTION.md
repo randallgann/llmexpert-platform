@@ -1,0 +1,92 @@
+# New direction: LLMExpert as a learning platform (planning draft)
+
+**Owner (2026-12-11, Slack):** "rather than trying to make a money making thing I want to make it a learning platform … our goal should
+be not to monetize but to teach … position this platform as something that will help me learn as a professional software developer and
+I can share with the community to help them learn these technologies as well."
+
+**Status:** draft for the owner's decisions (§4). Nothing below is built or changed yet.
+
+## 1. What we actually have to teach
+
+The honest inventory, from the repos as they stand on 2026-12-11:
+
+| Area | What is real and running | Where it lives |
+|---|---|---|
+| Cloud hosting | Single-VM k3s, ingress-nginx, cert-manager, Kustomize overlays (production, k3s), image push without a registry, rollback tags, a recorded deploy per change | `rag-widget/kubernetes/`, `scripts/production/`, 49 milestone packets with deploy checklists |
+| Service segregation | 5 services: Express API + dashboard, .NET Semantic Kernel chat, Python transcription worker, Next.js static landing, APISIX gateway + MCP shim; Postgres, Qdrant, Redis; Pub/Sub + GCS between them | `rag-widget`, `chat-copilot`, `video-processing-service`, `llmexpert-landing-page` |
+| RAG | Ingest (yt-dlp, Whisper, chunking, embeddings), Qdrant collections with a strict name resolver, citations with timestamps, public collections, a 488-talk corpus | `rag-widget/src/services`, `chat-copilot`, `SK_QDRANT_DATA_FLOW.md`, `WIDGETS_VS_CHANNELS.md` |
+| AI integration | Semantic Kernel, Kernel Memory, an MCP server over a versioned REST API, agent-facing `/v1` with scopes and rate limits | `mcp-shim/`, `openapi/openapi-v1.yaml`, `M4_MCP_SHIM` |
+| API product patterns | API keys, scopes, prepaid balance, repricing, x402 USDC pay-per-call on Base, Stripe test mode, APISIX 429 pregate | `TRANSCRIPTION_API_PLAN.md`, T1–T4 packets, ISSUE_16, ISSUE_34 |
+| Auth | Auth0 PKCE, authenticated fetch passthrough, websocket scoping | `docs/PKCEImplementation.md`, ISSUE_6 |
+| Process | A planner/builder/reviewer agent team with written packets, bars, rulings and deploy records for every change since October | `docs/milestones/`, `CLAUDE.local.md` |
+
+Two things stand out. First, the richest teaching material is **not** the code, it is the paper trail: 49 packets that show how each change was
+specified, built, verified and shipped. Nobody publishes that. Second, the corpus we already serve, 488 conference talks about cloud, Kubernetes,
+AI engineering and RAG, is **about the same technologies the platform is built with**. The product can be its own study guide.
+
+## 2. Three ways to read "learning platform"
+
+**A. The open production system (the code is the curriculum).** Position the repos as a real, running system you can read end to end:
+an architecture tour, "follow one request" walkthroughs (a YouTube URL becomes a timestamped answer; an MCP tool call becomes a paid query),
+ADRs for the decisions already made, and the packets as worked examples. Learners read, run it locally, and change it.
+
+**B. The product as the study tool (the content is the curriculum).** Keep the Talks search and the channel RAG, aim them at learning:
+curated collections per topic (Kubernetes, RAG, agents), "ask the talks" as the way to study a technology, your own notes as a collection.
+The code stays mostly as it is.
+
+**C. Learn in public (the journey is the curriculum).** You study one pattern a week on the live system, write or record what you learned,
+link to the exact code and the exact talk. The TikTok series, a blog, GitHub Discussions. The repos are the reference, the posts are the
+product.
+
+These are not exclusive. The recommendation is **A as the spine, C as the cadence, B as the live example**: every week one pattern gets a
+written walkthrough in the repo (A), a short post or video pointing at it (C), and a "what the conferences said about this" link from the
+talks corpus (B). That uses everything already built and produces a durable artifact each week.
+
+## 3. What changes if we go that way
+
+- **Positioning.** llmexpert.io stops selling "AI chat widget" and "pay per call" and says what it is: a production RAG platform you can
+  read, run and learn from. Landing page rewritten around the tour, not pricing.
+- **Monetization code stays as teaching material, not as a gate.** x402, prepaid balances, API keys and APISIX rate limits are some of the
+  best material we have ("how to meter and bill an API", "micropayments for agents"). Decision needed on whether any paid gate stays on.
+- **The platform repo goes public** (currently private). It holds the plans, packets, contracts and deploy records, which is the part
+  worth reading. Needs the same scrub the three service repos got on 12-10/11 (secrets, emails, the server IP, internal folders), plus a
+  decision on `CLAUDE.local.md` and the OpenRig culture file (either published as "how the agent team works" or kept out).
+- **Runnable locally.** For "run it" to be true we need one `docker compose up` (or a k3d script) that brings up Postgres, Qdrant, Redis, the
+  API, the chat service and the worker. The blocker is GCP Pub/Sub and GCS between services. Options: the Pub/Sub emulator, or a small
+  local-queue adapter. This is the one real engineering project in the plan and should be the first packet.
+- **Docs reshaped, not rewritten.** `rag-widget/docs` has 76 files, many describing earlier versions (GKE, Minikube, the old VKE). A curated
+  `docs/learn/` index with the tour, the walkthroughs and the ADRs, and the rest marked historical.
+- **Cost.** Teaching does not need the VM to shrink, but it should stop needing Auth0, Stripe and GCP for a reader. Keep the live site as the
+  reference deployment while the local path exists; revisit the $40/mo VM and GCP spend after.
+- **The agent-team process becomes a topic.** The packet format, bars, rulings and deploy records are a reproducible way to run a solo
+  project with agents. That is a learning track of its own, and the one nobody else can offer.
+
+## 4. Decisions only the owner can make
+
+1. **Who learns first.** You, by studying your own system one pattern a week, or the community, by reading a finished tour? This sets
+   whether we start with walkthroughs (for you) or with a polished landing and index (for them).
+2. **Must it run locally?** If yes, the Pub/Sub replacement is the first packet and a month of work. If "read and watch" is enough for now,
+   it moves later.
+3. **Paid gates.** Switch everything to free (keep the code, drop the enforcement), or keep x402 live as a working demo of agent
+   micropayments?
+4. **Make `llmexpert-platform` public?** Including packets, `CLAUDE.local.md` and the OpenRig culture, or packets only?
+5. **Format and cadence.** Written walkthroughs in the repo, TikTok/YouTube shorts, a longer blog, or all three? How many hours a week?
+6. **Keep the Talks product?** As the "ask the conferences" companion to each walkthrough (recommended), or retire it?
+7. **Name.** LLMExpert reads as a vendor. Keep it, or rename the learning track (the domain can stay).
+
+## 5. First six weeks, if the answers are roughly "both, yes later, free, yes, written + shorts, keep, keep"
+
+| Week | Deliverable | Who |
+|---|---|---|
+| 1 | Architecture tour (`docs/learn/00-tour.md`): the request paths, one diagram per service boundary, links into code | lead + planner |
+| 1 | Platform repo scrub and go-public checklist (same bar as the service repos) | lead, owner flips visibility |
+| 2 | Walkthrough 1: "A YouTube URL becomes a timestamped answer" (ingest → chunks → Qdrant → citation) | planner writes, builder adds code anchors |
+| 2 | Landing page: hero and nav say "read, run, learn"; pricing section becomes "how the API is metered" | builder (landing repo) |
+| 3 | Walkthrough 2: "An MCP tool call becomes a paid query" (gateway, scopes, balance, x402) | planner + builder |
+| 3–4 | Packet: local stack without GCP (Pub/Sub emulator or queue adapter), `docker compose up` to a working chat | builder + reviewer |
+| 5 | Walkthrough 3: "Deploying to one VM with k3s, and rolling back" from the deploy records | lead |
+| 6 | Walkthrough 4: "Running a solo project with an agent team": packets, bars, rulings, with three real packets as examples | lead |
+| each week | One short (TikTok/YouTube) per walkthrough, "what the conferences said" link from the talks corpus | owner + lead |
+
+Each walkthrough is a packet with its own bar: code anchors verified at a named commit, a reader can follow it without us, and the reviewer
+reads it cold.
