@@ -12,36 +12,48 @@ and the live checks in §6 were run that day without paying anything.
 sequenceDiagram
     autonumber
     participant A as MCP client (agent)
-    participant ING as ingress-nginx
-    participant GW as apisix-gateway
+    participant GW as apisix-gateway (behind ingress-nginx)
     participant S as mcp-shim
     participant API as api-service (/v1)
     participant R as Redis
     participant PG as PostgreSQL
+    participant F as x402 facilitator (Base)
     participant CC as chat-copilot + Qdrant
 
-    A->>ING: POST /mcp tools/call search_talks (Authorization Bearer llm_live_... or none)
-    ING->>GW: /mcp
+    A->>GW: POST /mcp tools/call search_talks (Authorization Bearer llm_live_... or none)
     GW->>GW: route by bearer, 1200/min keyed or 60/min keyless per address, real-ip
     GW->>S: proxy
     S->>GW: POST /v1/search/talks, X-API-Key from the bearer, X-Forwarded-For kept
     alt keyed
         GW->>API: forward-auth GET /internal/v1/authenticate
-        API->>PG: key lookup by id, sha256 secret compared in constant time
+        API->>PG: key by id, sha256 secret compared in constant time
         API->>R: v1:rl window, v1:spendusd pre-gate, free unit left?
-        API-->>GW: 204 + X-LLM-* principal headers, or 401/402/403/429 relayed to the client
+        API-->>GW: 204 + X-LLM-* headers (a 401, 402, 403 or 429 is relayed to the client and no query runs)
         GW->>API: POST /v1/search/talks + X-Gateway-Secret + X-LLM-*
-    else keyless
+        Note over API,PG: payer for this answer is the key owner, $0.02 under the owner row lock, or a free unit
+    else keyless, a free unit left
         GW->>API: x402 route, 10/min per address, X-LLM-Auth-Mode x402, no forward-auth
-        API->>R: free unit (3 per address, 500 global per day)?
-        API-->>GW: 402 PAYMENT-REQUIRED when none left (observe, do not pay)
+        API->>R: consume one unit (3 per address, 500 global, per day)
+        Note over API,R: payer for this answer is nobody, the unit was spent up front
+    else keyless, no free unit, no PAYMENT-SIGNATURE
+        GW->>API: x402 route
+        API-->>S: 402 PAYMENT-REQUIRED, price discovery, no query runs
+        S-->>A: isError result with the x402 document as structuredContent, this attempt ends here
+        A->>A: sign a USDC transfer authorization for the amount (not done in this walkthrough)
+        A->>GW: new tools/call with _meta x402/payment, the shim sends it as PAYMENT-SIGNATURE
+        GW->>API: x402 route
+        API->>F: verify the payment
+        API->>PG: nonce row written as verified, claimed before settle
+        API->>F: settle, USDC moves on Base
+        API->>PG: verified to settled plus a credit to the payer's shadow wallet, one transaction
+        Note over API,PG: payer for this answer is the shadow wallet just credited
     end
     API->>API: prepare, authorize, resolve filters to video ids
     API->>CC: POST chats/{id}/messages + contentIds
     CC-->>API: answer + citations
-    API->>PG: debit $0.02 under the owner row lock, or free, then a collection_query_events row
+    API->>PG: the debit named above, then a collection_query_events row
     API-->>S: 200 {answer, citations, matched, session_id, usage}
-    S-->>A: tool result (text + structuredContent), a 402 becomes isError with the x402 document
+    S-->>A: tool result (text + structuredContent)
 ```
 
 ## 1. The tool call
@@ -140,10 +152,7 @@ thrown.
 
 ## 4. The free path and the paid path
 
-**Live as of 2026-12-11, confirmed by the lead from the cluster:** every gate below is enforced. The owner's December decision
-([direction §6](../LEARNING_PLATFORM_DIRECTION.md)) makes the platform free, but it is recorded, not implemented; the owner is choosing
-between leaving the gates on, switching them all off, or keeping x402 only on `/v1/transcribe`, and a follow-up packet will carry that
-change. Read this section as what the code does today and as the catalogue of what "free" will switch off.
+**Live as of 2026-12-11, confirmed by the lead from the cluster:** every gate below is enforced. The owner's December decision ([direction §6](../LEARNING_PLATFORM_DIRECTION.md)) makes the platform free, and on 2026-12-11 the owner chose to leave these gates on: they are the live demonstration of the metering and payment code, not a revenue plan. Read this section as what the code does today, and what any later "switch it off" packet would have to touch.
 
 **Free allowances.** Two separate counters in Redis, both per UTC day. The Talks web page gives an anonymous visitor 10 queries per
 address and 1,000 globally (`PUBLIC_FREE_QUERIES_WEB_PER_IP_DAY`, `_GLOBAL_DAY`,
@@ -212,7 +221,7 @@ none. Nothing here asks you to pay.
 
 1. **Any MCP client.** Add a remote server at `https://llmexpert.io/mcp` (Streamable HTTP; no auth header). In Claude Desktop or Cursor
    that is a `mcpServers` entry with that `url`; with the inspector, `npx @modelcontextprotocol/inspector` and paste the URL. List tools:
-   expect 14, `search_talks` among them, each description naming its price. Call `search_talks` with `question`
+   expect 14, `search_talks` among them. Five descriptions name a price (`query_channel`, `query_collection`, `search_talks` at $0.02 flat, `transcribe` and `add_sources` per billed minute) and `quote` says "Free"; the read-only tools and `add_source` say nothing about price ([`tools.ts`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/mcp-shim/src/tools.ts#L64)). Call `search_talks` with `question`
    `How do teams run LLM inference on Kubernetes?`. Expect a result whose text is the `/v1` JSON: `answer`, `citations[]` with
    `locator.url …&t=<s>`, `matched: null`, `session_id`, `usage`.
 2. **The same over raw JSON-RPC**, which is what the client did:

@@ -3,33 +3,45 @@
 sequenceDiagram
     autonumber
     participant A as MCP client (agent)
-    participant ING as ingress-nginx
-    participant GW as apisix-gateway
+    participant GW as apisix-gateway (behind ingress-nginx)
     participant S as mcp-shim
     participant API as api-service (/v1)
     participant R as Redis
     participant PG as PostgreSQL
+    participant F as x402 facilitator (Base)
     participant CC as chat-copilot + Qdrant
 
-    A->>ING: POST /mcp tools/call search_talks (Authorization Bearer llm_live_... or none)
-    ING->>GW: /mcp
+    A->>GW: POST /mcp tools/call search_talks (Authorization Bearer llm_live_... or none)
     GW->>GW: route by bearer, 1200/min keyed or 60/min keyless per address, real-ip
     GW->>S: proxy
     S->>GW: POST /v1/search/talks, X-API-Key from the bearer, X-Forwarded-For kept
     alt keyed
         GW->>API: forward-auth GET /internal/v1/authenticate
-        API->>PG: key lookup by id, sha256 secret compared in constant time
+        API->>PG: key by id, sha256 secret compared in constant time
         API->>R: v1:rl window, v1:spendusd pre-gate, free unit left?
-        API-->>GW: 204 + X-LLM-* principal headers, or 401/402/403/429 relayed to the client
+        API-->>GW: 204 + X-LLM-* headers (a 401, 402, 403 or 429 is relayed to the client and no query runs)
         GW->>API: POST /v1/search/talks + X-Gateway-Secret + X-LLM-*
-    else keyless
+        Note over API,PG: payer for this answer is the key owner, $0.02 under the owner row lock, or a free unit
+    else keyless, a free unit left
         GW->>API: x402 route, 10/min per address, X-LLM-Auth-Mode x402, no forward-auth
-        API->>R: free unit (3 per address, 500 global per day)?
-        API-->>GW: 402 PAYMENT-REQUIRED when none left (observe, do not pay)
+        API->>R: consume one unit (3 per address, 500 global, per day)
+        Note over API,R: payer for this answer is nobody, the unit was spent up front
+    else keyless, no free unit, no PAYMENT-SIGNATURE
+        GW->>API: x402 route
+        API-->>S: 402 PAYMENT-REQUIRED, price discovery, no query runs
+        S-->>A: isError result with the x402 document as structuredContent, this attempt ends here
+        A->>A: sign a USDC transfer authorization for the amount (not done in this walkthrough)
+        A->>GW: new tools/call with _meta x402/payment, the shim sends it as PAYMENT-SIGNATURE
+        GW->>API: x402 route
+        API->>F: verify the payment
+        API->>PG: nonce row written as verified, claimed before settle
+        API->>F: settle, USDC moves on Base
+        API->>PG: verified to settled plus a credit to the payer's shadow wallet, one transaction
+        Note over API,PG: payer for this answer is the shadow wallet just credited
     end
     API->>API: prepare, authorize, resolve filters to video ids
     API->>CC: POST chats/{id}/messages + contentIds
     CC-->>API: answer + citations
-    API->>PG: debit $0.02 under the owner row lock, or free, then a collection_query_events row
+    API->>PG: the debit named above, then a collection_query_events row
     API-->>S: 200 {answer, citations, matched, session_id, usage}
-    S-->>A: tool result (text + structuredContent), a 402 becomes isError with the x402 document
+    S-->>A: tool result (text + structuredContent)
