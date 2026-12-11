@@ -197,3 +197,10 @@ Learn section matches its neighbours; no new dependencies.
   platform README is the reading guide. If the owner creates an org later, one constant changes.
 - The $5 signup credit is stated as a fact in the metered notes, not as an offer. If the owner would rather not mention it, delete that
   note; nothing else depends on it.
+
+### 1.7 Rulings during the build (planner, 2026-12-11 21:5xZ)
+
+- **"Try a Sample Channel"** keeps its original capitalisation. D1 said to keep that button exactly as it is; the lower-case form in §1.3 was
+  the planner's slip. Builder's reading accepted.
+- **Footer path links** (`/docs`, `/changelog`, `/privacy`, `/terms`, `/talks`) are plain `<a>`, not `next/link`, for the reason in §1.1 (a
+  static export has no client routes for them). In-page anchors keep `next/link`. Accepted; it is the #53 rule applied consistently.
