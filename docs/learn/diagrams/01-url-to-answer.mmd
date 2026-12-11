@@ -1,0 +1,32 @@
+%% LEARN-01: a YouTube URL becomes a timestamped answer. Heads: rag-widget c3cbbbd, worker f1f775e, chat-copilot 62c9466.
+%% Rendered inline in docs/learn/01-url-to-answer.md; this file is the editable source.
+sequenceDiagram
+    autonumber
+    participant D as Dashboard (browser)
+    participant API as api-service
+    participant PG as PostgreSQL
+    participant PS as Pub/Sub
+    participant W as transcriptor worker
+    participant GCS as Cloud Storage
+    participant CC as chat-copilot-webapi
+    participant Q as Qdrant
+    participant V as Widget / Talks page
+
+    D->>API: POST /api/channels {channel URL}
+    API->>PG: channels row + videos rows (YouTube Data API list)
+    D->>API: POST /api/channels/{id}/quote, then /process {videoIds, quote_id}
+    API->>PG: ingest_jobs row, debit balance (row lock)
+    API->>PS: publish video-processing-requests (one message per video)
+    PS-->>W: streaming pull (requests-prod-sub)
+    W->>W: captions first, else yt-dlp audio, 5-min chunks, Whisper on Replicate
+    W->>GCS: transcript JSON (60-second windows)
+    W->>PS: progress, then completion result
+    PS-->>API: progress to videos.processing_status, WebSocket to dashboard
+    PS-->>API: result to download transcript from GCS
+    API->>CC: POST api/memory/import-content {userId, channelId, segments[]}
+    CC->>Q: one document per segment: embed (OpenAI) + upsert into cc-{userId}-{contextId}-default
+    V->>API: question (widget message or POST /api/public/search/talks)
+    API->>CC: POST chats/{id}/messages (+ contentIds restriction)
+    CC->>Q: cosine search, minRelevance 0.3, tags start_time/end_time
+    CC-->>API: answer + citations (link, snippet, StartSeconds)
+    API-->>V: answer + sources[].locator.url = watch?v=ID&t=floor(start)
