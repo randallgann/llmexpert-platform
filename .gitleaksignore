@@ -1,0 +1,2 @@
+# gitleaks false positive: prose in the published culture file ("API keys, registry/publishing tokens: never in the repo")
+df2e451b8fa34825392b0c7efebfcd9f74c9d12d:docs/HOW_THE_AGENT_TEAM_WORKS.md:generic-api-key:54

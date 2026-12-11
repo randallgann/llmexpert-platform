@@ -5,7 +5,7 @@ push are the owner's actions; the lead prepares the tree and reports.
 
 ## Audit (lead, 2026-12-11, read-only on main @ 3bd55e3)
 
-- `gitleaks git . --redact`: 518 commits, **no leaks**. `trufflehog git --only-verified`: **0 verified findings**.
+- `gitleaks git . --redact`: 520 commits, **no leaks** (one false positive on the prose of the published culture file, fingerprinted in `.gitleaksignore`). `trufflehog git --only-verified`: **0 verified findings**.
 - Personal emails in tracked files: none (only `git@github.com`, `user@example.com`, `support@smithery.ai`).
 - Server IP: 7 tracked lines in 6 milestone docs, and 6 historical commits. DNS for `llmexpert.io` already resolves to that address, so the
   IP is public knowledge; the tracked lines are replaced (hostname or `<server-ip>`), **history is not rewritten for it**. Owner may
