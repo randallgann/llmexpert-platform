@@ -71,8 +71,9 @@ the landing page, and the image pull is not free on a small disk.
 
 ## 2. What starts
 
-Fourteen services in one file ([`docker-compose.yml`](https://github.com/randallgann/rag-widget/blob/68321a2b99104862fd8086889be20e141331ce31/docker-compose.yml)). Eleven are the production images or their local builds,
-unchanged; two stand in for Google Cloud; two run once and exit.
+Fifteen services in one file ([`docker-compose.yml`](https://github.com/randallgann/rag-widget/blob/68321a2b99104862fd8086889be20e141331ce31/docker-compose.yml)), plus the marketing site behind its profile. Ten are the
+production images or their local builds, unchanged; two stand in for Google Cloud; three run once and exit (`stack-init`, `local-seed`, and
+`apisix-configure`, which was already a one-shot in walkthrough 02).
 
 | Container | What it is | Where |
 |---|---|---|
@@ -84,7 +85,8 @@ unchanged; two stand in for Google Cloud; two run once and exit.
 | `transcription-worker` | the Python worker, captions only | [line 149](https://github.com/randallgann/rag-widget/blob/68321a2b99104862fd8086889be20e141331ce31/docker-compose.yml#L149) |
 | `chat-copilot-webapi` | the chat service, your OpenAI key from the shell, no Secret Manager | [line 176](https://github.com/randallgann/rag-widget/blob/68321a2b99104862fd8086889be20e141331ce31/docker-compose.yml#L176) |
 | `postgres`, `qdrant`, `redis` | the stores | lines 196–245 |
-| `apisix-etcd`, `apisix`, `apisix-configure`, `mcp-shim-svc`, `edge` | the gateway path from walkthrough 02, verbatim | lines 252–324 |
+| `apisix-etcd`, `apisix`, `apisix-configure` (one-shot), `mcp-shim-svc`, `edge` | the gateway path from walkthrough 02, verbatim | lines 252–324 |
+| `frontend` | the landing page, only with `--profile landing` | [line 328](https://github.com/randallgann/rag-widget/blob/68321a2b99104862fd8086889be20e141331ce31/docker-compose.yml#L328) |
 
 Two images come from sibling checkouts today (`WORKER_SRC`, `CHAT_COPILOT_SRC`; [lines 148–179](https://github.com/randallgann/rag-widget/blob/68321a2b99104862fd8086889be20e141331ce31/docker-compose.yml#L148-L179)) or from
 published images once the owner approves publishing them (`WORKER_IMAGE`, `CHAT_COPILOT_IMAGE`). The chat service's repo is private, so
