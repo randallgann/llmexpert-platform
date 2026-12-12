@@ -1,0 +1,27 @@
+flowchart LR
+    OWNER((the owner<br/>one human))
+    subgraph rig[four seats, one queue]
+        LEAD[lead<br/>writes the packet, merges,<br/>deploys on the owner's word]
+        PLAN[planner<br/>facts, decisions, rulings,<br/>the walkthroughs]
+        BUILD[builder<br/>the branch, the bar]
+        REV[reviewer<br/>reads cold, opens every anchor,<br/>runs Try-it]
+    end
+    subgraph gates[hard stops: the human only]
+        PUSH{{git push / PR}}
+        DEPLOY{{kubectl / image to the node}}
+        SECRET{{Secrets}}
+        MONEY{{payments / paid ingest}}
+    end
+    WORLD[(the public site,<br/>the public repos)]
+    OWNER -- "owner's word, decisions" --> LEAD
+    LEAD -- packet --> PLAN
+    PLAN -- plan + rulings --> BUILD
+    BUILD -- "head + bar numbers" --> REV
+    REV -- "clear / findings" --> LEAD
+    REV -. rework .-> BUILD
+    BUILD -. "question" .-> PLAN
+    LEAD -- "the record, §n in the packet" --> LEAD
+    LEAD --> PUSH --> WORLD
+    LEAD --> DEPLOY --> WORLD
+    OWNER --> SECRET --> WORLD
+    OWNER --> MONEY --> WORLD
