@@ -138,4 +138,7 @@ reads it cold.
   done, the row had been left open; closed with a handoff target. Also: the LEARN-05 packet mis-described ruling R2 as a lead-vs-planner
   overruling; it was a one-key premise (lead Outcome 1, planner D3) the builder found wrong. The planner wrote LEARN-05 to the record and
   not to the packet, which is the rule.
+- **2026-12-12 — LEARN-05 published:** `docs/learn/05-solo-project-agent-team.md` + `diagrams/05-flow.mmd`. Planner c661d9e, rework 6d816dc,
+  cleared, lead merge. 48 anchors into this repo at 5c7be34. The planner wrote to the record over four unsupported packet asks (see the
+  incident record above). This completes the six-week plan's five written walkthroughs in two days; the shorts are the owner's cadence.
 
