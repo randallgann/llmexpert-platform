@@ -256,8 +256,8 @@ Everything here runs on a laptop with `git`, `kubectl` (which bundles kustomize)
 
 ## 8. Where to read next
 
-- [03 Run it locally, without a cloud account](./03-run-it-locally.md): the same nine services as a `docker compose up`, with emulators
-  standing in for Google Cloud.
+- [03 Run it locally, without a cloud account](./03-run-it-locally.md): the same platform as a `docker compose up`, fifteen compose
+  services because the emulators and one-shots are containers too, with emulators standing in for Google Cloud.
 - The deploy records themselves, newest first: [`LEARN_LANDING_REPOSITION.md`](../milestones/LEARN_LANDING_REPOSITION.md),
   [`T4_DEPLOY_CHECKLIST.md`](../milestones/T4_DEPLOY_CHECKLIST.md), [`T3_DEPLOY_CHECKLIST.md`](../milestones/T3_DEPLOY_CHECKLIST.md),
   [`T2_DEPLOY_CHECKLIST.md`](../milestones/T2_DEPLOY_CHECKLIST.md), [`T2_P1_DEPLOY_CHECKLIST.md`](../milestones/T2_P1_DEPLOY_CHECKLIST.md).
