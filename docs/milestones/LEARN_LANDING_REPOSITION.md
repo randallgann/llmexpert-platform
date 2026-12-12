@@ -216,3 +216,22 @@ Learn section matches its neighbours; no new dependencies.
 - Deploy = frontend image from `614e87e`, rollback tag `frontend:pre-learn-landing`. **Waiting on the owner's word.** Open points for the
   owner (§1.6): "Code" in the nav points at the platform repo (no GitHub org); the $5 sign-up credit is mentioned as a fact in the metered
   notes.
+
+## §3 Deployed (lead, 2026-12-12)
+
+Owner's word: "deploy landing" (Slack, 2026-12-12 19:18Z). Owner did not veto the two §1.6 copy points, so both shipped.
+
+- Image: `llmexpert.local/frontend:latest` built `--platform linux/amd64` from landing `614e87e` (Docker 29.7.2), digest `sha256:0127e31e0362…`.
+  Local smoke on the image before push: three `docs/learn/0N` links present, "How the API is metered" present, "Get Early Access" and
+  "Start free trial" at 0.
+- Rollback tag on the node: `frontend:pre-learn-landing` = `sha256:8af944aa046d…` (the pre-deploy `latest`).
+- Push: `k3s-push-image.sh llmexpert.local/frontend:latest frontend`; rollout complete; pod `frontend-86cf54895c-h5frw` Running.
+- Live check: `https://llmexpert.io/` title is "llmexpert.io — an open, running RAG platform to read, run and learn from", three
+  walkthrough links present, "Get Early Access" at 0; `/` and `/talks` 200, `/docs` 301 (unchanged). `/developers` was never a
+  route (the section lives on the index page).
+- Landing repo: `master` fast-forwarded to `614e87e` and pushed to `origin` so the public repo matches the live site.
+- Local Docker cleanup: built tags removed, builder prune reclaimed 890.7 MB. A stray dev container `rag-widget-api-service-1`
+  auto-started with Docker Desktop again; stopped and set `--restart=no`.
+
+Rollback: `ssh root@llmexpert.io 'k3s ctr -n k8s.io images tag llmexpert.local/frontend:pre-learn-landing llmexpert.local/frontend:latest'`
+then `kubectl -n rag-widget rollout restart deployment/frontend`.

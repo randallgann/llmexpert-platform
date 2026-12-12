@@ -123,3 +123,7 @@ reads it cold.
   yet executed; P3 (owner-attended) updates it. The code branch is cleared for review but **not merged or pushed** until P3 passes, so the
   doc's GitHub links to it 404 until then. Landing repositioning: reviewed, lead run passed, waiting on the owner's deploy word.
   chat-copilot going public: audit done (`GO_PUBLIC_CHAT_COPILOT.md`), waiting on the owner's key rotation and go.
+- **2026-12-12 — Landing repositioned, live.** Owner said "deploy landing"; frontend from landing `614e87e` deployed with rollback
+  tag `frontend:pre-learn-landing`; landing `master` pushed to match. Record: `docs/milestones/LEARN_LANDING_REPOSITION.md` §3.
+  Owner also decided: local-stack P3 run waits until they say they are ready; TikTok renders wait (owner wants to try a new OpenAI
+  model for them, groundwork requested); agent seats stay on the Mac, no separate VM.
