@@ -127,3 +127,7 @@ reads it cold.
   tag `frontend:pre-learn-landing`; landing `master` pushed to match. Record: `docs/milestones/LEARN_LANDING_REPOSITION.md` §3.
   Owner also decided: local-stack P3 run waits until they say they are ready; TikTok renders wait (owner wants to try a new OpenAI
   model for them, groundwork requested); agent seats stay on the Mac, no separate VM.
+- **2026-12-12 — LEARN-04 published:** `docs/learn/04-deploy-one-vm-k3s.md` + `diagrams/04-deploy.mmd`. Planner 07b1603, reviewer rework
+  51b1272 (LEARN-03 service count), cleared, lead merge. 49 anchors at rag-widget `c3cbbbd`; §5 states plainly that the rollback has never
+  yet been run (the lead's packet had claimed otherwise; corrected 67e88db). Next: LEARN-05, the agent-team walkthrough.
+
