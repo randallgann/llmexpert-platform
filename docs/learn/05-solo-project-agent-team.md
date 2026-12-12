@@ -54,8 +54,7 @@ to be in a file or a queue row, not in the conversation. "A message informs; wor
 
 The **hard stops** are drawn in the diagram as gates on the edges that leave the team. Pushing to any remote, any deploy, applying a
 migration to a real database, spending money, secrets, and any outward-facing publication are things the agents park and wait for the
-human on ([culture, Hard stops](https://github.com/randallgann/llmexpert-platform/blob/5c7be341bd2e05e4f19a9ecf4028919fb02a948c/docs/HOW_THE_AGENT_TEAM_WORKS.md#L48-L58)). Everything inside the team is reversible by `git`; everything crossing those gates is not,
-and so it is the human's.
+human on ([culture, Hard stops](https://github.com/randallgann/llmexpert-platform/blob/5c7be341bd2e05e4f19a9ecf4028919fb02a948c/docs/HOW_THE_AGENT_TEAM_WORKS.md#L48-L58)). Inside the team, the code and document changes are branches and commits, reversible by `git`; what crosses those gates changes external state (a public repository, the running site, a ledger, a cluster Secret), and so it is the human's.
 
 ## 2. A packet
 
@@ -121,9 +120,8 @@ that variable. Ruling R1 "amends D3": the API service never sets it, a compose-o
 byte-identical ([§2, R1](https://github.com/randallgann/llmexpert-platform/blob/5c7be341bd2e05e4f19a9ecf4028919fb02a948c/docs/milestones/LEARN_LOCAL_STACK.md#L200-L212)). The planner's own decision was wrong; the probe, not an argument, settled it.
 
 **R2: the plan had one external key; there were two.** The packet's outcome had said no GPU or paid transcription key would be needed for
-the demo video, and the planner's D3 had declared "The OpenAI key is the one external dependency" ([D3](https://github.com/randallgann/llmexpert-platform/blob/5c7be341bd2e05e4f19a9ecf4028919fb02a948c/docs/milestones/LEARN_LOCAL_STACK.md#L139-L141)). The builder found
-that the quote and transcribe path resolves a URL through the YouTube Data API, so a second key was needed or the smoke would fail at its
-first step. R2 rules the OpenAI key required and the YouTube key optional, with a **fixture mode** as the default when it is absent, and
+the demo video, and the planner's D3 had declared the model provider's key to be "the one external dependency" ([D3](https://github.com/randallgann/llmexpert-platform/blob/5c7be341bd2e05e4f19a9ecf4028919fb02a948c/docs/milestones/LEARN_LOCAL_STACK.md#L139-L141)). The builder found
+that the quote and transcribe path resolves a video URL through the video platform's metadata API, so a second credential was needed or the smoke would fail at its first step. R2 rules the model provider's key required and the metadata API credential optional, with a **fixture mode** as the default when it is absent, and
 names the constraints the fixture must meet (a Creative Commons licensed video, its transcript checked in) ([R2](https://github.com/randallgann/llmexpert-platform/blob/5c7be341bd2e05e4f19a9ecf4028919fb02a948c/docs/milestones/LEARN_LOCAL_STACK.md#L216-L224)). The
 record shows the plan's premise, who found it wrong, and what replaced it, in three paragraphs. Nobody is blamed in the text, and the
 lesson is stated as a fact about the code.
@@ -179,8 +177,7 @@ format, whether to keep the talks product, and the name. The answer, recorded wi
 written+shorts, keep, keep" ([§6](https://github.com/randallgann/llmexpert-platform/blob/5c7be341bd2e05e4f19a9ecf4028919fb02a948c/docs/LEARNING_PLATFORM_DIRECTION.md#L94-L102)). One of those answers was later amended by one letter, "A", and the amendment is recorded
 beside the original with its own timestamp ([decision 3](https://github.com/randallgann/llmexpert-platform/blob/5c7be341bd2e05e4f19a9ecf4028919fb02a948c/docs/LEARNING_PLATFORM_DIRECTION.md#L98)). Everything in `docs/learn/`, including this page, follows from that line.
 
-What the human does not do is also visible. The owner did not write a packet, run a test suite, open an anchor or argue with a reviewer.
-The records of all of that are the seats'. The owner's contribution is, in the culture file's words, "intent and judgment"
+What the human does not do is also visible, in the negative: the records here show no packet, test run, anchor check or review exchange authored by the owner. Every one of those is a seat's. The owner's contribution is, in the culture file's words, "intent and judgment"
 ([culture](https://github.com/randallgann/llmexpert-platform/blob/5c7be341bd2e05e4f19a9ecf4028919fb02a948c/docs/HOW_THE_AGENT_TEAM_WORKS.md#L126-L131)), plus the hands on the gates.
 
 ## 7. Costs and failure modes
