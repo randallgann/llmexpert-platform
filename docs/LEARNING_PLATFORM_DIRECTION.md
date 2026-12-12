@@ -130,4 +130,12 @@ reads it cold.
 - **2026-12-12 — LEARN-04 published:** `docs/learn/04-deploy-one-vm-k3s.md` + `diagrams/04-deploy.mmd`. Planner 07b1603, reviewer rework
   51b1272 (LEARN-03 service count), cleared, lead merge. 49 anchors at rag-widget `c3cbbbd`; §5 states plainly that the rollback has never
   yet been run (the lead's packet had claimed otherwise; corrected 67e88db). Next: LEARN-05, the agent-team walkthrough.
+- **2026-12-12 — Incident record (lead), so later pieces can cite them.** Three things that happened while writing LEARN-00..05 and were not
+  in any tracked file until now: (a) 2026-12-11, the planner checked out `learn/00-tour` in the shared llmexpert-platform tree, so the lead's
+  LEARN-01 packet commit landed on that branch and a `git push origin main` pushed nothing; merged with the tour, nothing lost, and the
+  worktree rule in every later packet came from it. (b) 2026-12-11 22:00Z, the planner reported 74% context and announced a planned handover
+  at ~85%; it was not needed that day. (c) 2026-12-11 21:57Z, the daemon flagged a planner row as stalled 13 minutes after pickup; the work was
+  done, the row had been left open; closed with a handoff target. Also: the LEARN-05 packet mis-described ruling R2 as a lead-vs-planner
+  overruling; it was a one-key premise (lead Outcome 1, planner D3) the builder found wrong. The planner wrote LEARN-05 to the record and
+  not to the packet, which is the rule.
 
