@@ -142,3 +142,4 @@ reads it cold.
   cleared, lead merge. 48 anchors into this repo at 5c7be34. The planner wrote to the record over four unsupported packet asks (see the
   incident record above). This completes the six-week plan's five written walkthroughs in two days; the shorts are the owner's cadence.
 - 2026-12-13: the chat service is public as `llmexpert-chat-service` (history rewritten: keys, internal notes and personal addresses removed; Microsoft lineage kept). All five platform repos are now public. Record: `docs/milestones/GO_PUBLIC_CHAT_COPILOT.md`.
+- 2026-12-13: LEARN-02 §1 gains the fourteen-tool table (name, `/v1` request, scope, price) after the owner could not find the list in the learn docs; checked against live `tools/list` (14) and the shim README at `c3cbbbd`. Lead commit 7992748.
