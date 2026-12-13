@@ -68,6 +68,12 @@ Planner: fill §1 (facts: current `hero.tsx` layout, where the three new summari
 - **R8 Asset copy.** `cp` the twelve `l*` files from the renders directory into `public/learn/` unchanged; no re-encode. `src="/learn/<slug>.mp4"`, `poster="/learn/<slug>.jpg"` (absolute paths work under `trailingSlash`).
 - **R9 Not in scope, left as found.** No mp4 cache header in `nginx.conf` (D6); no `<track>` captions (the shorts carry burned-in captions per the lead's renders; the builder should confirm on one poster and say so in the hand-off); no change to `app/page.tsx`.
 
+### 1.2a Amendments (builder findings, 2026-12-13 23:42Z)
+
+- **R5a Returning to the poster.** `currentTime = 0` does not bring the poster back: a video that has played shows its current frame, not the poster. When a card stops, the player calls `pause()` then `load()`; with `preload="none"` the reload fetches nothing and the poster returns. Accepted, replaces the `currentTime = 0` step in R5.
+- **R4a Reduced motion in loop mode.** The static HTML autoplays before hydration knows the visitor's `prefers-reduced-motion`, so the loop player applies the same `pause()` + `load()` reset once `useReducedMotion()` reports `true`. Accepted as the one effect allowed by R4; it stops motion, it never starts it.
+- **R9 confirmed.** The `l02` poster shows a burned-in caption (builder).
+
 ### 1.3 Not verified here
 - `tsc --noEmit` baseline 0 is the packet's figure; I did not run it (heavy slot). Any new error the builder meets in `short-player.tsx` is theirs to fix within scope.
 - Whether the shorts have burned-in captions (R9).
