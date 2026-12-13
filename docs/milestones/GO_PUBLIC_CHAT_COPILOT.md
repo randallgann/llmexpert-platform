@@ -49,3 +49,30 @@ The three keys in `d14fe25` are, by gitleaks rule: `gcp-api-key` (GoogleAI:ApiKe
 - xAI: no `XAI_API_KEY` secret exists in Secret Manager. Owner to revoke the leaked key at console.x.ai; nothing to re-add.
 
 Step 1 of the plan is complete when the owner replies "rotated". Values were never printed; prefixes only.
+
+## Step 1 done, step 2 done locally (lead, 2026-12-13 02:0xZ)
+
+**Step 1 (owner):** Anthropic rotated (Secret Manager version 3 enabled 01:53Z, 1 and 2 disabled; webapi pod restarted 01:54Z and
+logged the key retrieved). Google AI and xAI keys deleted at their consoles; the owner asked whether to recreate them. Answer from
+`SemanticKernelProvider.cs` / `KernelManager.cs`: house keys are per-turn fallbacks behind the user's own saved key, used only when a
+user picks Gemini or Grok without a key; the default path and Talks search run on the house OpenAI key. Recommendation: do not recreate.
+
+**Step 2 (lead, local only, nothing pushed):** fresh clone rewritten with `git filter-repo` in four passes, working copy at
+`~/source/chat-copilot-public` (head b615678, 977 commits, upstream root d5e9e99 kept), full pre-rewrite bundle at
+`~/source/llmexpert-backups-2026-12-10/chat-copilot.bundle` and the rewritten one beside it.
+1. `--replace-text`: the three key values → `REDACTED_<PROVIDER>_API_KEY` (rules file built from `git show`, never printed, deleted after).
+2. `--invert-paths .planning plans todos docs/review`: internal notes removed from every commit (129 tracked files; 103 commits that
+   touched only those folders vanished, 1,079 → 976). Beyond the plan's "untrack", because untracking leaves every version public.
+3. `--replace-message` (no-op in the end) and `--mailmap`: the owner's personal address and a `rgann@<mac>.local` identity on 82
+   commits → `24390941+randallgann@users.noreply.github.com`, the same identity as the other public repos.
+4. Release commit b615678: reader README (Microsoft's README kept at `docs/UPSTREAM_README.md`), MIT modifications notice,
+   `.gitignore` for the internal folders and `CLAUDE.local.md`, `.gitleaksignore` with the four upstream sample-spec fingerprints.
+
+**Bar, measured on the rewritten repo:** gitleaks history "no leaks found" (with the four fingerprints; 4 upstream false positives
+without); trufflehog `--only-verified` 0; key prefixes in any commit 0; server IP in any commit 0; owner addresses in content,
+messages, author or committer 0; `dotnet build -c Release webapi` 0 errors / 459 warnings (analyzer baseline). Heavy-verify slot
+taken and released by the lead; seats idle. Not checked: a home IP (unknown to the lead).
+
+**Step 3 waits on the owner's "publish chat":** rename `rag-widget-chat-copilot` → `-private`, create public `llmexpert-chat-service`
+(or the owner's name), push `main` from `~/source/chat-copilot-public`, flip visibility, then step 4 (clone script, platform README,
+local-stack compose default).
