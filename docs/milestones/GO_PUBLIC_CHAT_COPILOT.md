@@ -35,3 +35,17 @@ piece a reader of the local stack needs. The owner chose to make the repo public
 `gitleaks git` and `trufflehog git --only-verified` clean on the pushed history (sample-spec fingerprint excepted); `git grep` for the IP,
 home IP and personal emails empty; `dotnet build` of `webapi` still succeeds on the rewritten tree (the rewrite touches only the three strings);
 `clone-repos.sh` clones all four public repos on a fresh machine.
+
+## Key rotation status (lead, 2026-12-13 01:3xZ)
+
+The three keys in `d14fe25` are, by gitleaks rule: `gcp-api-key` (GoogleAI:ApiKey), `anthropic-api-key` (Anthropic:ApiKey),
+`generic-api-key` (XAI:ApiKey). The production chat service reads all of them from Google Secret Manager, GCP project `rag-widget`
+(`webapi/Extensions/GoogleCloudSecretManagerExtensions.cs`), not from a k8s Secret; the webapi pod mounts only `gcp-secrets`.
+
+- Anthropic: rotated by the owner 2026-12-11 (Secret Manager version 2 added 17:59Z, webapi restarted 18:00Z). The owner then deleted
+  that key at Anthropic by mistake, so a new version plus a restart is needed; commands sent to the owner on Slack 2026-12-13.
+- Google AI: Secret Manager version 1 dates from 2026-07-11; whether it equals the leaked value is unknown (the lead does not read
+  secret values). Owner to rotate anyway.
+- xAI: no `XAI_API_KEY` secret exists in Secret Manager. Owner to revoke the leaked key at console.x.ai; nothing to re-add.
+
+Step 1 of the plan is complete when the owner replies "rotated". Values were never printed; prefixes only.
