@@ -74,6 +74,15 @@ Planner: fill §1 (facts: current `hero.tsx` layout, where the three new summari
 - **R4a Reduced motion in loop mode.** The static HTML autoplays before hydration knows the visitor's `prefers-reduced-motion`, so the loop player applies the same `pause()` + `load()` reset once `useReducedMotion()` reports `true`. Accepted as the one effect allowed by R4; it stops motion, it never starts it.
 - **R9 confirmed.** The `l02` poster shows a burned-in caption (builder).
 
+### 1.2b Ruling R4b: no video bytes for reduced-motion visitors (reviewer hold, 2026-12-13 23:53Z)
+
+The reviewer's Chrome run at `dcc3cc2` with `prefers-reduced-motion: reduce` saw the hero end on its poster, but two requests for `/learn/l00-system.mp4` went out before hydration ran the R4a reset. The Assets section's "posters are the only bytes loaded until a visitor plays" and D1's poster-only promise stand; R4 and R4a are the part that bends.
+
+- **R4b.** The loop player's markup carries no `autoPlay` and no `loop`: `<video preload="none" poster muted playsInline>` only, so the exported HTML fetches nothing. One effect, keyed on `useReducedMotion()`, runs when the value is exactly `false` (not `null`, which is the pre-hydration state): it sets `loop = true` and calls `play()`, catching a refusal and leaving the poster. A muted `play()` from script is allowed by every autoplay policy. When the value is `true` the effect does nothing, and the R4a reset is no longer needed and is removed.
+- **Cost accepted.** A visitor with scripts off sees the poster, not the loop; the site already renders its hero through client-side motion, so that visitor is not worse off. A visitor who allows motion sees the poster for the hydration interval before the loop starts; the poster is the 3-second frame, so the hand-off is quiet.
+- **Bar addition.** The reviewer's reduced-motion run must show zero requests for any `/learn/*.mp4` with no click, and the motion-allowed run must show the hero playing muted with no controls, as before.
+- R5a is unchanged: click mode still uses `pause()` + `load()` to return to the poster.
+
 ### 1.3 Not verified here
 - `tsc --noEmit` baseline 0 is the packet's figure; I did not run it (heavy slot). Any new error the builder meets in `short-player.tsx` is theirs to fix within scope.
 - Whether the shorts have burned-in captions (R9).
