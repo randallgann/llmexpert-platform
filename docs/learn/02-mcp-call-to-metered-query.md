@@ -68,6 +68,30 @@ mirrors the OpenAPI body; `search_talks` ([line 417](https://github.com/randallg
 and a `filters` object built from `conference`, `year` and `speaker` ([line 439](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/mcp-shim/src/tools.ts#L439)). The conference slugs
 are listed in the description, not enforced as an enum, so `/v1` stays the only validator and an unknown slug is its 400, not the shim's.
 
+The fourteen, as `tools/list` returns them today (live check 2026-12-13; the same table is in
+[`mcp-shim/README.md`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/mcp-shim/README.md)):
+
+| MCP tool | `/v1` request | Scope | Price (default) |
+|---|---|---|---|
+| `query_channel` | `POST /v1/query` | `query` | $0.02 flat per call |
+| `list_channels` | `GET /v1/channels` | `read` | free |
+| `list_sources` | `GET /v1/channels/{id}/sources` | `read` | free |
+| `get_source` | `GET /v1/sources/{id}` | `read` | free |
+| `add_source` | `POST /v1/channels/{id}/sources` | `write` | ingest rate, $0.01/min, 1-minute minimum per video |
+| `get_usage` | `GET /v1/usage` | `read` | free |
+| `quote` | `POST /v1/quote` | `read` | free |
+| `transcribe` | `POST /v1/transcribe` | `write` | $0.01/min standard, $0.03/min whisper, 1-minute minimum |
+| `create_collection` | `POST /v1/collections` | `write` | free |
+| `add_sources` | `POST /v1/collections/{id}/sources` | `write` | as `transcribe`; videos already in the collection are free |
+| `get_status` | `GET /v1/jobs/{id}` | `read` | free |
+| `get_transcript` | `GET /v1/videos/{youtubeId}/transcript` | `read` | free |
+| `query_collection` | `POST /v1/collections/{id}/query` | `query` | $0.02 flat per call |
+| `search_talks` | `POST /v1/search/talks` | `query` | $0.02 flat per call, or the daily free allowance |
+
+The first six are the channel (widget) tools from the original shim; the last eight were added for the transcription API and the
+Talks collection. Without a key, `transcribe`, `query_collection` and `search_talks` are payable in USDC via x402 (§4); everything
+else needs a key.
+
 Registration is a loop over that table ([`mcpServer.ts:62`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/mcp-shim/src/mcpServer.ts#L62)); each handler makes exactly one `/v1`
 request ([line 89](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/mcp-shim/src/mcpServer.ts#L89)). The credential is taken from the MCP request's `Authorization` header and
 classified by prefix only ([`extractCredential`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/mcp-shim/src/httpServer.ts#L29)): `ct_…` is a collection token and stays a bearer,
