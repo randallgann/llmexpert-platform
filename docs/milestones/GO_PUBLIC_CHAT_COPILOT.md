@@ -76,3 +76,18 @@ taken and released by the lead; seats idle. Not checked: a home IP (unknown to t
 **Step 3 waits on the owner's "publish chat":** rename `rag-widget-chat-copilot` → `-private`, create public `llmexpert-chat-service`
 (or the owner's name), push `main` from `~/source/chat-copilot-public`, flip visibility, then step 4 (clone script, platform README,
 local-stack compose default).
+
+## Steps 3 and 4 done (lead, 2026-12-13 02:1xZ, on the owner's "go ahead and publish chat")
+
+- GitHub: `rag-widget-chat-copilot` renamed `rag-widget-chat-copilot-private` (still private); new public `randallgann/llmexpert-chat-service`
+  created and `main` pushed from `~/source/chat-copilot-public` (head b615678, 977 commits). Verified from outside: visibility public,
+  default branch main, `.planning` path Not Found, README served, the walkthrough anchors return 200.
+- Tree proof: `git diff --stat old-main-pre-rewrite main~1` in the shared tree = exactly the 129 internal files, 21,443 deletions,
+  nothing else; four anchor lines spot-checked byte-identical at the same line numbers.
+- Shared tree `llmexpert-platform/chat-copilot`: remotes now `origin` = public repo, `private` = renamed old repo, `upstream` = Microsoft;
+  `main` reset to the rewritten history and tracking `origin/main`; the pre-rewrite main kept as local branch `old-main-pre-rewrite`
+  (never to be pushed to `origin`); the internal folders restored on disk as ignored files.
+- Platform: `clone-repos.sh` clones the new URL; README row updated; the 30 chat-service anchors in learn 00 and 01 now point at
+  `llmexpert-chat-service@75825a0`, the code-identical successor of `62c9466`.
+- Not done: the local-stack compose `build:` default lives on the unmerged rag-widget `feat/local-stack` branch; the planner's §1.6
+  note applies when that branch is merged after the owner-attended run.

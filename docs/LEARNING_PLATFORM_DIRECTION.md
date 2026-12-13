@@ -141,4 +141,4 @@ reads it cold.
 - **2026-12-12 — LEARN-05 published:** `docs/learn/05-solo-project-agent-team.md` + `diagrams/05-flow.mmd`. Planner c661d9e, rework 6d816dc,
   cleared, lead merge. 48 anchors into this repo at 5c7be34. The planner wrote to the record over four unsupported packet asks (see the
   incident record above). This completes the six-week plan's five written walkthroughs in two days; the shorts are the owner's cadence.
-
+- 2026-12-13: the chat service is public as `llmexpert-chat-service` (history rewritten: keys, internal notes and personal addresses removed; Microsoft lineage kept). All five platform repos are now public. Record: `docs/milestones/GO_PUBLIC_CHAT_COPILOT.md`.

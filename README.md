@@ -15,7 +15,7 @@ repo holds the part that is usually missing from open source: how each change wa
 | [rag-widget](https://github.com/randallgann/rag-widget) | Express API, React dashboard, embeddable widget, MCP shim, migrations, Kubernetes manifests | public |
 | [video-processing-service](https://github.com/randallgann/video-processing-service) | Python transcription worker (yt-dlp, Whisper) | public |
 | [llmexpert-landing-page](https://github.com/randallgann/llmexpert-landing-page) | Next.js static landing site | public |
-| rag-widget-chat-copilot | .NET Semantic Kernel chat service with Qdrant (a fork of Microsoft's Chat Copilot) | private |
+| llmexpert-chat-service | .NET Semantic Kernel chat service with Qdrant (derived from Microsoft's Chat Copilot) | public |
 
 `./clone-repos.sh` clones the service repos into this folder; the private one is skipped without access.
 

@@ -143,7 +143,7 @@ transcript JSON from the bucket ([line 1201](https://github.com/randallgann/rag-
 its own id ([lines 380–384](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/context/knowledgeContextResolver.ts#L380-L384)). The Qdrant collection is then
 [`collectionName`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/context/knowledgeContextResolver.ts#L162) = `cc-{userId}-{contextId}-{type}`, and rag-widget never
 sends that string across: it posts the raw `(userId, contextId)` pair and chat-copilot rebuilds the same name with
-[`GetCollectionNameString`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Services/QdrantCollectionManager.cs#L70). The two functions must stay byte-identical, which is why
+[`GetCollectionNameString`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Services/QdrantCollectionManager.cs#L70). The two functions must stay byte-identical, which is why
 renaming a collection by hand is forbidden in this project: the name is derived state, not a stored key, and `channels.qdrant_collection_name`
 ([`init.sql:1087`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/database/init.sql#L1087)) only mirrors it. [`WIDGETS_VS_CHANNELS.md`](../../WIDGETS_VS_CHANNELS.md) explains why
 channels and widgets share this one template; its resolver rules match the code above, but the three hand-duplicated resolvers it
@@ -152,13 +152,13 @@ describes have since been replaced by the single `knowledgeContextResolver`, so 
 **The import call.** The request body carries `userId`, `channelId` (the raw contextId), `contentId` (the video), `sourceType: 'youtube'`
 and the segments as `{text, startTime, endTime}` ([lines 793–802](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/transcription/transcriptMemoryService.ts#L793-L802)),
 posted to [`api/memory/import-content`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/transcription/transcriptMemoryService.ts#L1332). In chat-copilot,
-[`TranscriptImportController`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Controllers/TranscriptImportController.cs#L214) ensures the collection exists
-([line 247](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Controllers/TranscriptImportController.cs#L247)), then for each non-empty segment builds a document id
-`content_{contentId}_{i:000}` ([line 276](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Controllers/TranscriptImportController.cs#L276)), a text body with a four-line
+[`TranscriptImportController`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Controllers/TranscriptImportController.cs#L214) ensures the collection exists
+([line 247](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Controllers/TranscriptImportController.cs#L247)), then for each non-empty segment builds a document id
+`content_{contentId}_{i:000}` ([line 276](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Controllers/TranscriptImportController.cs#L276)), a text body with a four-line
 header (content, URL, type, segment times) above the words, tags it with `content_id`, `content_url`, `start_time`, `end_time`
-([lines 309–314](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Controllers/TranscriptImportController.cs#L309-L314)) and `timestamp_position`
-([line 331](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Controllers/TranscriptImportController.cs#L331)), and hands it to Kernel Memory with the steps
-`extract, partition, gen_embeddings, save_records` ([line 305](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Controllers/TranscriptImportController.cs#L305)).
+([lines 309–314](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Controllers/TranscriptImportController.cs#L309-L314)) and `timestamp_position`
+([line 331](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Controllers/TranscriptImportController.cs#L331)), and hands it to Kernel Memory with the steps
+`extract, partition, gen_embeddings, save_records` ([line 305](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Controllers/TranscriptImportController.cs#L305)).
 
 So "a chunk" has two layers. The worker's 60-second window is the unit the citation points at; Kernel Memory may partition a long window
 into more than one point, each embedded with `text-embedding-ada-002` and upserted into Qdrant with the same tags. One segment, one
@@ -172,16 +172,16 @@ The widget half is §2.1 of the tour; here is what happens inside the chat servi
 `POST chats/{id}/messages` to chat-copilot, with a `contentIds` list when the caller restricted the search to named videos.
 
 1. **Retrieve before the model speaks (ISSUE_2).** On the agent path the model used to decide whether to search at all, and three of five
-   phrasings never did: a paid answer could ignore the collection. Now [`ChatCopilotAgent`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Agents/ChatCopilotAgent.cs#L110)
-   pre-retrieves with the server-trusted ids ([`PreRetrieveMemoriesAsync`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Agents/ChatCopilotAgent.cs#L137)) before the agent
+   phrasings never did: a paid answer could ignore the collection. Now [`ChatCopilotAgent`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Agents/ChatCopilotAgent.cs#L110)
+   pre-retrieves with the server-trusted ids ([`PreRetrieveMemoriesAsync`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Agents/ChatCopilotAgent.cs#L137)) before the agent
    is created, and the agent can still call `SearchMemories` itself.
-2. **The search.** [`SearchMemoriesAsync`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Agents/AgentMemoryPlugin.cs#L85) runs Kernel Memory's cosine search on
-   `cc-{userId}-{contextId}-default` with `minRelevance 0.3` and no result cap ([line 254](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Agents/AgentMemoryPlugin.cs#L254)),
-   one `content_id` filter per allowed video, ORed ([`ContentIdFilter`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Plugins/Chat/ContentIdFilter.cs#L26)). Every returned
-   partition becomes a [`CitationSource`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Models/Storage/CitationSource.cs#L81) whose `StartSeconds` is read from the
-   `start_time` tag ([line 92](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Models/Storage/CitationSource.cs#L92)); they accumulate in `LastCitationMap`
-   ([line 34](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Agents/AgentMemoryPlugin.cs#L34)) and are attached to the bot message
-   ([`ChatCopilotAgent.cs:437`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Agents/ChatCopilotAgent.cs#L437)).
+2. **The search.** [`SearchMemoriesAsync`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Agents/AgentMemoryPlugin.cs#L85) runs Kernel Memory's cosine search on
+   `cc-{userId}-{contextId}-default` with `minRelevance 0.3` and no result cap ([line 254](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Agents/AgentMemoryPlugin.cs#L254)),
+   one `content_id` filter per allowed video, ORed ([`ContentIdFilter`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Plugins/Chat/ContentIdFilter.cs#L26)). Every returned
+   partition becomes a [`CitationSource`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Models/Storage/CitationSource.cs#L81) whose `StartSeconds` is read from the
+   `start_time` tag ([line 92](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Models/Storage/CitationSource.cs#L92)); they accumulate in `LastCitationMap`
+   ([line 34](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Agents/AgentMemoryPlugin.cs#L34)) and are attached to the bot message
+   ([`ChatCopilotAgent.cs:437`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Agents/ChatCopilotAgent.cs#L437)).
 3. **From citation to deep link (ISSUE_13).** rag-widget reads the persisted message's citations back
    ([`fillFromPersistedMessage`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/widget/widgetService.ts#L469) for the widget, the same shaping in
    [`v1QueryService`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/v1/v1QueryService.ts#L483) for `/v1` and the Talks page). The bug the packet fixed: a regex expected

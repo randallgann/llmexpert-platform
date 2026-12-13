@@ -8,7 +8,7 @@ pinned commit, so what you read is what ran.* Pinned heads, all read 2026-12-11:
 | [rag-widget](https://github.com/randallgann/rag-widget/tree/c3cbbbddfa827ad1d234d6053c4181797d315506) | `c3cbbbd` | Express API, dashboard, embeddable widget, MCP shim, migrations, every Kubernetes manifest |
 | [video-processing-service](https://github.com/randallgann/video-processing-service/tree/f1f775e573c991c6d19d5b632aa1ee69e9180109) | `f1f775e` | the Python transcription worker (local folder `youtube-video-transcriptor`) |
 | [llmexpert-landing-page](https://github.com/randallgann/llmexpert-landing-page/tree/f36c69dedd82b8a7bcea35f680ff8d6cc6d708cd) | `f36c69d` | the static landing site (local folder `electric-landing-page-template`) |
-| rag-widget-chat-copilot | `62c9466` | the .NET chat service, a fork of Microsoft's Chat Copilot. **Private repo**: its links open only with access; the paths are given so a local clone works |
+| llmexpert-chat-service | `75825a0` | the .NET chat service, derived from Microsoft's Chat Copilot. Public since 2026-12-13 with rewritten history; `75825a0` is the code-identical successor of the private repo's `62c9466` that this tour was written against |
 
 ## 1. The system in one screen
 
@@ -84,7 +84,7 @@ migrations run by an [init container](https://github.com/randallgann/rag-widget/
 
 **chat-copilot-webapi** is a fork of Microsoft's Chat Copilot: Semantic Kernel for the model call, Kernel Memory for vector search over
 Qdrant. It is the only service that reads or writes Qdrant. Configured with OpenAI `gpt-4o` for chat and `text-embedding-ada-002` for
-embeddings (generator selection at appsettings [161](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/appsettings.json#L161) and [196](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/appsettings.json#L196), the active models at [439–441](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/appsettings.json#L439-L441)); production runs the agent orchestration path
+embeddings (generator selection at appsettings [161](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/appsettings.json#L161) and [196](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/appsettings.json#L196), the active models at [439–441](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/appsettings.json#L439-L441)); production runs the agent orchestration path
 ([`Service__UseAgentOrchestration=true`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/kubernetes/base/chat-copilot-webapi.yml#L48-L49)).
 
 **youtube-video-transcriptor** is a Python worker with no HTTP API. It pulls one Pub/Sub subscription, downloads audio, takes the YouTube
@@ -100,7 +100,7 @@ caption track when there is one and otherwise sends five-minute chunks to Whispe
 **PostgreSQL 13** holds everything relational: users and their prepaid balance, channels, videos, widgets, API keys, the ledger, the
 Talks metadata. **Qdrant** holds vectors, one collection per user and knowledge context, named only by the resolver
 ([`collectionName`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/context/knowledgeContextResolver.ts#L162) in rag-widget,
-[`GetCollectionNameString`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Services/QdrantCollectionManager.cs#L70) in chat-copilot; the two must stay byte-identical).
+[`GetCollectionNameString`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Services/QdrantCollectionManager.cs#L70) in chat-copilot; the two must stay byte-identical).
 **Redis 7** is the fast lane: `/v1` rate windows and spend counters, binding price quotes, free-tier allowances. Its outage policy is
 written down: rate limits fail open, the spend gate never does.
 
@@ -131,15 +131,15 @@ question.
 4. **Retrieval and answer** happen in chat-copilot. [`widgetService.executeQuery`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/widget/widgetService.ts#L226)
    resolves the widget's collection name and posts the message to
    [`chats/{chatId}/messages`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/widget/widgetService.ts#L268) on the chat service, streaming when the client asked
-   for SSE. There, [`ChatController.ChatAsync`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Controllers/ChatController.cs#L98-L105) takes the
-   [agent branch](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Controllers/ChatController.cs#L176) and calls
-   [`ChatCopilotAgent.ChatAsync`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Agents/ChatCopilotAgent.cs#L75). The agent's one tool,
-   [`SearchMemories`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Agents/AgentMemoryPlugin.cs#L85), runs a Kernel Memory cosine search
-   ([line 254](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Agents/AgentMemoryPlugin.cs#L254)) against the collection `cc-{userId}-{contextId}-default`, with an optional
-   `content_id` tag filter ([`ContentIdFilter`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Plugins/Chat/ContentIdFilter.cs#L26)) when the caller restricted the
+   for SSE. There, [`ChatController.ChatAsync`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Controllers/ChatController.cs#L98-L105) takes the
+   [agent branch](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Controllers/ChatController.cs#L176) and calls
+   [`ChatCopilotAgent.ChatAsync`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Agents/ChatCopilotAgent.cs#L75). The agent's one tool,
+   [`SearchMemories`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Agents/AgentMemoryPlugin.cs#L85), runs a Kernel Memory cosine search
+   ([line 254](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Agents/AgentMemoryPlugin.cs#L254)) against the collection `cc-{userId}-{contextId}-default`, with an optional
+   `content_id` tag filter ([`ContentIdFilter`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Plugins/Chat/ContentIdFilter.cs#L26)) when the caller restricted the
    search to named videos. The model answers from the returned passages.
 5. **Timestamps.** Every passage carries `start_time` and `timestamp_position` tags written at import
-   ([`TranscriptImportController.cs:314`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Controllers/TranscriptImportController.cs#L314)), so a citation is a video id
+   ([`TranscriptImportController.cs:314`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Controllers/TranscriptImportController.cs#L314)), so a citation is a video id
    plus seconds. rag-widget turns that into a `youtube.com/watch?v=…&t=…` locator, reading the stored segments to snap to a real
    segment start ([`citationLocator.ts:55`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/v1/citationLocator.ts#L55)), and returns the answer with `sources`.
 
@@ -176,10 +176,10 @@ pipeline from a different entrance; this is the dashboard one.)
    the transcript from the bucket ([line 1201](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/transcription/transcriptMemoryService.ts#L1201)) and posts it to the
    chat service's [`api/memory/import-content`](https://github.com/randallgann/rag-widget/blob/c3cbbbddfa827ad1d234d6053c4181797d315506/src/services/transcription/transcriptMemoryService.ts#L1332) with the owner's user
    id and the channel's context id.
-4. **Chunks and embeddings.** [`TranscriptImportController`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Controllers/TranscriptImportController.cs#L214) tags each
+4. **Chunks and embeddings.** [`TranscriptImportController`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Controllers/TranscriptImportController.cs#L214) tags each
    segment with video id, `start_time` and `timestamp_position`
-   ([line 314](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Controllers/TranscriptImportController.cs#L314)) and hands it to Kernel Memory's
-   [`ImportDocumentAsync`](https://github.com/randallgann/rag-widget-chat-copilot/blob/62c946605542ff00d049507c5806e2bba1234057/webapi/Controllers/TranscriptImportController.cs#L334), which embeds it with OpenAI and upserts the
+   ([line 314](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Controllers/TranscriptImportController.cs#L314)) and hands it to Kernel Memory's
+   [`ImportDocumentAsync`](https://github.com/randallgann/llmexpert-chat-service/blob/75825a03c71f1b5450e9c65a91e7d30c74588245/webapi/Controllers/TranscriptImportController.cs#L334), which embeds it with OpenAI and upserts the
    point into `cc-{userId}-{channelId}-default`. A failed video is refunded by api-service; nothing is retried on-chain or on-card.
 
 What to notice: the API process is the only writer of money and the only publisher; the worker is stateless and horizontally scalable
