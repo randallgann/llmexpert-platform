@@ -36,7 +36,42 @@ Total about 7.5 MB of mp4 plus 240 KB of posters in the image. Posters are the o
 Planner: fill §1 (facts: current `hero.tsx` layout, where the three new summaries come from, any `<video>` typing issue in this Next version), rule on anything above that does not fit the code, then route to the builder. Builder: build, bar, hand to the reviewer. Reviewer: bar + browser. Lead: independent build run, then deploy on the owner's word with a `pre-videos` rollback tag, and record here in §2.
 
 ## §1 Planner facts and rulings
-(planner)
+(planner, 2026-12-13, read-only: no build, lint or tsc was run; the heavy slot stayed with the lead)
+
+### 1.1 Facts
+
+- **Landing repo state.** `origin/master` is `614e87e` (the live site, LEARN_LANDING_REPOSITION §3); the shared tree is clean on `master`; no worktree exists yet. Next 16.0.10, React 19.2.0, TypeScript 5, `@types/react` 19. `next.config.mjs` sets `output: 'export'`, `trailingSlash: true` and `typescript.ignoreBuildErrors: true`, so `pnpm build` passes over type errors and only the bar's `tsc --noEmit` catches them.
+- **`hero.tsx` today** (161 lines): one centred column, `max-w-5xl mx-auto text-center`, inside `min-h-screen flex flex-col`; h1, paragraph, three badges, the ornament row, two `<a>` buttons (tour, `/talks`), then the "Try a Sample Channel" button that opens `DemoModal`, and the `DemoChatPanel` below the column once a channel is chosen. Every block is a `framer-motion` element gated on `useReducedMotion()`. There is no second column and no media.
+- **`learn.tsx` today** (83 lines): three hard-coded entries `{file, title, line}`, `grid grid-cols-1 md:grid-cols-3`, and each card is one `<a>` to the GitHub blob. Links are plain `<a>` (static export, D1 of the reposition).
+- **The three new summaries** come from each walkthrough's opening italic paragraph on platform `main` `f53a484`:
+  - 03 `# 03. Run it locally, without a cloud account`: "the same system as 01, on your laptop: one `docker compose up`, a short YouTube video in, a timestamped answer out, and no Google Cloud project anywhere."
+  - 04 `# 04. Deploying to one VM with k3s, and rolling back`: "This page is about the other machine: the one the public reaches." (the manifests, the push script and the deploy ritual; nobody who wrote it logged into the VM).
+  - 05 `# 05. Running a solo project with an agent team`: "how one person kept a production system honest while a team of four coding agents did the planning, building and checking."
+- **`<video>` typing and SSR in this React.** `@types/react` 19 types `autoPlay`, `muted`, `loop`, `playsInline`, `poster`, `preload` and `controls` on `VideoHTMLAttributes`; nothing needs a cast. The old React defect where `muted` was never written into server HTML (so a static page could not autoplay before hydration) is fixed in 19.2: `react-dom-server` pushes `muted` as a boolean attribute (`react-dom/cjs/react-dom-server.browser.production.js`, the `case "muted"` beside `autoFocus` and `multiple`). The exported HTML will carry `autoplay muted loop playsinline`.
+- **Assets** at `~/llmx-pilot/tiktok/488talks/renders/web/`: the six `l*` pairs exist with the packet's names; `ffprobe` gives h264 yuv420p 720x1280 + aac, durations 47.7 to 51.3 s, 1.17 to 1.36 MB each (7.64 MB of mp4, 248 KB of jpg). The four `s*` pairs stay out of scope.
+- **nginx.** `nginx:alpine`'s stock `/etc/nginx/mime.types` line 89 is `video/mp4 mp4;`, so D6 holds and `nginx.conf` stays as it is. Two side facts, not changes: the long-cache `location` regex lists `jpg` but not `mp4`, so posters get `Cache-Control: immutable` and the mp4s get nginx's default (no explicit cache header); `gzip_types` does not include video, which is right. `X-Content-Type-Options: nosniff` is harmless with the correct type.
+- **Image size.** The Dockerfile copies the repo then `pnpm build`, and `public/` lands in `out/`; `.dockerignore` excludes `*.md`, not media. The image grows by about 7.9 MB.
+- **`lucide-react`** ships `Play` and `Pause` icons; `Button` from `components/ui/button` and `useReducedMotion` from `framer-motion` are already in use in both files.
+
+### 1.2 Rulings (where a decision above meets the code)
+
+- **R1 Hero layout.** Below `lg` nothing moves: the column stays centred and the `loop` player sits after the sample-channel button, centred, `w-48` (192 px, so it does not push the fold). From `lg` the column becomes a two-column grid, `lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-12 lg:items-center lg:text-left`, with the badge and button rows getting `lg:justify-start`; the player fills the 320 px column. The copy's words are unchanged (D3); only its alignment changes at desktop, because centred copy beside a right-hand video reads as a mistake. `max-w-5xl` becomes `max-w-6xl` so the copy keeps its measure. The `DemoModal` and `DemoChatPanel` are untouched.
+- **R2 Caption.** Under the hero player: `<p>` "The whole system in 50 seconds" and an `<a>` "Read the tour" to `TOUR_URL`, `text-sm text-muted-foreground`, centred under the player at every width.
+- **R3 `ShortPlayer` props.** `{src, poster, title, mode: 'loop' | 'click', active?, onActivate?, onEnded?}`. It renders a `div` `aspect-[9/16] rounded-2xl border border-border bg-card/50 overflow-hidden` with the `<video>` inside at `w-full h-full object-cover`, `aria-label={title}`, `preload="none"`, `playsInline`. Nothing else from `components/ui` is needed except `Button` for the play control.
+- **R4 Loop mode and reduced motion.** Read `useReducedMotion()`; while it is `true` render the same `<video>` with `poster` and without `autoPlay`/`loop` (the poster shows, nothing moves, no bytes beyond the jpg). Otherwise `autoPlay muted loop`, no `controls`. Do not call `play()` from an effect; the attributes are enough now that `muted` is in the HTML (1.1).
+- **R5 Click mode and "one at a time".** `Learn` owns `const [playing, setPlaying] = useState<string | null>(null)` and passes `active={playing === file}` and `onActivate={() => setPlaying(file)}`. The player shows the poster with a centred round `Button` (`Play` icon, `aria-label` "Play {title}") until `active`; on click it calls `onActivate`, then in an effect on `active`: `true` sets `controls`, `muted = false` and calls `play()` (inside the click gesture chain, so sound is allowed); `false` calls `pause()`, resets `currentTime = 0` and drops `controls`, so the poster returns. A seventh prop `onEnded?: () => void` is wired to the video's `onEnded`; `Learn` passes `() => setPlaying(null)` so a finished card returns to its poster.
+- **R6 Cards.** The `<li>` becomes a `div` with the card classes (no outer `<a>`), children in order: `ShortPlayer` (click mode), `BookOpen` icon, title, line, then a `div` with two `<a>` links: "Read the walkthrough" to `${LEARN_BASE}${file}` and "On TikTok" to `https://www.tiktok.com/@mans.poor.ai/video/<id>`, both plain `<a>` with the `text-primary hover:underline` treatment of the index link. The grid is `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3`. Entry shape gains `short` (slug) and `tiktok` (id).
+- **R7 Titles for the three new cards**, from the h1s: "03. Run it locally, without a cloud account", "04. Deploying to one VM with k3s, and rolling back", "05. Running a solo project with an agent team". Lines (from 1.1, trimmed to one sentence each):
+  - 03: "The same system as 01 on your laptop: one docker compose up, a short video in, a timestamped answer out, no cloud project anywhere."
+  - 04: "The other machine, the one the public reaches: the manifests, the push script, the deploy ritual and the rollback that has not yet been needed."
+  - 05: "How one person kept a production system honest while four coding agents did the planning, building and checking."
+- **R8 Asset copy.** `cp` the twelve `l*` files from the renders directory into `public/learn/` unchanged; no re-encode. `src="/learn/<slug>.mp4"`, `poster="/learn/<slug>.jpg"` (absolute paths work under `trailingSlash`).
+- **R9 Not in scope, left as found.** No mp4 cache header in `nginx.conf` (D6); no `<track>` captions (the shorts carry burned-in captions per the lead's renders; the builder should confirm on one poster and say so in the hand-off); no change to `app/page.tsx`.
+
+### 1.3 Not verified here
+- `tsc --noEmit` baseline 0 is the packet's figure; I did not run it (heavy slot). Any new error the builder meets in `short-player.tsx` is theirs to fix within scope.
+- Whether the shorts have burned-in captions (R9).
+- Browser behaviour of `autoPlay` with `preload="none"`: the HTML spec lets autoplay override the preload hint, and that is what the reviewer's browser check proves or disproves.
 
 ## §2 Record
 (lead)
