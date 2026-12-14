@@ -1,0 +1,58 @@
+# Site usage and abuse watch
+
+Owner's word (Slack, 2026-12-14 17:11Z): check usage a few times a day: who used the talks, who logged in, and whether anyone is
+probing or brute-forcing the endpoints, so problems are seen early.
+
+## How it runs
+- `scripts/ops/usage-check.sh [HOURS]` (read-only: kubectl logs + one psql over the production DB). Sources: ingress-nginx access log
+  (every request to llmexpert.io), APISIX gateway log (/v1 and /mcp, with 401/402/429 detail), api-service log (errors), Postgres
+  (collection_query_events, users, user_activity_logs, sessions, x402_payments, api_key_audit_log, collection_tokens, chat_sessions).
+- Cadence: the lead's parked queue row `site-usage-watch` wakes every 8 h (about 01Z, 09Z, 17Z), runs the script over the last 8 h,
+  appends the block below, and messages the owner on Slack only when a flag trips or once a day (the 17Z run) as a one-line digest.
+- Flags (exit 2): gateway 5xx > 5; any external IP with >= 100 4xx in the window; >= 20 vulnerability probe paths; auth 4xx > 10;
+  any new user, any login, any x402 payment, any new collection token; gateway [error] lines.
+- Note: 47.222.199.62 is this Mac (the rig's own probes and the owner's phone on the same network). The script labels it.
+- Known noise: x402 directory and MCP directory liveness probes (x402station, mcpbeat, BotsRated, contextdog, rokmcp) hit /mcp,
+  /v1/transcribe and /v1/collections/{id}/query with bad bodies and collect 400/402/404s. Not attacks.
+
+## Baseline, first run (last 24 h to 2026-12-14 17:16Z)
+- Web: 4,108 requests from 472 IPs; 132 browser-like IPs. Talks page loaded 18 times; 2 anonymous web searches, 3 keyless /v1
+  searches, 4 keyed (ours). 8 users total, 0 logins in 24 h, 1 in 7 d (owner, 12-11). No payments, no new keys or tokens.
+- Vulnerability scan: 35.227.174.76 (Google Cloud) sent 580 requests sweeping .env, .git, wp-*, backup .zip/.bak paths. All 404,
+  and the ingress rps limit answered 224 of them with 503. Nothing it asked for exists on the site. Two smaller sweeps (10 and 9 paths).
+- Scanner-like 4xx: 45.93.136.2 = x402station uptime probe, 376 bad-body posts in one burst. Noise.
+- Gateway: 2,803 requests, 56 429s (all ours, transcript fetches from this Mac), 0 5xx. Rate limiting and forward-auth working.
+- Bug seen (pre-existing): api-service logs "x402 retention sweep: could not delete payer collection" every hour, twice, because
+  channels d7a35b6c… and 8535f901… have chat_sessions rows that block the delete (FK violation). 60 error lines/day, no user impact.
+- Small gaps seen: /robots.txt 404 (54 requests), /llms.txt and /openapi.json 404 (agents looking for them).
+
+## Log
+## Usage check 2026-12-14 17:16Z, last 24h
+- Gateway (/v1, /mcp): 2803 requests from 231 external IPs | status 200x1402 400x491 202x318 404x243 402x128 401x104 429x56 405x54 406x4 304x2 0.113x1 | 429x56 | 5xxx0
+  - 580 req | 47.222.199.62 (this Mac) | mostly POST /mcp
+  - 376 req | 45.93.136.2 | mostly POST /v1/collections/:id/query
+  - 186 req | 65.21.92.231 | mostly POST /mcp
+  - 84 req | 222.110.10.12 | mostly POST /mcp
+  - 81 req | 188.245.28.111 | mostly POST /mcp
+  - 78 req | 77.216.247.56 | mostly POST /v1/transcribe
+- Talks queries (collection_query_events): anon/v1/free=3 anon/web/free=2 key/v1/free=4 | distinct IPs 3 | web /talks page loads 18
+- Users: 8 total | logged in 0 | new 0 | login events 0 | sessions used 0 | chat sessions 9
+- Money/keys: x402 none | key audit none | collection tokens 0
+- Web (ingress-nginx, all hosts): 4108 requests from 472 IPs | status 200x1681 404x854 400x606 202x318 503x224 402x128 401x79 405x63 429x56 308x46 304x27 301x10 206x8 406x4 101x3 302x1 | 404x855 | browser-like IPs 132 | auth 4xx 3
+  - 708 req | 47.222.199.62 (this Mac) | Mozilla/5.0
+  - 580 req | 35.227.174.76 | Mozilla/5.0
+  - 376 req | 45.93.136.2 | x402station/0.1
+  - 186 req | 65.21.92.231 | mcpbeat/0.1
+  - 84 req | 222.110.10.12 | contextdogbot/0.1
+  - 81 req | 188.245.28.111 | rokmcp-collector/0.2
+- Probe paths: 410 from 35.227.174.76(343) 49.13.49.149(10) 104.28.251.137(9) 
+  - 5 /.git/HEAD
+  - 5 /.git/config
+  - 4 /xmlrpc.php
+  - 4 /wp-config.php.bak
+  - 4 /.env
+- api-service error lines: 60
+  - 30 error: x402 retention sweep: could not delete payer collection
+  - 15 error: Failed to delete channel d7a35b6c-a71a-4c4e-abdc-901c74cad8b3 new row for relation "chat_sessions" viol
+  - 15 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" viol
+- **FLAGS:** scanner-like IPs: 45.93.136.2(376 4xx) ;vulnerability scan: 410 probe paths from 35.227.174.76(343) 49.13.49.149(10) 104.28.251.137(9) ;gateway [error] lines: 1
