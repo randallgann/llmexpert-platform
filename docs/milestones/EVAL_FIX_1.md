@@ -77,3 +77,8 @@ Planner writes §1 facts and rulings (confirm `queryResult.sources` shape, where
 ### 1.3 Not verified here
 - (Resolved by the builder's source read, §1.2a.)
 - Whether file scenarios' string `scenario_id` groups cleanly across trials (it should: the id is stable per file entry).
+
+## §2 Record (lead)
+- 2026-12-14 00:33Z builder bar on `feat/eval-fix-1` 280d7a8 (rag-widget, worktree): tsc 0; eslint 0 errors / 1099 warnings (bar 1100); full jest `--maxWorkers=2` 2920 passed / 0 failed / 1 skipped suite (+43 new tests over the 2877 bar); nameGuardrail green; `validate-migration-023.sh` all checks in both orders, idempotency, rollback and reapply; throwaway container removed. Builder owned up to one tsc run before asking for the slot; nothing else was running.
+- 00:37Z reviewer independent run on 280d7a8 matched the bar exactly. One R13 delta: the rounded pass rate must also be the reported rate, with help text (67 = 2 of 3, 60 = 3 of 5) and a regression test. Builder 80dafb7; reviewer delta verify clear (trials test 10/10, tsc 0, targeted lint 0 errors). Review clear at 80dafb7. Not done by any seat: a live judge-provider call, a browser UI test, a migration against a real database. Reviewer note filed at `docs/review/eval-fix-1/01-review-reviewer.md` (untracked).
+- Branch is 2 commits over `origin/main` c3cbbbd, 39 files, +2169/-518, not pushed. Merge to main and deploy wait on the owner's word; migration 023 against the production database is a deploy step the lead runs only on that word.
