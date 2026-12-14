@@ -7,8 +7,8 @@ sixteen conference talks in the [Talks collection](https://llmexpert.io/talks) s
 it was said; and says plainly where ours falls short and what the next packet changes. Every talk link is `youtube.com/watch?v=<id>&t=<s>`,
 where `<s>` is the start of the transcript segment that holds the quoted words, so a link lands up to a minute early and never late.
 
-> **Fix status: in progress.** The changes in §5 are packet `EVAL_FIX_1`, queued behind this page. Nothing described there has shipped.
-> The lead replaces this line with "shipped <date>, rag-widget <commit>" when it has.
+> **Fix status: shipped 2026-12-14, rag-widget [`80dafb7`](https://github.com/randallgann/rag-widget/commit/80dafb7d17cae07985c0bdbe762d66f97df3001b).** The changes in §5 are live on llmexpert.io
+> (migration 023 applied, api-service rolled out). The code anchors elsewhere on this page still point at `c3cbbbd`, the state §1 and §2 describe.
 
 ```mermaid
 %% Source: docs/learn/diagrams/06-evals.mmd
