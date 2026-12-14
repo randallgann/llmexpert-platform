@@ -92,3 +92,17 @@ The reviewer's Chrome run at `dcc3cc2` with `prefers-reduced-motion: reduce` saw
 - 2026-12-13 23:45Z builder head dcc3cc2; reviewer held on R4 (reduced-motion visitors fetched the hero mp4 before hydration). Ruling R4b: loop starts from an effect, no autoplay markup. Rework adcbd46.
 - 23:59Z reviewer clear at adcbd46: build + tsc pass; reduced-motion context fetches zero mp4s (poster only); no-preference fetches the hero once, muted and looping; card click plays unmuted with controls, switching cards resets the previous one; no overflow at phone width. Evidence docs/review/learn-landing-videos/ (untracked).
 - 00:0xZ lead independent run at adcbd46: tsc 0, pnpm build 0, out/index.html has 6 /learn/*.mp4, 6 TikTok links, 6 walkthrough links, 0 "autoplay"; out/learn has 12 files (7.6 MB mp4 + 248 KB jpg). Deploy: waiting on the owner's word.
+
+## §3 Deployed (lead, 2026-12-14)
+
+Owner's word: "deploy landing" (Slack, 2026-12-14 00:39Z).
+
+- Image: `llmexpert.local/frontend:latest` built `--platform linux/amd64` from landing `adcbd46` (the reviewed head; the worktree's extra commit 4d011ba was a review note only, code byte-identical), digest `sha256:fadd3644da6a…`. Local smoke on the image: 6 `/learn/*.mp4` links, 6 TikTok links, 0 `autoplay`, 0 "Get Early Access"; mp4 and jpg served with the right types.
+- Rollback tag on the node: `frontend:pre-videos` = `sha256:0127e31e0362…` (the previous `latest`, the 2026-12-12 repositioning build).
+- Push: `k3s-push-image.sh llmexpert.local/frontend:latest frontend`; rollout complete; pod `frontend-7d476f7884-jjmzf` Running; node `frontend:latest` digest matches the build.
+- Live check: `https://llmexpert.io/` has 6 video sources, 6 TikTok links, 6 walkthrough links, 0 `autoplay`, the hero caption present; `/learn/l00-system.mp4` 200 video/mp4 1,301,824 bytes, range request 206; `/talks` 200.
+- Landing repo: `master` fast-forwarded to `adcbd46` and pushed to `origin`; gitleaks clean over 614e87e..adcbd46; worktree and branch removed.
+- Local Docker cleanup: built tag removed, builder prune 819 MB, unused volumes and `postgres:15` (pulled by the EVAL_FIX_1 migration check) removed. The Docker VM disk file (3.5 GB) does not shrink on its own; disk free on the Mac is tight and is the owner's to widen.
+
+Rollback: `ssh root@llmexpert.io 'k3s ctr -n k8s.io images tag llmexpert.local/frontend:pre-videos llmexpert.local/frontend:latest'`
+then `kubectl -n rag-widget rollout restart deployment/frontend`.
