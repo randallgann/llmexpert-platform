@@ -1,0 +1,18 @@
+flowchart LR
+    subgraph define[what you define]
+        SUITE[eval suite<br/>name, optional judge prompt]
+        SCN[scenarios<br/>question, expected answers,<br/>strategies, threshold 0.70]
+        SUITE --> SCN
+    end
+    RUN[eval run<br/>one row, one widget] --> LOOP[one scenario at a time<br/>fresh session, real pipeline]
+    SCN --> RUN
+    LOOP --> ANS[the widget's answer<br/>plus its retrieved sources]
+    ANS --> KW[keyword<br/>stemmed overlap]
+    ANS --> SEM[semantic<br/>cosine vs expected]
+    ANS --> JUDGE[llm-judge<br/>0 to 1 score and reasoning]
+    KW --> AVG((simple average<br/>pass if at least 0.70))
+    SEM --> AVG
+    JUDGE --> AVG
+    AVG --> ROW[eval_run_results row<br/>score, passed, strategy_results]
+    ROW --> TREND[trend chart<br/>pass rate and average per run]
+    ANS -. not read by any grader today .-> SRC[(retrieved sources)]
