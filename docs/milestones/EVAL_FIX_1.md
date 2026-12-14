@@ -70,6 +70,10 @@ Planner writes §1 facts and rulings (confirm `queryResult.sources` shape, where
 - **(a) Retry.** The scenario-level retry in `executeSingleScenario` covers errors thrown before scoring (session, query). A judge or faithfulness error has already had its one retry inside the scorer and surfaces from `runScoring` as an error result, not a throw, so the scenario is not run again for it. Agreed.
 - **(b) Recovery.** `recoverSingleRun` and the end-of-run summary use one shared counting function that groups rows by `scenarioId` and applies R6, so a run recovered after a restart reports scenarios, not rows. Agreed.
 
+### 1.2c Ruling R13: the pass rate is compared at the column's precision (reviewer question, 2026-12-14 00:35Z)
+
+`eval_suites.min_pass_rate` is `NUMERIC(3,2)`, so a suite can only ask for 0.67, never for two thirds. With one to five trials the possible rates are thirds and fifths; comparing the exact ratio would make 0.67 reject two passes of three, which is the only thing a user setting 67 percent can mean. **R13:** `passRate` is rounded to two decimals, the column's precision, before `>= min_pass_rate`; this is what `280d7a8` does and it stands. Under five or fewer trials the rounding can never accept a rate the user did not ask for (the nearest other value, 0.6 for three of five, rounds to itself). The stored `passRate` on the scenario is the rounded value too, so what the reader sees is what was compared. The UI's percentage field says in its help text that 67 means two of three and 60 means three of five.
+
 ### 1.3 Not verified here
 - (Resolved by the builder's source read, §1.2a.)
 - Whether file scenarios' string `scenario_id` groups cleanly across trials (it should: the id is stable per file entry).
