@@ -64,6 +64,12 @@ Planner writes §1 facts and rulings (confirm `queryResult.sources` shape, where
 
 `citation.snippet` is the whole retrieved Kernel Memory partition text, uncut: chat-copilot sets `Snippet = partition.Text` (`webapi/Models/Storage/CitationSource.cs:83,123`, from `KernelMemoryRetriever.cs:338` and `AgentMemoryPlugin.cs:307`) and rag-widget passes it through (`widgetService.ts:494, 546`). A partition comes from one imported chunk, and the rag-widget chunker caps chunks at 2,000 characters with 200 overlap (`chunker.ts:14-20`); the snippet starts with the import header (`widgetService.ts:55`). So a snippet is about one chunk plus a header, and R5's cut at exactly 2,000 would clip the tail of full-size chunks. **R5a:** the prompt cut moves to 4,000 characters per snippet (never reached by a chunk plus header; a guard, not a trim), the 20-source cap stays, and the header line is left in place since it names the source. Rows still store the snippets uncut. Not checked by either seat: Kernel Memory's default partition size when chat-copilot does not override it; it cannot exceed the 2,000-character document it partitions, so it does not change the ruling.
 
+### 1.2b Ruling R12: scope additions and two runner details (builder question, 2026-12-14 00:17Z)
+
+- **Scope.** `src/db/models/EvalRun.ts` (one field, `trials`) and `src/db/models/EvalSuite.ts` (one field, `minPassRate`) are in scope: R1 and R6 cannot be read or written without them and the packet's model list was incomplete. `scripts/validate-migration-023.sh`, copied from `validate-migration-021.sh`, is in scope as the R9 instrument, as for every earlier migration. Nothing else is added.
+- **(a) Retry.** The scenario-level retry in `executeSingleScenario` covers errors thrown before scoring (session, query). A judge or faithfulness error has already had its one retry inside the scorer and surfaces from `runScoring` as an error result, not a throw, so the scenario is not run again for it. Agreed.
+- **(b) Recovery.** `recoverSingleRun` and the end-of-run summary use one shared counting function that groups rows by `scenarioId` and applies R6, so a run recovered after a restart reports scenarios, not rows. Agreed.
+
 ### 1.3 Not verified here
 - (Resolved by the builder's source read, §1.2a.)
 - Whether file scenarios' string `scenario_id` groups cleanly across trials (it should: the id is stable per file entry).
