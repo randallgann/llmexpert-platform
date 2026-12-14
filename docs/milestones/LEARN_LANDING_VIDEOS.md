@@ -89,4 +89,6 @@ The reviewer's Chrome run at `dcc3cc2` with `prefers-reduced-motion: reduce` saw
 - Browser behaviour of `autoPlay` with `preload="none"`: the HTML spec lets autoplay override the preload hint, and that is what the reviewer's browser check proves or disproves.
 
 ## §2 Record
-(lead)
+- 2026-12-13 23:45Z builder head dcc3cc2; reviewer held on R4 (reduced-motion visitors fetched the hero mp4 before hydration). Ruling R4b: loop starts from an effect, no autoplay markup. Rework adcbd46.
+- 23:59Z reviewer clear at adcbd46: build + tsc pass; reduced-motion context fetches zero mp4s (poster only); no-preference fetches the hero once, muted and looping; card click plays unmuted with controls, switching cards resets the previous one; no overflow at phone width. Evidence docs/review/learn-landing-videos/ (untracked).
+- 00:0xZ lead independent run at adcbd46: tsc 0, pnpm build 0, out/index.html has 6 /learn/*.mp4, 6 TikTok links, 6 walkthrough links, 0 "autoplay"; out/learn has 12 files (7.6 MB mp4 + 248 KB jpg). Deploy: waiting on the owner's word.
