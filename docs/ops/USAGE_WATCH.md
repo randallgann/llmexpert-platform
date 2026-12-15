@@ -56,3 +56,34 @@ probing or brute-forcing the endpoints, so problems are seen early.
   - 15 error: Failed to delete channel d7a35b6c-a71a-4c4e-abdc-901c74cad8b3 new row for relation "chat_sessions" viol
   - 15 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" viol
 - **FLAGS:** scanner-like IPs: 45.93.136.2(376 4xx) ;vulnerability scan: 410 probe paths from 35.227.174.76(343) 49.13.49.149(10) 104.28.251.137(9) ;gateway [error] lines: 1
+
+## Usage check 2026-12-15 01:17Z, last 8h
+- Gateway (/v1, /mcp): 850 requests from 109 external IPs | status 200x350 400x194 202x132 404x87 402x39 405x24 401x24 | 429x0 | 5xxx0
+  - 126 req | 45.93.136.2 | mostly POST /v1/collections/:id/query
+  - 66 req | 51.81.203.50 | mostly POST /mcp
+  - 62 req | 65.21.92.231 | mostly POST /mcp
+  - 41 req | 82.101.219.104 | mostly POST /mcp
+  - 32 req | 188.245.28.111 | mostly POST /mcp
+  - 30 req | 63.188.91.251 | mostly POST /v1/transcribe
+- Talks queries (collection_query_events): key/v1/free=1 | distinct IPs 1 | web /talks page loads 12
+- Users: 8 total | logged in 0 | new 0 | login events 0 | sessions used 0 | chat sessions 1
+- Money/keys: x402 none | key audit none | collection tokens 0
+- Web (ingress-nginx, all hosts): 1404 requests from 185 IPs | status 200x494 404x256 400x245 202x132 308x117 304x54 402x39 405x32 401x18 101x14 301x2 206x1 | 404x256 | browser-like IPs 28 | auth 4xx 4
+  - 192 req | 135.119.73.163 | -
+  - 126 req | 45.93.136.2 | x402station/0.1
+  - 66 req | 51.81.203.50 | SentinelOracle/0.1
+  - 62 req | 65.21.92.231 | mcpbeat/0.1
+  - 43 req | 82.101.219.104 | python-httpx2/2.12.0
+  - 41 req | 47.222.199.62 (this Mac) | Mozilla/5.0
+- Probe paths: 197 from 135.119.73.163(192) 157.245.4.125(3) 80.94.92.67(1) 
+  - 3 /wp-login.php
+  - 2 /zz.php
+  - 2 /yue.php
+  - 2 /xwpg.php
+  - 2 /x33.php
+- api-service error lines: 32
+  - 16 error: x402 retention sweep: could not delete payer collection
+  - 8 error: Failed to delete channel d7a35b6c-a71a-4c4e-abdc-901c74cad8b3 new row for relation "chat_sessions" viol
+  - 8 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" viol
+- **FLAGS:** scanner-like IPs: 45.93.136.2(126 4xx) ;vulnerability scan: 197 probe paths from 135.119.73.163(192) 157.245.4.125(3) 80.94.92.67(1) 
+- Lead read: 135.119.73.163 = PHP webshell sweep (96 paths, each HTTP 308 then HTTPS 404, 17:47Z, one minute). Nothing exists. 45.93.136.2 = known x402station noise. No humans: 0 logins, 1 keyed search (ours). Retention-sweep bug still open.
