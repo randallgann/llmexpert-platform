@@ -87,3 +87,34 @@ probing or brute-forcing the endpoints, so problems are seen early.
   - 8 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" viol
 - **FLAGS:** scanner-like IPs: 45.93.136.2(126 4xx) ;vulnerability scan: 197 probe paths from 135.119.73.163(192) 157.245.4.125(3) 80.94.92.67(1) 
 - Lead read: 135.119.73.163 = PHP webshell sweep (96 paths, each HTTP 308 then HTTPS 404, 17:47Z, one minute). Nothing exists. 45.93.136.2 = known x402station noise. No humans: 0 logins, 1 keyed search (ours). Retention-sweep bug still open.
+
+## Usage check 2026-12-15 09:33Z, last 8h
+- Gateway (/v1, /mcp): 901 requests from 118 external IPs | status 200x388 400x172 202x148 404x87 401x43 402x38 405x22 304x2 406x1 | 429x0 | 5xxx0
+  - 126 req | 45.93.136.2 | mostly POST /v1/collections/:id/query
+  - 81 req | 51.81.203.50 | mostly POST /mcp
+  - 61 req | 65.21.92.231 | mostly POST /mcp
+  - 32 req | 222.110.10.12 | mostly POST /mcp
+  - 30 req | 63.188.91.251 | mostly POST /v1/transcribe
+  - 28 req | 40.160.65.14 | mostly POST /mcp
+- Talks queries (collection_query_events): anon/v1/free=1 | distinct IPs 1 | web /talks page loads 2
+- Users: 8 total | logged in 0 | new 0 | login events 0 | sessions used 0 | chat sessions 1
+- Money/keys: x402 none | key audit none | collection tokens 0
+- Web (ingress-nginx, all hosts): 1794 requests from 236 IPs | status 404x607 200x472 400x230 202x148 503x130 402x38 401x34 304x33 308x31 301x27 405x22 101x21 406x1 | 404x609 | browser-like IPs 29 | auth 4xx 1
+  - 580 req | 34.156.118.190 | Mozilla/5.0
+  - 126 req | 45.93.136.2 | x402station/0.1
+  - 81 req | 51.81.203.50 | SentinelOracle/0.1
+  - 61 req | 65.21.92.231 | mcpbeat/0.1
+  - 55 req | 47.222.199.62 (this Mac) | Mozilla/5.0
+  - 46 req | 136.243.57.185 | RankSharkBot/1.0
+- Probe paths: 356 from 34.156.118.190(343) 85.11.167.160(1) 
+  - 2 /.git/HEAD
+  - 1 /yii/.env
+  - 1 /wwwroot.zip
+  - 1 /www/.env
+  - 1 /www.zip
+- api-service error lines: 32
+  - 16 error: x402 retention sweep: could not delete payer collection
+  - 8 error: Failed to delete channel d7a35b6c-a71a-4c4e-abdc-901c74cad8b3 new row for relation "chat_sessions" viol
+  - 8 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" viol
+- **FLAGS:** scanner-like IPs: 45.93.136.2(126 4xx) ;vulnerability scan: 356 probe paths from 34.156.118.190(343) 85.11.167.160(1) 
+- Lead read: 34.156.118.190 (Google Cloud) = same .env/.git/backup-zip sweep as the 12-14 baseline scanner, 580 requests in 4 seconds at 07:10Z; 439 404, 130 throttled to 503, its only 200s were / and the landing page's JS. Nothing exists. 45.93.136.2 = known noise. No humans: 0 logins, 2 Talks page loads, 1 keyless search. Retention-sweep bug still open.
