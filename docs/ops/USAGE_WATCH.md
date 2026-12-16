@@ -207,3 +207,35 @@ probing or brute-forcing the endpoints, so problems are seen early.
   - 8 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" viol
 - **FLAGS:** scanner-like IPs: 45.93.136.2(126 4xx) ;vulnerability scan: 133 probe paths from 34.156.118.190(111) 204.57.40.12(2) 104.248.128.185(2) 
 - Lead read: 34.156.118.190 (Google Cloud) is the 12-15 09:33Z scanner back for a 3-second burst at 10:06Z (370 requests, 359 404, only landing JS 200). 35.206.124.100 (also Google Cloud) spent an hour 08:45-09:42Z loading /talks?q=... with real questions and conference filters (evals for RAG, MCP vs function calling, inference on Kubernetes): an agent or crawler exercising the Talks page, no abuse, 1 free query recorded. AhrefsBot hit /api/auth/refresh once (401): noise. Retention-sweep error still open (32 lines, the hourly pair). No human use: 0 logins, 15 /talks loads, 1 chat session.
+
+## Usage check 2026-12-16 19:04Z, last 8h
+- Gateway (/v1, /mcp): 793 requests from 102 external IPs | status 200x327 400x166 202x120 404x83 402x46 401x26 405x24 406x1 | 429x0 | 5xxx0
+  - 126 req | 45.93.136.2 | mostly POST /v1/collections/:id/query
+  - 78 req | 51.81.203.50 | mostly POST /mcp
+  - 61 req | 65.21.92.231 | mostly POST /mcp
+  - 32 req | 63.188.91.251 | mostly POST /v1/transcribe
+  - 28 req | 222.110.10.12 | mostly POST /mcp
+  - 26 req | 77.216.247.56 | mostly POST /v1/transcribe
+- Talks queries (collection_query_events): none | distinct IPs 0 | web /talks page loads 10
+- Users: 8 total | logged in 0 | new 0 | login events 0 | sessions used 0 | chat sessions 0
+- Money/keys: x402 none | key audit none | collection tokens 0
+- Web (ingress-nginx, all hosts): 1184 requests from 207 IPs | status 200x456 400x243 404x170 202x120 402x46 304x32 101x28 405x27 401x22 308x18 302x10 301x7 501x2 206x2 406x1 | 404x170 | browser-like IPs 28 | auth 4xx 10
+  - 126 req | 45.93.136.2 | x402station/0.1
+  - 78 req | 51.81.203.50 | SentinelOracle/0.1
+  - 61 req | 65.21.92.231 | mcpbeat/0.1
+  - 45 req | 47.222.199.62 (this Mac) | Mozilla/5.0
+  - 35 req | 49.13.49.149 | Mozilla/5.0
+  - 32 req | 63.188.91.251 | alalanet-prober/1.0
+- Probe paths: 23 from 49.13.49.149(10) 172.69.70.130(2) 172.64.217.56(2) 
+  - 8 /wp-admin/install.php
+  - 2 /.git/config
+  - 1 /wp-config.php~
+  - 1 /wp-config.php.bak
+  - 1 /vpn/js/rdx/core/lang/rdx_en.json.gz
+- api-service error lines: 32
+  - 16 error: x402 retention sweep: could not delete payer collection
+  - 8 error: Failed to delete channel d7a35b6c-a71a-4c4e-abdc-901c74cad8b3 new row for relation "chat_sessions" viol
+  - 8 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" viol
+- **FLAGS:** scanner-like IPs: 45.93.136.2(126 4xx) ;vulnerability scan: 23 probe paths from 49.13.49.149(10) 172.69.70.130(2) 172.64.217.56(2) 
+- Lead read: 49.13.49.149 (Hetzner) = a 1-second WordPress/.git probe burst at 16:41Z, 23 404 + landing assets 200. 63.188.91.251 (alalanet-prober) and 77.216.247.56 = x402 term probes on /v1/transcribe and /mcp, all 400, nothing paid. Ten 401s on /api/auth/refresh from 173.252.x.x = Facebook's link-preview crawler following a shared link, noise. The two '501' in the status column are request sizes on contextdogbot 400s, not 501 responses. Retention-sweep error still open (hourly pair). No human use: 0 logins, 0 Talks queries, 10 /talks loads.
+- Daily digest 2026-12-16 (03Z, 11Z, 19Z runs): 0 logins, 3 free Talks queries (one Google Cloud agent browsing real questions), 64 /talks loads, 0 money; three scanner bursts (two GCP, one Hetzner) all 404/503; x402 term probes on transcribe/mcp all 400/402; gateway 0 5xx all day; retention-sweep bug still logging.
