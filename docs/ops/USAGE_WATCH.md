@@ -145,3 +145,34 @@ probing or brute-forcing the endpoints, so problems are seen early.
   - 8 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" viol
 - **FLAGS:** scanner-like IPs: 45.93.136.2(127 4xx) 
 - Lead read: only flag is the known x402station noise. Two single .env probes, both 404. No humans: 0 logins, 0 Talks searches, 3 page loads. Retention-sweep bug still open.
+
+## Usage check 2026-12-16 03:02Z, last 8h
+- Gateway (/v1, /mcp): 894 requests from 127 external IPs | status 200x379 400x179 202x151 404x86 402x37 401x34 405x28 | 429x0 | 5xxx0
+  - 125 req | 45.93.136.2 | mostly POST /v1/collections/:id/query
+  - 72 req | 51.81.203.50 | mostly POST /mcp
+  - 61 req | 65.21.92.231 | mostly POST /mcp
+  - 30 req | 63.188.91.251 | mostly POST /v1/transcribe
+  - 28 req | 222.110.10.12 | mostly POST /mcp
+  - 27 req | 77.216.247.56 | mostly POST /v1/transcribe
+- Talks queries (collection_query_events): key/v1/free=2 | distinct IPs 1 | web /talks page loads 39
+- Users: 8 total | logged in 0 | new 0 | login events 0 | sessions used 0 | chat sessions 2
+- Money/keys: x402 none | key audit none | collection tokens 0
+- Web (ingress-nginx, all hosts): 2276 requests from 211 IPs | status 404x591 200x539 308x253 301x253 400x217 202x151 503x134 402x37 304x33 405x32 401x24 101x10 206x2 | 404x591 | browser-like IPs 48 | auth 4xx 0
+  - 580 req | 34.77.209.91 | Mozilla/5.0
+  - 436 req | 103.151.173.212 | Mozilla/5.0
+  - 125 req | 45.93.136.2 | x402station/0.1
+  - 72 req | 51.81.203.50 | SentinelOracle/0.1
+  - 67 req | 46.224.143.241 | Mozilla/5.0
+  - 61 req | 65.21.92.231 | mcpbeat/0.1
+- Probe paths: 356 from 34.77.209.91(343) 187.17.228.241(1) 
+  - 1 /yii/.env
+  - 1 /wwwroot.zip
+  - 1 /www/.env
+  - 1 /www.zip
+  - 1 /www.sql
+- api-service error lines: 4
+  - 2 error: x402 retention sweep: could not delete payer collection
+  - 1 error: Failed to delete channel d7a35b6c-a71a-4c4e-abdc-901c74cad8b3 new row for relation "chat_sessions" viol
+  - 1 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" viol
+- **FLAGS:** scanner-like IPs: 45.93.136.2(125 4xx) ;vulnerability scan: 356 probe paths from 34.77.209.91(343) 187.17.228.241(1) 
+- Lead read: 34.77.209.91 (Google Cloud) = the same .env/.git/backup-zip sweep as 12-15, 480 requests in one burst at 19:22Z, 405 404 and 62 throttled 503; its only 200s were the landing page's JS. 103.151.173.212 = a 7-minute crawl at 19:02Z answered almost entirely with 301/308 redirects, 15 200s on landing assets, nothing sensitive exists. /v1/transcribe callers were x402 probes (ExocoreProbe "unpaid check of x402 payment terms" and similar), all 400/402, nothing paid. Known x402station noise. No human use: 0 logins, 2 free Talks queries from 1 IP, 39 /talks loads, 2 chat sessions. Retention-sweep error still open (2 lines).
