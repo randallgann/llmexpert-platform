@@ -301,3 +301,12 @@ probing or brute-forcing the endpoints, so problems are seen early.
   - 8 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" viol
 - **FLAGS:** scanner-like IPs: 45.93.136.2(125 4xx) ;vulnerability scan: 564 probe paths from 136.64.11.151(343) 185.177.72.42(107) 217.60.75.12(23) 
 - Lead read: three scanner bursts, nothing served: 136.64.11.151 = 580 requests in 1 second at 06:55Z (288 throttled 503, 281 404); 185.177.72.42 = a 38-second .env/wp-config sweep at 04:51Z (221 404, 20 413 on oversized POST bodies); 217.60.75.12 = a 1-minute .env sweep at 03:15Z. The two 200s on .env-named paths (/library/.env HEAD, /?__nextDefaultLocale=.env, /json) are the dashboard's SPA fallback HTML (1980 B, verified live), not files. Retention-sweep error still open. No human use: 0 logins, 9 /talks loads, 1 chat session, 1 free query. Host disk 2.8 GB free.
+
+## 2026-12-17 19:08Z (8h) — scanner noise only; one benign rate-limiter line at the deploy; no human use
+- Gateway: 832 req / 118 IPs; 0 5xx, 0 429. Known noise: 45.93.136.2 x402station (124, 4xx); registry health pollers on /mcp (SentinelOracle 75, mcpbeat 61, rokmcp-collector 33, 222.110.10.12 28); 63.188.91.251 "alalanet-prober/1.0" reading x402 terms on /v1/transcribe (15× 400) and /mcp (15× 200); 49 req from this Mac = the deploy checks and dry run.
+- Talks: 2 free /v1 queries + 1 web query from 2 IPs; 6 /talks page loads. Users: 0 logins, 0 new, 0 sessions. Money: none.
+- Probes: 19 paths, 49.13.49.149 (Hetzner, same as 11:06Z) wp-admin/.git/wp-config, 104.2x.x Cloudflare-fronted /vpn path; all 404.
+- api-service: ONE warn 18:30:32 "v1 rate limiter failing OPEN (B5): Redis Stream isn't writeable", the second after the pod start of the TALKS_REFRESH deploy (rollout 18:28–18:30); not repeated; fail-open is the documented policy. The retention-sweep pair appears once (the log is from the 18:30 pod only). FLAG = x402station only.
+- Deploys today (recorded in NO_COUNT.md §2 and TALKS_REFRESH.md §1.5): frontend + api-service (no count) 17:5xZ; api-service + mcp-shim (langchain-interrupt) 18:2xZ. Disk: owner-approved cleanup of Caches/Downloads/hyperframes cache, 7.8 GB free.
+- TikTok: E01 registries 74 views / 1 comment; I01 deadlocks 33 views / 0 comments (still filtered). Posts 16.
+- Daily digest (Dec 17) sent to the owner.
