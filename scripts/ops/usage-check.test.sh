@@ -19,6 +19,13 @@ case "$*" in
 esac
 EOF
 chmod +x "$D/bin/kubectl"
+# The script runs from a copy beside a fake canary, so no test ever pays; the canary's own tests are canary-transcribe.test.sh.
+mkdir -p "$D/ops"; cp "$HERE/usage-check.sh" "$D/ops/"
+cat > "$D/ops/canary-transcribe.sh" <<'EOF'
+#!/usr/bin/env bash
+echo run >> "$FAKE_DIR/canary.runs"; echo "noise line"; echo "$FAKE_CANARY_LINE"
+EOF
+chmod +x "$D/ops/canary-transcribe.sh"
 # curl is stubbed so the run never leaves the machine (the script looks up its own IP).
 printf '#!/bin/sh\necho none\n' > "$D/bin/curl"; chmod +x "$D/bin/curl"
 
@@ -43,7 +50,8 @@ FAILURES=0
 run() { # name outcomes txlog [env...]
   local name="$1" outcomes="$2" tx="$3"; shift 3
   printf '%s\n' "$outcomes" > "$D/outcomes.out"; printf '%s' "$tx" > "$D/tx.log"
-  OUT=$(env PATH="$D/bin:$PATH" FAKE_DIR="$D" "$@" bash "$HERE/usage-check.sh" 8); RC=$?
+  OUT=$(env PATH="$D/bin:$PATH" FAKE_DIR="$D" LLMX_CANARY_KEY_FILE="$D/no-key" LLMX_CANARY_DIR="$D/canary" "$@" \
+    bash "$D/ops/usage-check.sh" 8); RC=$?
   CASE="$name"
 }
 has()    { if grep -qF -- "$1" <<<"$OUT"; then echo "PASS  $CASE: has '$1'"; else echo "FAIL  $CASE: missing '$1'"; FAILURES=$((FAILURES+1)); fi; }
@@ -52,6 +60,7 @@ rc()     { if [ "$RC" -eq "$1" ]; then echo "PASS  $CASE: exit $1"; else echo "F
 
 run "healthy, quiet" "$HEALTHY" ""
 rc 0; has "- Flags: none"; has "videos completed 3, failed 0"; has "- Transcriptor: 0 error lines | no named phrases"
+has "- Canary: wallet not configured (no key file; nothing spent)"
 
 run "failures" "$FAILING" "$TXLOG"
 rc 2
@@ -78,6 +87,43 @@ rc 2; has "transcription outcomes unreadable (psql exit 0, missing: jobs vid vca
 run "transcriptor log read fails" "$HEALTHY" "" FAKE_TX_RC=1
 rc 2; has "transcriptor log unreadable (kubectl exit 1: error: You must be logged in to the server"
 has "- Transcriptor: log unreadable (kubectl exit 1)"; hasnot "0 error lines"
+
+# Canary cadence (R4a): daily, the last result reported and flagged at the other ticks.
+echo 0xkey > "$D/key"; mkdir -p "$D/canary"
+runs() { if [ -f "$D/canary.runs" ]; then wc -l < "$D/canary.runs" | tr -d ' '; else echo 0; fi; }
+state() { printf '%s\t%s\n' "$(( $(date +%s) - $1 * 3600 ))" "$2" > "$D/canary/last"; }
+CK=(LLMX_CANARY_KEY_FILE="$D/key")
+OKL='canary: ok 4m12s captions $0.03 | wallet $4.86'
+
+rm -f "$D/canary/last" "$D/canary.runs"
+run "canary: first run at any hour" "$HEALTHY" "" "${CK[@]}" LLMX_CANARY_UTC_HOUR=3 FAKE_CANARY_LINE="$OKL"
+rc 0; has "- Canary: ran now: ok 4m12s captions \$0.03 | wallet \$4.86"; has "- Flags: none"
+[ "$(runs)" = 1 ] && echo "PASS  $CASE: ran once" || { echo "FAIL  $CASE: runs=$(runs)"; FAILURES=$((FAILURES+1)); }
+grep -qF "$OKL" "$D/canary/last" && echo "PASS  $CASE: state written" || { echo "FAIL  $CASE: state"; FAILURES=$((FAILURES+1)); }
+
+state 1 'canary: job 3m01s job failed: page reload | wallet $4.83'; rm -f "$D/canary.runs"
+run "canary: a fresh failed result at the next tick" "$HEALTHY" "" "${CK[@]}" LLMX_CANARY_UTC_HOUR=17 FAKE_CANARY_LINE="$OKL"
+rc 2; has "(1h ago): job 3m01s job failed: page reload | wallet \$4.83"; has "canary failed at job"
+[ "$(runs)" = 0 ] && echo "PASS  $CASE: not run again" || { echo "FAIL  $CASE: ran"; FAILURES=$((FAILURES+1)); }
+
+state 21 "$OKL"; rm -f "$D/canary.runs"
+run "canary: 21 h old at 03Z" "$HEALTHY" "" "${CK[@]}" LLMX_CANARY_UTC_HOUR=3 FAKE_CANARY_LINE="$OKL"
+has "(21h ago): ok 4m12s"; [ "$(runs)" = 0 ] && echo "PASS  $CASE: not run" || { echo "FAIL  $CASE: ran"; FAILURES=$((FAILURES+1)); }
+run "canary: 21 h old at 17Z" "$HEALTHY" "" "${CK[@]}" LLMX_CANARY_UTC_HOUR=17 FAKE_CANARY_LINE="$OKL"
+has "- Canary: ran now: ok"; [ "$(runs)" = 1 ] && echo "PASS  $CASE: ran" || { echo "FAIL  $CASE: runs=$(runs)"; FAILURES=$((FAILURES+1)); }
+
+state 31 "$OKL"; rm -f "$D/canary.runs"
+run "canary: 31 h old at 03Z (drifted ticks)" "$HEALTHY" "" "${CK[@]}" LLMX_CANARY_UTC_HOUR=3 FAKE_CANARY_LINE="$OKL"
+has "- Canary: ran now: ok"
+state 31 "$OKL"; rm -f "$D/canary.runs"
+run "canary: skip" "$HEALTHY" "" "${CK[@]}" LLMX_CANARY=skip FAKE_CANARY_LINE="$OKL"
+[ "$(runs)" = 0 ] && echo "PASS  $CASE: not run" || { echo "FAIL  $CASE: ran"; FAILURES=$((FAILURES+1)); }
+state 1 "$OKL"; rm -f "$D/canary.runs"
+run "canary: forced run" "$HEALTHY" "" "${CK[@]}" LLMX_CANARY=run FAKE_CANARY_LINE='canary: ok 4m00s captions $0.03 | wallet $0.40'
+rc 2; has "canary wallet low: \$0.40"; hasnot "canary failed"
+state 1 'canary: ok 4m00s captions $0.03 | wallet ?'
+run "canary: wallet unreadable" "$HEALTHY" "" "${CK[@]}" FAKE_CANARY_LINE="$OKL"
+rc 0; hasnot "wallet low"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "=== ALL PASSED ==="; exit 0; }

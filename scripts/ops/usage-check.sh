@@ -100,13 +100,38 @@ for ph in "The page needs to be reloaded" "Requested format is not available" "S
   c=$(grep -cF "$ph" "$T/tx.err"); [ "$c" -gt 0 ] && tx_phr="${tx_phr}${tx_phr:+, }\"$ph\"=$c"
 done
 
-# Canary (R4): wired, inert until B3 and the owner's D1. When on, the canary script's last line must be "canary: <stage> ...",
-# with stage ok | 402 | payment | job | timeout.
-canary_line="off (owner decision D1 pending)"
-if [ "${LLMX_CANARY:-off}" = on ] && [ -x "$(dirname "$0")/canary-transcribe.sh" ]; then
-  canary_line=$("$(dirname "$0")/canary-transcribe.sh" 2>/dev/null | tail -1)
-  canary_stage=$(echo "$canary_line" | awk '$1=="canary:"{print $2}')
-  [ "${canary_stage:-none}" != ok ] && flag "canary failed at ${canary_stage:-no result}"
+# Canary (R4, R4a: daily). One run a day through canary-transcribe.sh (about $0.03, x402); every other tick reports the last
+# result and its age from the state file, and a failed last result is flagged at every tick until a run succeeds.
+# Due when the last run is >= 20 h old and it is the afternoon wake (14-22Z), or >= 30 h old at any tick, so it settles on the
+# ~17Z digest wake without skipping a day when the ticks drift. LLMX_CANARY=run forces a run, LLMX_CANARY=skip never runs.
+CANARY="$(dirname "$0")/canary-transcribe.sh"
+CDIR="${LLMX_CANARY_DIR:-$HOME/llmx-pilot/canary}"; CLAST="$CDIR/last"
+CKEY="${LLMX_CANARY_KEY_FILE:-$HOME/llmx-pilot/.x402-canary-key}"
+now=$(date +%s); hour=$((10#${LLMX_CANARY_UTC_HOUR:-$(date -u +%H)}))   # the override is for the offline test
+last_at=$(cut -f1 "$CLAST" 2>/dev/null); last_line=$(cut -f2- "$CLAST" 2>/dev/null)
+case "$last_at" in ''|*[!0-9]*) last_at=0 ;; esac
+age_h=$(( (now - last_at) / 3600 ))
+canary_line=""
+if [ ! -s "$CKEY" ]; then
+  canary_line="canary: wallet not configured"
+elif [ "${LLMX_CANARY:-}" = run ] || { [ "${LLMX_CANARY:-}" != skip ] && [ -x "$CANARY" ] \
+     && { { [ "$age_h" -ge 20 ] && [ "$hour" -ge 14 ] && [ "$hour" -lt 22 ]; } || [ "$age_h" -ge 30 ]; }; }; then
+  canary_line=$("$CANARY" 2>/dev/null | tail -1)
+  [ -n "$canary_line" ] || canary_line="canary: start 0m00s the canary printed nothing | wallet ?"
+  mkdir -p "$CDIR" && printf '%s\t%s\n' "$now" "$canary_line" > "$CLAST"
+  canary_shown="ran now: ${canary_line#canary: }"
+elif [ -n "$last_line" ]; then
+  canary_line="$last_line"
+  canary_shown="last run $(date -u -r "$last_at" +'%Y-%m-%d %H:%MZ' 2>/dev/null || date -u -d "@$last_at" +'%Y-%m-%d %H:%MZ') (${age_h}h ago): ${last_line#canary: }"
+else
+  canary_shown="not run yet (first run at the next afternoon wake)"
+fi
+[ "$canary_line" = "canary: wallet not configured" ] && canary_shown="wallet not configured (no key file; nothing spent)"
+canary_stage=$(echo "$canary_line" | awk '$1=="canary:"{print $2}')
+if [ -n "$canary_stage" ] && [ "$canary_line" != "canary: wallet not configured" ]; then
+  [ "$canary_stage" != ok ] && flag "canary failed at $canary_stage"
+  canary_usd=$(echo "$canary_line" | sed -nE 's/.*\| wallet \$([0-9]+\.[0-9]+)$/\1/p')
+  [ -n "$canary_usd" ] && awk -v b="$canary_usd" 'BEGIN{exit !(b < 1)}' && flag "canary wallet low: \$$canary_usd"
 fi
 
 # Transcription flags (R3) first: they are the ones a paying customer felt.
@@ -142,5 +167,5 @@ echo "- api-service error lines: $api_err"; [ -n "$api_err_top" ] && echo "$api_
 echo "- Transcription: jobs ${jobs_by:-none} (videos_failed $jobs_vf) | videos completed ${v_ok:-?}, failed ${v_fail:-?} | top causes $(g vcause) | uploads/content completed ${uc_ok:-?}, failed ${uc_fail:-?} (top: $(g uccause)) | stuck ${stuck:-?}"
 if [ "$tx_rc" -ne 0 ]; then echo "- Transcriptor: log unreadable (kubectl exit $tx_rc)"
 else echo "- Transcriptor: $tx_err error lines | ${tx_phr:-no named phrases} | top: ${tx_top:-none}"; fi
-echo "- Canary: $canary_line"
+echo "- Canary: $canary_shown"
 if [ ${#FLAGS[@]} -gt 0 ]; then echo "- **FLAGS:** $(IFS='; '; echo "${FLAGS[*]}")"; exit 2; else echo "- Flags: none"; fi

@@ -17,9 +17,22 @@ probing or brute-forcing the endpoints, so problems are seen early.
     counted ("The page needs to be reloaded" and "Requested format is not available": the yt-dlp challenge, TRANSCRIPTOR_YTDLP;
     "Sign in to confirm": bot check, proxy; "HTTP Error 429": YouTube rate), and the top 3 messages with URLs and YouTube ids
     replaced by `<url>` and `<id>` (every standalone 11-character `[A-Za-z0-9_-]` token, so an 11-letter word reads `<id>` too).
-  - `- Canary:` off until OBSERVABILITY B3 and the owner's decision D1 (a $0.10/day x402 canary budget). The hook is in the script
-    (`LLMX_CANARY=on` and an executable `scripts/ops/canary-transcribe.sh` whose last line is `canary: <stage> ...`), and does
-    nothing until then.
+  - `- Canary:` the x402 canary (OBSERVABILITY R4, R4a; owner's D1 2026-12-17 22:08Z: approved, **daily**). One paid
+    transcription a day of the CC BY fixture `f_uwKZIAeM0` (139 s, captions, $0.03) through the keyless customer's exact path,
+    by `scripts/ops/canary-transcribe.sh` (`scripts/x402/buyer.ts --poll --max-usd 0.05` from the rag-widget checkout, a 12-minute
+    ceiling). It runs when the last run is at least 20 h old at the afternoon wake (14-22Z), or at least 30 h old at any wake, so it
+    settles on the ~17Z digest wake; the other wakes print `last run <time> (<age>h ago): <result>`. `LLMX_CANARY=run` forces a
+    run, `LLMX_CANARY=skip` suppresses it.
+    - Result: `<stage> <elapsed> <detail> | wallet $N.NN`, stage `ok` (with transcript_source and price) or the first stage that
+      failed: `start` (the buyer did not start), `402` (price discovery), `payment` (verify or settle refused, or the client
+      refused to sign), `job` (the job ended failed or partial, with the video's error), `transcript` (the token read failed),
+      `timeout`. buyer.ts exits 0 on a failed job under `--poll`, so the stage is read from its output lines, not its exit code.
+    - Wallet: a dedicated canary wallet, key only in `~/llmx-pilot/.x402-canary-key` on the lead's Mac (owner funds about $5 of
+      USDC on Base a quarter). The key goes into the buyer's environment only and is never printed or logged. Until the file
+      exists the line reads `wallet not configured (no key file; nothing spent)` and nothing runs. The balance is a read-only
+      `balanceOf` against the public Base RPC (`LLMX_CANARY_RPC`).
+    - State, outside the repo: `~/llmx-pilot/canary/last` (time and result) and `last.log` (the buyer's output of the last run,
+      collection token redacted, mode 600).
 - Cadence: the lead's parked queue row `site-usage-watch` wakes every 8 h (about 01Z, 09Z, 17Z), runs the script over the last 8 h,
   appends the block below, and messages the owner on Slack only when a flag trips or once a day (the 17Z run) as a one-line digest.
 - Flags (exit 2). Transcription first, because a customer paid for these and was refunded (OBSERVABILITY R3):
@@ -27,9 +40,12 @@ probing or brute-forcing the endpoints, so problems are seen early.
   `transcription failing: M of T` when failures are at least half of T >= 2 terminal outcomes; `transcriptor errors: E (phrases)` on
   any transcriptor ERROR line; `stuck processing: P` on any item stuck over 4 h; `transcription outcomes unreadable` when the outcome
   psql exits non-zero or any of its six rows is missing; `transcriptor log unreadable` when the log read fails (a failed read is
-  never reported as 0 errors); `canary failed at <stage>` (inert until B3).
-- Offline test: `bash scripts/ops/usage-check.test.sh` (a fake kubectl, no cluster) covers these lines and flags, including the
-  partial-read and failed-read paths. Run it after any edit to the script. An empty window is reported in the line, never flagged.
+  never reported as 0 errors); `canary failed at <stage>` while the last canary result is not ok (at every wake until a run
+  succeeds); `canary wallet low: $N.NN` under $1.
+- Offline tests: `bash scripts/ops/usage-check.test.sh` (a fake kubectl and a fake canary, no cluster) covers these lines, flags and
+  the canary cadence, including the partial-read and failed-read paths; `bash scripts/ops/canary-transcribe.test.sh` (a fake buyer,
+  nothing paid) covers every canary stage, the ceiling, the missing wallet, and that the key and token never reach the output or the
+  log. Run them after any edit to either script. An empty window is reported in the line, never flagged.
   Then the usage flags: gateway 5xx > 5; any external IP with >= 100 4xx in the window; >= 20 vulnerability probe paths; auth 4xx > 10;
   any new user, any login, any x402 payment, any new collection token; gateway [error] lines.
 - Note: 47.222.199.62 is this Mac (the rig's own probes and the owner's phone on the same network). The script labels it.
