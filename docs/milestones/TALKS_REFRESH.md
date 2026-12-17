@@ -106,6 +106,44 @@ said the MCP tool descriptions carried no count. It belongs in the shim change h
 - **R6 Not in this batch:** no cron, no re-ranking, no retirement of old talks (TC6 §13 scope stays as planned); no change to the Talks
   page copy (NO_COUNT is removing the count already).
 
+- **R8 (2026-12-17 22:0xZ, re-running the 32 errored rows through the fixed transcriptor).** Facts: the 32 `videos` rows sit at
+  `processing_status='failed'` (shown as `status: error` on `/v1`), progress 0, created 20:03Z, with the old yt-dlp message;
+  `existingVideoIds()` (`scripts/talks/ingest.ts:84`) collects every `youtube_video_id` on `GET /v1/channels/{id}/sources` regardless of
+  status, so the dry run skips them; `/v1` has no retry. What references a video: `video_segments.video_id`, `transcripts.video_id` and
+  `talk_metadata.video_id`, all `ON DELETE CASCADE` (`init.sql:208, 221, 1554`); `ingest_jobs` has no video FK (history stays).
+  - **Try D first, zero mutation: the dashboard's own retry.** `dashboardQuote` / `acceptExisting` (`ingestJobService.ts:349, 890`)
+    quote and re-queue rows whose status is `pending` or `failed` by `videoIds`, through `POST /api/channels/{id}/quote` then
+    `/process {videoIds, quote_id}` (CLAUDE.md "Paid work from the dashboard"). If the talks collection is listed on the owner's
+    `/channels` page, selecting the 32 failed videos and confirming the price dialog re-runs exactly what A would, on the code path
+    customers use, with the same wallet and the same refund on failure, and no `psql`. Not verified: whether a `/v1`-created
+    collection appears on that page (the lead looks, one minute; if it does not, A).
+  - **A, the fallback, in-cluster `psql`, on the owner's word.** Delete the 32 failed rows so `ingest.ts --apply --conference
+    langchain-interrupt` re-quotes them (fresh quote ≈ $6.93, refunded on failure as before), then the metadata step. Collection id
+    `:cid` is the talks collection's `channels.id`; `:ids` is the 32 youtube ids from `failed-sources.json`:
+    ```sql
+    -- 1. look, outside any transaction
+    SELECT processing_status, count(*) FROM videos
+      WHERE channel_id = :cid AND youtube_id IN (:ids) GROUP BY 1;            -- expect: failed | 32, nothing else
+    SELECT (SELECT count(*) FROM video_segments s JOIN videos v ON v.id = s.video_id
+              WHERE v.channel_id = :cid AND v.youtube_id IN (:ids)) AS segments,
+           (SELECT count(*) FROM transcripts t JOIN videos v ON v.id = t.video_id
+              WHERE v.channel_id = :cid AND v.youtube_id IN (:ids)) AS transcripts,
+           (SELECT count(*) FROM talk_metadata m JOIN videos v ON v.id = m.video_id
+              WHERE v.channel_id = :cid AND v.youtube_id IN (:ids)) AS metadata;  -- expect: 0 | 0 | 0 (progress 0)
+    -- 2. delete, only if step 1 showed failed=32 and 0|0|0
+    BEGIN;
+    DELETE FROM videos
+      WHERE channel_id = :cid AND processing_status = 'failed' AND youtube_id IN (:ids);
+    -- psql prints DELETE 32; anything else: ROLLBACK
+    SELECT count(*) FROM videos WHERE channel_id = :cid AND youtube_id IN (:ids);   -- expect 0
+    COMMIT;
+    ```
+    Then `ingest.ts --conference langchain-interrupt` dry run must say 32 to ingest, then `--apply`, then metadata (R5 steps 5-7).
+    Why not B (treat `error` as absent in `ingest.ts` and re-queue on `add_sources`): a code change, an api-service deploy and a
+    behaviour change for every `/v1` caller, for a one-off. Why not C (republish the processing message from a pod): it bypasses the
+    quote, the debit and `onVideoTerminal`'s attribution, so a failure would not refund and the job counters would drift.
+  - **Record** the path taken and the `DELETE n` line (if A) in §1.5.
+
 ### 1.5 Record (lead)
 - 2026-12-17 17:5xZ code: `feat/talks-refresh-1` @ `c455168` built by the builder, reviewed clear (full bar: tsc 0, eslint 0/1099, jest 2920/0, shim 85/85), R7 for `curate.test.ts`; pushed to rag-widget `main` on the owner's "deploy refresh" (18:05Z).
 - 18:2xZ deploy: rollback tags `api-service:pre-talks-refresh-1` and `mcp-shim:pre-talks-refresh-1` cut on the node; images built from a clean `git archive` of `c455168` (api-service `3826b28079a2`, mcp-shim `e4d2dd41e5a8`); both pushed and rolled out (pods `api-service-5b5958b6f4-n7j96`, `mcp-shim-bc578c4db-l7ltc`); live: `POST /v1/search/talks` with `filters.conference=langchain-interrupt` → 200, a bogus slug → 400 listing the ten slugs; MCP `tools/list` lists the slug and carries no "about 490". The host disk hit 1.0 GB during the build; the owner approved clearing `~/Library/Caches` (3.6 GB), `~/.cache/hyperframes` (1.2 GB, re-download proven in the pilot's cache row 3a088db) and `~/Downloads` (~13 GB).
