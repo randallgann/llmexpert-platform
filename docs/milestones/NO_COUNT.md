@@ -85,3 +85,15 @@ films) stay as they are.
 ### 1.5 Not verified here
 - Whether the Talks page filter chips show per-conference numbers (R2 decides at build time).
 - The landing's live build is 614e87e plus the videos deploy; the line number 51 is at the current master head and may shift.
+
+## §2 Shipped (lead, 2026-12-17)
+
+Owner's word: "deploy" (Slack, 2026-12-17 17:38Z). Reviews: 1/3 rag-widget clear at `88590b3`, 2/3 landing clear at `d6f8f9e`, 3/3 pilot clear at `2446eab` (all full bar; the reviewer seat was handed to a fresh occupant at 17:19Z after its predecessor had sat at a session lock since 2026-12-13).
+
+- rag-widget `main` fast-forwarded to `88590b3` and pushed; landing `master` fast-forwarded to `d6f8f9e` and pushed; pilot `2446eab` is local (no deploy needed).
+- Landing: `llmexpert.local/frontend:latest` built `--platform linux/amd64` from a clean `git archive` of `d6f8f9e`, digest `sha256:4bf012b8c68f…`; local smoke showed the new heading and no count; rollback tag on the node `frontend:pre-nocount` = `sha256:fadd3644da6a…` (the 2026-12-14 videos build); push + rollout complete, pod `frontend-7b76f754cc-94mrj`; live `https://llmexpert.io/` h2 "Ask the 2026 conference talks", no "488".
+- Talks page: `llmexpert.local/api-service:latest` built from a clean `git archive` of `88590b3`, digest `sha256:2f9e38fb3ecb…`; rollback tag `api-service:pre-nocount` = `sha256:f12434b27d6d…` (the EVAL_FIX_1 build); push + rollout complete, pod `api-service-74cf9bc67c-8qb66`, 0 errors in the first 3 minutes of log; live `GET /api/public/search/talks/meta` tagline "Ask the 2026 conference talks" with `count` still present as data (R1); `/talks` HTML carries no "488".
+- Host disk hit 186 MB free during the image stream (the Mac's disk is the owner's to widen); local Docker cleaned after: built tags removed, builder prune 2.16 GB, Docker now holds no images.
+- Found during TALKS_REFRESH planning, outside this packet's inventory: `mcp-shim/src/tools.ts:420` still says "about 490 curated 2026 conference talks"; it ships with the TALKS_REFRESH batch-1 shim change.
+
+Rollback: `ssh root@llmexpert.io 'k3s ctr -n k8s.io images tag llmexpert.local/<svc>:pre-nocount llmexpert.local/<svc>:latest'` then `kubectl -n rag-widget rollout restart deployment/<svc>` for `api-service` and `frontend`.
