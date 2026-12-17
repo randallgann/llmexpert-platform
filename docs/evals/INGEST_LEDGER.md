@@ -18,7 +18,8 @@ Columns: **when** (UTC, the apply) · **run** · **selected** (talks in the job)
 | 2026-12-17 22:41Z | R5 proof, one talk (`IIchUA5T3gs`, 628 s) | 1 [f] | 1 (1.00) [g] | 0 | 1 / 0 (manual English track) [g] | $0.11 [g] | not recorded | word 22:32Z (pin) → 22:41Z [f][g] | meant to prove the new Whisper pin; went via captions, so inconclusive for Whisper [g] |
 | 2026-12-17 22:43Z | langchain-interrupt re-run of the remaining 14 | 14 [h] | **pending** [h] | pending; at 23:04Z all 14 at progress 0: the transcriptor pod OOM-killed in a loop (deno JS-challenge solvers × 14 parallel downloads over the 2 GiB limit; dmesg) [h] | pending | quote in the job log, to be recorded [h] | after: no reading [i] | word 22:05Z ("retry langchain" covers it) [h]; pod replaced 23:06Z with the P2 image [h] | the lead sends the final figures; this row is then completed |
 
-Batch to date (rows 1-2, 4; the proof row is one of the 15): 17 of 32 talks landed, 15 pending re-run.
+Batch to date at 23:07Z (32 talks): 18 landed (17 in the retry, 1 in the proof: `IIchUA5T3gs` was one of the retry's 15 failures),
+14 pending in the re-run (row 4), 0 lost. The lead's final figures for row 4 update this line.
 
 Sources:
 - [a] TALKS_REFRESH.md:151 (dry run 18:31Z: 32 talks, 693 min, billed 709 min, $7.09, wallet $17.54, proxy ≈0.20-0.30 GB, Webshare before 98.55 MB / 10 GB).
