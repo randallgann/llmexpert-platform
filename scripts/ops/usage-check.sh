@@ -14,7 +14,7 @@ ING=$(kubectl --kubeconfig "$KC" -n ingress-nginx get pods -o name 2>/dev/null |
 kubectl --kubeconfig "$KC" -n ingress-nginx logs "$ING" --since="$SINCE" 2>/dev/null | grep -E '^[0-9a-f.:]+ - ' > "$T/web.log"
 # All transcriptor replicas (the HPA scales it), by label: `logs deploy/...` would read one pod. --tail=-1 because a selector
 # otherwise defaults to the last 10 lines per pod.
-k logs -l app=youtube-video-transcriptor --since="$SINCE" --tail=-1 --max-log-requests=10 2>/dev/null > "$T/tx.log"
+k logs -l app=youtube-video-transcriptor --since="$SINCE" --tail=-1 --max-log-requests=10 2>"$T/tx.stderr" > "$T/tx.log"; tx_rc=$?
 MYIP=$(curl -s --max-time 5 ifconfig.me || echo none)
 FLAGS=()
 flag(){ FLAGS+=("$1"); }
@@ -63,7 +63,8 @@ u_total=$(g users | cut -d'|' -f1); u_login=$(g users | cut -d'|' -f2); u_new=$(
 # processing_error as the worker summarised it (the last yt-dlp ERROR line), cut to 90 characters.
 cause(){ echo "regexp_replace(left(coalesce($1,'(no error recorded)'),90),'[[:cntrl:]|]+',' ','g')"; }
 W="> now()-interval '${H} hours'"
-db2=$(k exec -i deploy/postgres -- psql -U postgres -d youtube_rag -At -F'|' -f - <<SQL 2>/dev/null
+# ON_ERROR_STOP: a failed statement ends the read with a non-zero exit instead of leaving a row out silently.
+db2=$(k exec -i deploy/postgres -- psql -U postgres -d youtube_rag -At -F'|' -v ON_ERROR_STOP=1 -f - <<SQL 2>/dev/null
 select 'jobs', coalesce(string_agg(status||'='||c,' ' order by status),'none'), coalesce(sum(vf),0) from (select status, count(*) c, sum(videos_failed) vf from ingest_jobs where greatest(created_at,updated_at) $W group by 1) s;
 select 'vid', count(*) filter (where processing_status='completed'), count(*) filter (where processing_status='failed') from videos where processing_last_updated $W;
 select 'vcause', coalesce(string_agg(e||' ×'||c,'; ' order by c desc, e),'none') from (select $(cause processing_error) e, count(*) c from videos where processing_status='failed' and processing_last_updated $W group by 1 order by 2 desc, 1 limit 5) s;
@@ -72,22 +73,27 @@ select 'uccause', coalesce(string_agg(e||' ×'||c,'; ' order by c desc, e),'none
 select 'stuck', (select count(*) from videos where processing_status='processing' and coalesce(processing_last_updated,updated_at) < now()-interval '4 hours') + (select count(*) from uploads where processing_status='processing' and coalesce(processing_last_updated,updated_at) < now()-interval '4 hours') + (select count(*) from content_sources where processing_status='processing' and coalesce(processing_last_updated,updated_at) < now()-interval '4 hours');
 SQL
 )
-db2_ok=$([ -n "$db2" ] && echo yes || echo no)
+db2_rc=$?
 db="$db
 $db2"
 jobs_by=$(g jobs | cut -d'|' -f1); jobs_vf=$(g jobs | cut -d'|' -f2)
 v_ok=$(g vid | cut -d'|' -f1); v_fail=$(g vid | cut -d'|' -f2)
 uc_ok=$(g uc | cut -d'|' -f1); uc_fail=$(g uc | cut -d'|' -f2)
 stuck=$(g stuck)
+# The outcome read is healthy only if psql exited 0 AND every row came back: a missing row must never read as zero failures.
+db2_missing=""
+for key in jobs vid vcause uc uccause stuck; do
+  [ -n "$(echo "$db2" | awk -F'|' -v k="$key" '$1==k' | head -1)" ] || db2_missing="${db2_missing}${db2_missing:+ }$key"
+done
 t_fail=$(( ${v_fail:-0} + ${uc_fail:-0} )); t_all=$(( t_fail + ${v_ok:-0} + ${uc_ok:-0} ))
 top_cause=$(g vcause | awk -F'; ' '{print $1}'); [ "$top_cause" = none ] && top_cause=$(g uccause | awk -F'; ' '{print $1}')
 
 # Transcriptor log (R2): ERROR lines from the worker's logger ("<time> - <name> - ERROR - <message>"). Top messages with URLs
-# and YouTube ids normalised out. An id is an 11-character [A-Za-z0-9_-] token holding a digit, _ or -, or mixed case past
-# a capital first letter, so ordinary 11-letter words ("Downloading", "unavailable") stay readable.
+# and YouTube ids normalised out: every standalone 11-character [A-Za-z0-9_-] token is an id (R2), so an 11-letter word
+# ("Downloading") also reads <id>.
 grep -F ' - ERROR - ' "$T/tx.log" > "$T/tx.err"
 tx_err=$(wc -l < "$T/tx.err" | tr -d ' ')
-tx_top=$(sed -E 's/^.* - ERROR - //' "$T/tx.err" | perl -pe 's{https?://\S+}{<url>}g; s{(?<![A-Za-z0-9_-])([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])}{ my $t=$1; ($t =~ /[0-9_-]/ || $t =~ /^.+[A-Z]/) ? "<id>" : $t }ge' \
+tx_top=$(sed -E 's/^.* - ERROR - //' "$T/tx.err" | perl -pe 's{https?://\S+}{<url>}g; s{(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-])}{<id>}g' \
   | cut -c1-110 | sort | uniq -c | sort -rn | head -3 | awk '{n=$1; $1=""; sub(/^ /,""); printf "%s%s ×%d", (NR>1?"; ":""), $0, n}')
 tx_phr=""
 for ph in "The page needs to be reloaded" "Requested format is not available" "Sign in to confirm" "HTTP Error 429"; do
@@ -104,7 +110,10 @@ if [ "${LLMX_CANARY:-off}" = on ] && [ -x "$(dirname "$0")/canary-transcribe.sh"
 fi
 
 # Transcription flags (R3) first: they are the ones a paying customer felt.
-[ "$db2_ok" = no ] && flag "transcription outcomes unreadable (psql returned nothing)"
+if [ "$db2_rc" -ne 0 ] || [ -n "$db2_missing" ]; then
+  flag "transcription outcomes unreadable (psql exit $db2_rc${db2_missing:+, missing: $db2_missing})"
+fi
+[ "$tx_rc" -ne 0 ] && flag "transcriptor log unreadable (kubectl exit $tx_rc: $(head -c 120 "$T/tx.stderr" | tr '\n' ' '))"
 [ "$t_fail" -gt 0 ] && flag "transcription failed: $t_fail in ${H}h (top cause: $top_cause)"
 [ "$t_all" -ge 2 ] && [ $(( t_fail * 2 )) -ge "$t_all" ] && flag "transcription failing: $t_fail of $t_all"
 [ "${tx_err:-0}" -gt 0 ] && flag "transcriptor errors: $tx_err${tx_phr:+ ($tx_phr)}"
@@ -131,6 +140,7 @@ echo "$web_top"
 echo "- Probe paths: $probes from $probe_ips"; [ -n "$probe_list" ] && echo "$probe_list"
 echo "- api-service error lines: $api_err"; [ -n "$api_err_top" ] && echo "$api_err_top"
 echo "- Transcription: jobs ${jobs_by:-none} (videos_failed $jobs_vf) | videos completed ${v_ok:-?}, failed ${v_fail:-?} | top causes $(g vcause) | uploads/content completed ${uc_ok:-?}, failed ${uc_fail:-?} (top: $(g uccause)) | stuck ${stuck:-?}"
-echo "- Transcriptor: $tx_err error lines | ${tx_phr:-no named phrases} | top: ${tx_top:-none}"
+if [ "$tx_rc" -ne 0 ]; then echo "- Transcriptor: log unreadable (kubectl exit $tx_rc)"
+else echo "- Transcriptor: $tx_err error lines | ${tx_phr:-no named phrases} | top: ${tx_top:-none}"; fi
 echo "- Canary: $canary_line"
 if [ ${#FLAGS[@]} -gt 0 ]; then echo "- **FLAGS:** $(IFS='; '; echo "${FLAGS[*]}")"; exit 2; else echo "- Flags: none"; fi

@@ -16,7 +16,7 @@ probing or brute-forcing the endpoints, so problems are seen early.
   - `- Transcriptor:` the ` - ERROR - ` lines of every youtube-video-transcriptor pod (by label, all replicas), four named phrases
     counted ("The page needs to be reloaded" and "Requested format is not available": the yt-dlp challenge, TRANSCRIPTOR_YTDLP;
     "Sign in to confirm": bot check, proxy; "HTTP Error 429": YouTube rate), and the top 3 messages with URLs and YouTube ids
-    replaced by `<url>` and `<id>`.
+    replaced by `<url>` and `<id>` (every standalone 11-character `[A-Za-z0-9_-]` token, so an 11-letter word reads `<id>` too).
   - `- Canary:` off until OBSERVABILITY B3 and the owner's decision D1 (a $0.10/day x402 canary budget). The hook is in the script
     (`LLMX_CANARY=on` and an executable `scripts/ops/canary-transcribe.sh` whose last line is `canary: <stage> ...`), and does
     nothing until then.
@@ -26,7 +26,10 @@ probing or brute-forcing the endpoints, so problems are seen early.
   `transcription failed: M in Hh (top cause …)` on any failed video, upload or content item in the window;
   `transcription failing: M of T` when failures are at least half of T >= 2 terminal outcomes; `transcriptor errors: E (phrases)` on
   any transcriptor ERROR line; `stuck processing: P` on any item stuck over 4 h; `transcription outcomes unreadable` when the outcome
-  psql returns nothing; `canary failed at <stage>` (inert until B3). An empty window is reported in the line, never flagged.
+  psql exits non-zero or any of its six rows is missing; `transcriptor log unreadable` when the log read fails (a failed read is
+  never reported as 0 errors); `canary failed at <stage>` (inert until B3).
+- Offline test: `bash scripts/ops/usage-check.test.sh` (a fake kubectl, no cluster) covers these lines and flags, including the
+  partial-read and failed-read paths. Run it after any edit to the script. An empty window is reported in the line, never flagged.
   Then the usage flags: gateway 5xx > 5; any external IP with >= 100 4xx in the window; >= 20 vulnerability probe paths; auth 4xx > 10;
   any new user, any login, any x402 payment, any new collection token; gateway [error] lines.
 - Note: 47.222.199.62 is this Mac (the rig's own probes and the owner's phone on the same network). The script labels it.
