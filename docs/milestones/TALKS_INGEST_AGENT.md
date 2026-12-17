@@ -1,0 +1,149 @@
+# TALKS_INGEST_AGENT — the weekly talks ingestion loop
+
+Owner's word (Slack 2026-12-17 18:01Z): turn talks ingestion into a weekly agentic workflow, like the shorts pipeline. Each week the
+agent searches YouTube anew for the top talks for AI engineers, judges them, selects what fits the week's quota, and ingests them end
+to end. Webshare shows 98.55 MB of 10 GB used this monthly cycle.
+
+This packet sits on TALKS_COLLECTION_PLAN.md (TC2 tooling §10; the TC6 refresh design §13, planned 2026-10-23 and never built) and
+TALKS_REFRESH.md (the batch path, R1-R7). It does not re-plan them: where §13 already decided something, this packet names the decision
+and changes only what the owner's new terms change.
+
+## §1 Plan (planner, 2026-12-17, read-only; anchors at rag-widget `origin/main` 80dafb7, platform `main` 6549af5)
+
+### 1.1 Facts that shape the loop
+
+- **TC6 §13 is the design and it was never built.** No `watch.ts`, `talks-refresh.ts` or data-driven conference list exists on `main`.
+  Its decisions stand unless overridden below: views-per-day scoring over a 60-day window (§13.2.3), hard caps in code (§13.2.4),
+  the conference list from `talk_metadata` with a 5-minute cache (§13.2.5), fresh-first restriction (§13.2.6), four hand-run weeks
+  before any CronJob (§13.4.5).
+- **The structural blocker** (§13.1, TALKS_REFRESH 1.3): `talks.ts:18` builds `TALK_CONFERENCES` from the code constant and `talks.ts:56`
+  answers 400 for any other slug, so every new conference is a code change and an api-service deploy today. The MCP shim lists the
+  slugs too (`mcp-shim/src/tools.ts:76`). Autonomy needs §13.2.5 first.
+- **The next migration is 024.** `023_eval_fix_1` is on `main` (EVAL_FIX_1 merged); §13.2.1 assumed the next free number.
+- **The cap is 10 GB a month, measured by the owner on the Webshare dashboard.** The plan's 5 GB figure is superseded. The agent
+  cannot read Webshare (a login; its API would need a key, a hard stop), so the owner's reading is the only meter.
+- **Measured proxy rates:** 0.26 MB per billed minute over the TC2 run (§10.14), captions-dominated; the sources doc's breakdown is
+  about 2.25 MB per talk plus 0.03 MB/min for captions and 0.45 MB/min when Whisper falls back. Whisper fell back on 10 % of talks
+  overall and on half of the Google I/O and Code with Claude talks (§10.13), so the per-source rate varies fifteen-fold.
+- **Dollars are two different things.** The `$0.01/min` standard rate (`pricingService.ts:58`) is an internal debit from the Talks
+  wallet, which is funded by admin grants, not cash. Real cash per week is Replicate Whisper on the fallback minutes, OpenAI embeddings
+  at import, and the Webshare tier. The sources doc's "$0.10/min list price" is wrong by ten (the code and TC2's charge say $0.01).
+- **Search restriction caps at 2000 talks** (`MAX_RESTRICTED_IDS`, §13.1): a filtered search can name at most 2000 video ids, and
+  §13.2.6 restricts to the 2000 most recent when no date filter is given. The collection holds about 520 after batch 1.
+- **Discovery needs no key on the Mac.** `yt-dlp --flat-playlist` lists any channel's playlists tab and any playlist; `ytsearchdateN:<query>`
+  runs a fresh YouTube search ordered by upload date; both return id, title, duration, uploader, view count. The Data API key lives only
+  in the api-service pod and is never copied (§6 Q6); `search.list` at 100 units a call is therefore not the agent's path.
+- **The rig already runs a parked row with a watchdog wake** (`docs/ops/USAGE_WATCH.md`: the lead's `site-usage-watch` row wakes
+  every 8 h, runs a read-only script, appends a log block, messages the owner on Slack on a flag or once a day). The lead's Slack
+  path to the owner exists.
+- **The shorts pipeline's judging pattern** (pilot `mine/rank.py`, TEMPLATE_V1 row "moment mining"): candidates in a catalogue, eight
+  judging subagents with a written rubric, a ranked list for the owner. The same shape fits talks.
+
+### 1.2 Quota math, as the brief asked, then what actually binds
+
+| | per month | per week (÷4.33) |
+|---|---|---|
+| Webshare cap | 10 GB | ≈2.3 GB |
+| at 0.26 MB/min | ≈38,500 billed min | ≈8,900 min |
+| wallet debit at $0.01/min | ≈$385 | ≈$89 |
+| talks at 25 min | ≈1,540 | ≈355 |
+
+GB is not the binding constraint. 355 talks a week would pass the 2000-id search cap in five weeks, make the curated set uncurated,
+and cost real embedding and Whisper money at ten times the TC6 rate. **Quality and the 2000 cap bind first.** TC6 §13 set 40 talks a
+week (≈$13 wallet, ≈0.33 GB at the measured rate); at that pace the 2000 cap arrives in about nine months, which §13.2.6 covers.
+Recommendation (owner decision D1): a standing weekly cap of **40 talks or 0.5 GB estimated, whichever first**, with the GB figure
+leaving room for a Whisper-heavy week (40 talks × 25 min × 0.45 MB/min = 0.45 GB). The monthly cap is then used to 20 % at most, which
+is the headroom the AI Career collection and reruns need.
+
+Stop rules, in code (§13.2.4 caps, renamed to the owner's terms): `--max-talks`, `--max-proxy-gb`, `--max-usd` (wallet), and a
+fourth, **`--month-used-gb`**, the owner's latest Webshare reading passed in by the lead; the run refuses to apply when reading + estimate
+exceeds 8 GB (the owner's dashboard is the only meter, so the agent never guesses it).
+
+### 1.3 The loop (one lead-owned parked row, `talks-weekly-ingest`, wakes Friday 17Z)
+
+Each wake runs these steps; every step writes its output under `~/llmx-pilot/talks-weekly/<YYYY-WW>/` and the row's log block.
+
+1. **Discover** (read-only, no key): `yt-dlp --flat-playlist` over the seed list (D4; starts as TALKS_REFRESH_SOURCES.md's 80 rows, 17
+   channels, filtered to fit A and A/B) for playlists updated since the last run, plus a fixed query set (D5; about 15 queries such as
+   "agents in production 2026 conference talk", "LLM inference kubernetes talk", run as `ytsearchdate50:`), window: published within
+   the last 60 days (§13.2.3). Output: a candidate CSV with the TC2 columns plus `source`, `query`, `views_per_day`.
+2. **Dedupe and filter**: drop ids in `GET /v1/channels/<id>/sources` (lead's key file, as `ingest.ts` does) and in `docs/talks/*.csv`;
+   apply §6 Q5 (under 10 min, keynote, highlight, unavailable); apply the length band 15–60 min from the rubric (D6: keynotes in small
+   lists stay a review override, TALKS_REFRESH R2).
+3. **Judge**: the rubric in 1.4, scored by rig subagents (the shorts pattern), eight at a time over the catalogue, each writing `score`
+   0–10 and one line of reasons per candidate; the rubric text and model are recorded in the week's folder. Views per day stays as
+   the tie-break and the popularity floor (§13.2.3), not the score.
+4. **Select**: top N by score within the cap (1.2), with §13.2.3's per-conference floor of 3 and a cap of 15 from any one source so one
+   event cannot take the week. New conference slugs are derived from the playlist title (§13.2.2's `eventPattern`) and flagged.
+5. **Propose**: the dry run (`ingest.ts` without `--apply`, 1.5) and the digest (1.6) go to the owner. Under D2 the loop waits for the
+   owner's word; under D2-auto it applies when every cap holds and no slug is new.
+6. **Ingest**: `ingest.ts --apply` per conference (TALKS_REFRESH R5.5), then `talks-metadata.js --apply` in the pod (R5.6) with the
+   week's rows appended to `docs/talks/2026.csv` (R3), committed by the lead.
+7. **Verify** (R5.7): completed = selected, `GET /api/public/search/talks/meta` lists any new slug, one filtered search per new slug
+   answers 200 with `matched > 0`, the captions/Whisper mix and the charge recorded.
+8. **Report**: the digest to Slack; the log block appended to this file's §2.
+
+Between wakes the row is parked, as `site-usage-watch` is. A failed step parks the row with the error in its note and a Slack line;
+nothing retries a paid step (§13.2.4).
+
+### 1.4 Judging rubric, "interests AI engineers" (recorded verbatim in every week's folder)
+
+Score 0–10, sum of: **practitioner** (0–3: built or runs the system described, not a vendor pitch or a panel of generalities);
+**deployed** (0–2: production use, numbers, failures); **named** (0–1: speaker and company identifiable from title or description);
+**length** (0–1: 15–60 min); **recency** (0–1: published within 30 days, else 0.5 within 60); **velocity** (0–2: views per day in the
+top third of the week's candidates = 2, middle third = 1). Hard zero: product keynotes, highlight reels, podcasts without a talk, non-English
+audio (captions path fails and Whisper cost rises). The judge writes one sentence per score; the lead spot-reads five a week.
+
+### 1.5 Builder packets, in order (each on its own rag-widget branch, bar per CLAUDE.local.md)
+
+- **P1 Conference list from data + fresh columns** (TC6 §13.2.1 and §13.2.5, migration renumbered): `024_talk_metadata_fresh.sql`
+  adds `published_at TIMESTAMPTZ`, `view_count BIGINT`, `views_refreshed_at TIMESTAMPTZ`, `source_playlist_id TEXT`, index
+  `(collection_id, published_at DESC)`; idempotent, mirrored in `init.sql`, `.down.sql`, validated both orders in throwaway Docker
+  Postgres (copy `scripts/validate-migration-023.sh`). The adapter validates `filters.conference` against
+  `SELECT DISTINCT conference_slug FROM talk_metadata WHERE collection_id = $1`, cached 5 min; `TALK_SOURCES` stays as the curate seed
+  only. `talks-metadata.js` writes the new columns from the CSV (`published_at`, `views`) and backfills the existing rows from
+  `docs/talks/2026.csv`. mcp-shim 0.3.1: `search_talks` says "a conference slug, as returned in facets" and no count; openapi drops the
+  enum (lead). Tests per §13.3 "Search", "Migration", "mcp-shim". **This unblocks autonomy; nothing else in this packet needs a deploy
+  per conference after it.**
+- **P2 `scripts/talks/discover.ts`** (laptop, no key): the seed list file `docs/talks/seeds.yml` (D4), the query set (D5), yt-dlp
+  flat-playlist and `ytsearchdate` wrappers, the 60-day window, dedupe against `/v1` sources and the CSVs, the §6 Q5 and band filters,
+  the candidate CSV. Tests on fixtures of yt-dlp JSON. Dry by nature.
+- **P3 `scripts/talks/select.ts`**: reads the candidate CSV with judge scores, applies the caps (1.2) including `--month-used-gb`, the
+  floor and per-source cap, derives slugs by `eventPattern` (§13.2.2 moved here, since watching is now discovery), writes the
+  selection CSV in the `2026.csv` shape and the digest text. Tests per §13.3 "Score and selection" and "Caps".
+- **P4 Loop wiring** (lead, no code in rag-widget): the parked row, the wake, the folder convention, the judge prompt file, the digest
+  template, the §2 log block. Four hand-run weeks (§13.4.4), then D2 is revisited.
+- **Deferred, as §13 had it:** in-cluster `talks-refresh.ts` and a CronJob (§13.4.5, after four clean weeks); TC7 re-rank; the Data
+  API `search.list` path (not needed while yt-dlp serves discovery).
+
+### 1.6 Owner decisions (for the lead to ask)
+
+- **D1 Weekly cap.** Recommended: 40 talks or 0.5 GB estimated, whichever first; monthly stop when the dashboard reading plus the
+  estimate passes 8 GB. Alternative: a GB-only cap at 2.3 GB/week (≈350 talks), which the planner advises against (1.2).
+- **D2 Apply gate.** Today every spend needs the owner's word per batch. Recommended: owner-approved for the first four weeks (the
+  digest carries the selection; "go" in Slack applies it), then auto-apply within the caps with the digest after the fact, and the
+  owner's word still for any new conference slug or any wallet credit.
+- **D3 Wallet funding.** The debit is internal; recommended a standing monthly admin grant of $60 (≈6,000 billed min, above the D1
+  pace) so the loop never stops on `sufficient_funds`. Real cash to expect: Whisper on about 10 % of minutes (≈$1/week at D1),
+  embeddings (a few dollars a week), Webshare within the current tier.
+- **D4 Seed list.** Start from TALKS_REFRESH_SOURCES.md rows rated A and A/B (the lead curates `docs/talks/seeds.yml`); new channels
+  are suggested in the digest, never added by the loop (§13.2.2).
+- **D5 Search queries.** A fixed list of about 15, owned by the lead, changed only by a commit; the owner reviews the first list.
+- **D6 Keynotes.** Keep §6 Q5's drop as the default with review override (TALKS_REFRESH R2), or lift it for channels with fewer than
+  ten talks a year.
+- **D7 Whisper fallback.** Allow it (today's behaviour; needed for Google I/O-style sources) or captions-only for the loop (cuts proxy
+  and cash, loses about 10 % of candidates). Recommended: allow, with the 0.5 GB cap absorbing it.
+- **D8 Digest.** Slack, Friday after the run, one message: found / filtered / judged / selected / charged / GB estimate / skipped with
+  reasons / new slugs / suggested channels / wallet after. Plus a line to the owner whenever a run parks on an error.
+- **D9 Publication.** mcp-shim 0.3.1 and the registry listing change need the owner's word (hard stop), as §13.4.2 said.
+
+### 1.7 What stays owner-only
+Wallet credits, Webshare readings and plan changes, any publication or registry update, any new conference slug's first ingest under
+D2, and every deploy.
+
+### 1.8 Not verified here
+- `ytsearchdate` result quality for the query set (yt-dlp was used on playlists today, not on searches).
+- Whether yt-dlp's flat listing returns `view_count` for every entry (it did for the two LangChain playlists; it is unreliable on some
+  channels, in which case `videos.list` in the pod fills it at metadata time).
+- The Slack path's throughput for a digest of this size (the usage watch sends one-line digests).
+- The AI Career collection's share of the same 10 GB (its plan is separate; D1's headroom assumes it stays under 2 GB a month).
