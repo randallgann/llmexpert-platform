@@ -106,9 +106,12 @@ said the MCP tool descriptions carried no count. It belongs in the shim change h
 - **R6 Not in this batch:** no cron, no re-ranking, no retirement of old talks (TC6 §13 scope stays as planned); no change to the Talks
   page copy (NO_COUNT is removing the count already).
 
-### 1.5 Record (lead fills at run time)
-- Deploy: ... Curate: #11 title/count ... Review: keynotes kept? ... Dry run: ... Credit: ... Apply: job id, completed / failed, captions /
-  whisper, charged $ ... Metadata: matched / missing ... Webshare before: **98.55 MB / 10 GB** this monthly cycle (owner's dashboard reading, Slack 2026-12-17 18:01Z; the plan is 10 GB/month, not the 5 GB §1.2 assumed) / after ...
+### 1.5 Record (lead)
+- 2026-12-17 17:5xZ code: `feat/talks-refresh-1` @ `c455168` built by the builder, reviewed clear (full bar: tsc 0, eslint 0/1099, jest 2920/0, shim 85/85), R7 for `curate.test.ts`; pushed to rag-widget `main` on the owner's "deploy refresh" (18:05Z).
+- 18:2xZ deploy: rollback tags `api-service:pre-talks-refresh-1` and `mcp-shim:pre-talks-refresh-1` cut on the node; images built from a clean `git archive` of `c455168` (api-service `3826b28079a2`, mcp-shim `e4d2dd41e5a8`); both pushed and rolled out (pods `api-service-5b5958b6f4-n7j96`, `mcp-shim-bc578c4db-l7ltc`); live: `POST /v1/search/talks` with `filters.conference=langchain-interrupt` → 200, a bogus slug → 400 listing the ten slugs; MCP `tools/list` lists the slug and carries no "about 490". The host disk hit 1.0 GB during the build; the owner approved clearing `~/Library/Caches` (3.6 GB), `~/.cache/hyperframes` (1.2 GB, re-download proven in the pilot's cache row 3a088db) and `~/Downloads` (~13 GB).
+- 18:29Z curate in the pod: "LangChain Interrupt: playlist PLfaIDFEXuae2uJrYpdMZz_HbFfCfYIlVR "Interrupt 2026" — 33 candidates, 30 selected" (total 1842 / 521); saved to `~/llmx-pilot/curate/refresh-1.csv`. Review: the two keynotes flipped to `selected=true` with `reason` "" (the `reason` column is an enum, so the override is the flip itself; recorded here instead), the 1-min trailer stays out; 5 speakers filled from titles (Ng, Levie, Atallah, Bernhardsson, Chase). Reviewed file `~/llmx-pilot/curate/refresh-1-reviewed.csv`; the builder appends it to `docs/talks/2026.csv` (commit 2, R3).
+- 18:31Z dry run (`ingest.ts`, nothing charged): 32 talks, 693 min, billed 709 min, $7.09; 0 already in the collection; `sufficient_funds` true, wallet $17.54; proxy ≈0.20–0.30 GB. Webshare before: 98.55 MB / 10 GB. `openapi-v1.yaml` filter note updated (e909741).
+- Apply: awaiting the owner's "ingest". Metadata: ... Webshare after: ...
 
 ### 1.6 Not verified here
 - The curate run's actual drops (the regexes were read, not run); the Data API may also mark a video unavailable.
