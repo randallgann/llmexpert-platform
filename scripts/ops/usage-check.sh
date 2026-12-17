@@ -96,7 +96,7 @@ tx_err=$(wc -l < "$T/tx.err" | tr -d ' ')
 tx_top=$(sed -E 's/^.* - ERROR - //' "$T/tx.err" | perl -pe 's{https?://\S+}{<url>}g; s{(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-])}{<id>}g' \
   | cut -c1-110 | sort | uniq -c | sort -rn | head -3 | awk '{n=$1; $1=""; sub(/^ /,""); printf "%s%s ×%d", (NR>1?"; ":""), $0, n}')
 tx_phr=""
-for ph in "The page needs to be reloaded" "Requested format is not available" "Sign in to confirm" "HTTP Error 429"; do
+for ph in "The page needs to be reloaded" "Requested format is not available" "Sign in to confirm" "HTTP Error 429" "Version disabled" "whisper_version_disabled"; do
   c=$(grep -cF "$ph" "$T/tx.err"); [ "$c" -gt 0 ] && tx_phr="${tx_phr}${tx_phr:+, }\"$ph\"=$c"
 done
 
