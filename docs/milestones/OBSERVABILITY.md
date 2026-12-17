@@ -74,6 +74,10 @@ logged an error every hour for weeks (RETENTION_FIX), noticed only because the u
     flags `canary wallet low` under $1.
   - **Fallback if D1 is declined:** the keyed variant, `POST /v1/transcribe` with the owner's key once a day at 17Z, collection named
     `canary-<date>`, and a lead task to delete the week's canary collections in the dashboard every Monday; 24 h latency, not 8 h.
+- **R4a (2026-12-17 22:09Z, owner's D1):** approved, **daily**, not three a day. The canary runs once at the ~17Z digest wake,
+  through the x402 path as R4 says (≈ $0.03 a day, ≈ $11 a year); the 01Z and 09Z ticks print the last result and its age instead of
+  running it, so a failure is still named at every tick. The "8 h" promise for the canary becomes 24 h; customer failures keep the 8 h
+  window through R1-R3. The flag and the wallet-low rule are unchanged. B3 builds this form.
 - **R5 One structured warn line in api-service** (rag-widget, small, optional but recommended): in `videoProcStatusSubscriber`, when a
   video goes `failed`, `logger.warn('video_failed', { event: 'video_failed', videoId, jobId?, youtubeId, error })`, the same shape as
   the existing `refund_unattributed` event (`videoProcStatusSubscriber.ts:132`), with a test. The same for uploads and content.
