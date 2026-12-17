@@ -73,3 +73,11 @@ least 2026-12-14 on channels `d7a35b6c-a71a-4c4e-abdc-901c74cad8b3` and `8535f90
 - That a dashboard channel delete with history fails today (follows from the schema; the lead can confirm from any past "Failed to
   delete channel" line for a non-payer channel, or leave it as the explanation of why the fix is wider than the sweep).
 - Whether the two payer collections still have Qdrant collections to clean (the cleanup logs and continues either way).
+
+## §2 Lead record
+
+- **R8 (2026-12-17 20:20Z), the full error lines from the api-service log, one hourly pair, verbatim:**
+  `2026-12-17 19:28:06 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" violates check constraint "chat_session_context_check"`
+  `2026-12-17 19:28:07 error: Failed to delete channel d7a35b6c-a71a-4c4e-abdc-901c74cad8b3 new row for relation "chat_sessions" violates check constraint "chat_session_context_check"`
+  Each is preceded by `error: x402 retention sweep: could not delete payer collection` and `info: Starting channel deletion` / `Cleaning up kernel resources for channel …`. No FK is named; §1.1's diagnosis stands. R1 is a go.
+- **R2:** asked of the owner 20:21Z ("widgets too" / "channels only"); pending. The builder starts R1.
