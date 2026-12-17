@@ -50,6 +50,14 @@ yt-dlp 2026.12.12 (TRANSCRIPTOR_YTDLP) solves YouTube's JS challenges in an exte
   more than two deno at once; the deno count becomes a number the manifest states, not an accident of flow control. Log one INFO line
   when a message waits for a slot longer than 60 s (so the watch can see queueing). Test: with concurrency 1 and three messages, the
   download calls are serialised and the other stages are not.
+- **R3a (2026-12-17 23:4xZ, reviewer's finding):** the probe (`cloud-vm-processor.py:1375`) and the captions fetch (`:1540`,
+  `captions.py:303-313`) also run yt-dlp, and any yt-dlp extraction can solve the JS challenge and spawn a deno, so a semaphore around
+  `download_video` alone does not bound the solvers. **The semaphore bounds every yt-dlp invocation**: probe, captions and download each
+  acquire it (three short, sequential holds per message; the download hold is the long one), named `YTDLP_CONCURRENCY`, default 2.
+  The guarantee is then exact: at most N yt-dlp processes, hence at most N deno, whatever `MAX_MESSAGES` is. Chunking, uploads and
+  transcription stay outside it. Safe concurrency after R3: `MAX_MESSAGES` may rise to **4**, not 6, until §2 carries a `kubectl top`
+  reading of a full backlog at 4; the planner acks the step. The row's test adds: a probe, a captions fetch and a download from three
+  messages with concurrency 1 never overlap, while transcription of a fourth does.
 - **R4 The watch (OBSERVABILITY B1 follow-up, lead's script, a few lines in the transcriptor read):** `kubectl get pod -l
   app=youtube-video-transcriptor -o json` → `restartCount` and `lastState.terminated.reason`; keep the last restart count in the watch's
   state file; flag `transcriptor restarts: N (OOMKilled)` on any increase in the window, naming the reason. `OOMKilled` and
