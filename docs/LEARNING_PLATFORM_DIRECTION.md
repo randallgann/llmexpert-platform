@@ -14,14 +14,14 @@ The honest inventory, from the repos as they stand on 2026-12-11:
 |---|---|---|
 | Cloud hosting | Single-VM k3s, ingress-nginx, cert-manager, Kustomize overlays (production, k3s), image push without a registry, rollback tags, a recorded deploy per change | `rag-widget/kubernetes/`, `scripts/production/`, 49 milestone packets with deploy checklists |
 | Service segregation | 5 services: Express API + dashboard, .NET Semantic Kernel chat, Python transcription worker, Next.js static landing, APISIX gateway + MCP shim; Postgres, Qdrant, Redis; Pub/Sub + GCS between them | `rag-widget`, `chat-copilot`, `video-processing-service`, `llmexpert-landing-page` |
-| RAG | Ingest (yt-dlp, Whisper, chunking, embeddings), Qdrant collections with a strict name resolver, citations with timestamps, public collections, a 488-talk corpus | `rag-widget/src/services`, `chat-copilot`, `SK_QDRANT_DATA_FLOW.md`, `WIDGETS_VS_CHANNELS.md` |
+| RAG | Ingest (yt-dlp, Whisper, chunking, embeddings), Qdrant collections with a strict name resolver, citations with timestamps, public collections, a growing talk corpus | `rag-widget/src/services`, `chat-copilot`, `SK_QDRANT_DATA_FLOW.md`, `WIDGETS_VS_CHANNELS.md` |
 | AI integration | Semantic Kernel, Kernel Memory, an MCP server over a versioned REST API, agent-facing `/v1` with scopes and rate limits | `mcp-shim/`, `openapi/openapi-v1.yaml`, `M4_MCP_SHIM` |
 | API product patterns | API keys, scopes, prepaid balance, repricing, x402 USDC pay-per-call on Base, Stripe test mode, APISIX 429 pregate | `TRANSCRIPTION_API_PLAN.md`, T1–T4 packets, ISSUE_16, ISSUE_34 |
 | Auth | Auth0 PKCE, authenticated fetch passthrough, websocket scoping | `docs/PKCEImplementation.md`, ISSUE_6 |
 | Process | A planner/builder/reviewer agent team with written packets, bars, rulings and deploy records for every change since October | `docs/milestones/`, `CLAUDE.local.md` |
 
 Two things stand out. First, the richest teaching material is **not** the code, it is the paper trail: 49 packets that show how each change was
-specified, built, verified and shipped. Nobody publishes that. Second, the corpus we already serve, 488 conference talks about cloud, Kubernetes,
+specified, built, verified and shipped. Nobody publishes that. Second, the corpus we already serve, conference talks about cloud, Kubernetes,
 AI engineering and RAG, is **about the same technologies the platform is built with**. The product can be its own study guide.
 
 ## 2. Three ways to read "learning platform"

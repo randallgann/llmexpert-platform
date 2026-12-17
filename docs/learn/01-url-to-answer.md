@@ -198,14 +198,14 @@ The widget half is §2.1 of the tour; here is what happens inside the chat servi
 
 ## 6. Try it
 
-No account. The Conference Talks collection is public (488 talks, nine 2026 conferences), and every stage of the retrieval half is visible
+No account. The Conference Talks collection is public (the 2026 conference talks; the page lists the conferences), and every stage of the retrieval half is visible
 from a terminal. Anonymous web calls have a free allowance of 10 per address per day; each response tells you what is left.
 
 1. **What is there.**
    ```bash
    curl -s https://llmexpert.io/api/public/search/talks/meta | python3 -m json.tool | head -40
    ```
-   Expect `count: 488`, the nine conferences with counts, the filter values, and example questions.
+   Expect `count` (the current number of talks), the conferences with their counts, the filter values, and example questions.
 2. **Ask, and read the locator.**
    ```bash
    curl -s -X POST https://llmexpert.io/api/public/search/talks \
@@ -228,7 +228,7 @@ from a terminal. Anonymous web calls have a free allowance of 10 per address per
    answers 402 with an x402 `PaymentRequired` document naming the price in USDC. Nothing is charged for reading the 402.
 6. **The ingest half** needs money or a key, so it is not in this list. Its evidence is in the packets: the worker log lines, the
    `transcript_source` on the completion, the sweep's failures and refunds (`T2_P1_DEPLOY_CHECKLIST.md`, `ISSUE_8_STALE_JOB_SWEEP.md`,
-   `TALKS_COLLECTION_PLAN.md` §10 for how the 488 talks were ingested).
+   `TALKS_COLLECTION_PLAN.md` §10 for how the talks were ingested).
 
 ## 7. What we would do differently
 
