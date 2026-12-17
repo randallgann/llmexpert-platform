@@ -16,7 +16,7 @@ Columns: **when** (UTC, the apply) · **run** · **selected** (talks in the job)
 | 2026-12-17 20:03Z | langchain-interrupt apply 1 | 32 [a] | 0 (0.00) [b] | 32: yt-dlp "The page needs to be reloaded." on every video, through the Webshare proxy (pod yt-dlp 2026.08.19) [b] | 0 / 0 [b] | $7.09 quoted, $7.09 credited back, net $0 [a][b]; no $ cap for the batch [c] | est. 0.20-0.30 GB [a]; before 98.55 MB of 10 GB [a]; after: no reading [i] | word 20:03Z → failed job, same evening; time not recorded [b] | fix: TRANSCRIPTOR_YTDLP (python 3.12, yt-dlp 2026.12.12); metadata not run [b] |
 | 2026-12-17 22:06Z | langchain-interrupt retry (R8 path A) | 32 [d] | 17 (0.53) [d] | 15: caption fetch failed (under 32 parallel downloads via the proxy) and then the Whisper fallback hit the disabled Replicate version [e]; caption-stage error text not kept (pod replaced) [e] | 17 / 0 [d] | $7.09 quoted, $3.41 credited back, net $3.68 [d]; no $ cap [c] | no estimate recorded; after: no reading [i] | word 22:05Z → partial job + metadata 22:40Z (`insert 32`) [d] | §1.5 first read the 15 as caption-less talks; WHISPER_PIN §2 corrects it [e]. Fixes: WHISPER_PIN P1 (pin) + P2 (caption retry, cross-model fallback) |
 | 2026-12-17 22:41Z | R5 proof, one talk (`IIchUA5T3gs`, 628 s) | 1 [f] | 1 (1.00) [g] | 0 | 1 / 0 (manual English track) [g] | $0.11 [g] | not recorded | word 22:32Z (pin) → 22:41Z [f][g] | meant to prove the new Whisper pin; went via captions, so inconclusive for Whisper [g] |
-| 2026-12-17 22:43Z | langchain-interrupt re-run of the remaining 14 | 14 [h] | 14 (1.00) [j] | 0 [j]; stalled 23:04-23:15Z: the transcriptor pod OOM-killed in a loop (deno JS-challenge solvers × 14 parallel downloads over the 2 GiB limit; dmesg) until MAX_MESSAGES=3 and a 3 GiB limit [h][k] | 11 / 3 [j] | $3.30 quoted, $0.00 credited back, net $3.30 [j] | after: no reading [i][j] | word 22:05Z ("retry langchain"), 23:02Z ("deploy worker fix"), 23:15Z ("apply memory cap") → completed 23:2xZ, metadata 23:24Z (`insert 15`: the 14 + the proof talk) [j] | the 3 Whisper transcripts are the first live run of the new pin `c6433aab` (WHISPER_PIN). Fix: TRANSCRIPTOR_MEMORY R1 live, R2 overlay [k] |
+| 2026-12-17 22:43Z | langchain-interrupt re-run of the remaining 14 | 14 [h] | 14 (1.00) [j] | 0 [j]; stalled 23:04-23:15Z: the transcriptor pod OOM-killed in a loop (deno JS-challenge solvers × 14 parallel downloads over the 2 GiB limit; dmesg) until MAX_MESSAGES=3 and a 3 GiB limit [h][k] | 11 / 3 [j] | $3.30 quoted, $0.00 credited back, net $3.30 [j] | after: no reading [i][j] | word 22:05Z ("retry langchain"), 23:02Z ("deploy worker fix"), 23:15Z ("apply memory cap") → completed 23:17Z, metadata 23:18Z (`insert 15`: the 14 + the proof talk) [l] | the 3 Whisper transcripts are the first live run of the new pin `c6433aab` (WHISPER_PIN). Fix: TRANSCRIPTOR_MEMORY R1 live, R2 overlay [k] |
 
 Batch total (32 talks): **32 of 32 landed** across three runs plus the proof (17 + 1 + 14), 0 lost. Charged $7.09 (credited
 $7.09) + $7.09 (credited $3.41) + $0.11 + $3.30: **net $7.09**, the dry run's quote [a][j]. Collection after: 520 talks,
@@ -35,9 +35,11 @@ Sources:
   22:42Z (`failed|14`, `DELETE 14`), apply 22:43Z, 14 talks accepted; at 23:04Z all 14 at progress 0 with the transcriptor pod
   OOM-killed in a loop; pod replaced 23:06Z with the P2 image.
 - [i] The lead, same message: no Webshare "after" reading exists for any run today (the owner reads the dashboard).
-- [j] The lead to the builder, 2026-12-17 23:19Z, not yet in a packet (to be recorded in TALKS_REFRESH §1.5): owner words
-  22:05Z, 23:02Z, 23:15Z; accepted 14 talks $3.30; completed 14, failed 0, rejected 0, credited $0.00; captions 11, whisper 3; metadata
-  23:24Z insert 15; meta count 520, langchain-interrupt 32; batch net $7.09; no Webshare "after" reading.
+- [j] TALKS_REFRESH.md:155 at `59b999b` (third run: accepted $3.30, completed 14, failed 0, rejected 0, credited $0.00, captions 11 /
+  whisper 3; metadata `insert 15, unchanged 505`; meta count 520, `langchain-interrupt` 32), and the lead to the builder 2026-12-17 23:19Z
+  for the owner words (22:05Z, 23:02Z, 23:15Z), the batch net $7.09 and no Webshare "after" reading.
+- [l] The lead's verified times (via the reviewer, 23:22Z): job completed 23:17Z, metadata upsert and meta read 23:18Z, filtered search
+  23:19Z (TALKS_REFRESH.md:155 records metadata 23:18Z).
 - [k] TRANSCRIPTOR_MEMORY.md §2 (incident 23:04Z, R1 applied 23:15Z: MAX_MESSAGES=3, limits.memory 3Gi; R2 on rag-widget `main` `3bdcfd6`).
 
 ## Watch state on 2026-12-17 (the independent check, OBSERVABILITY)

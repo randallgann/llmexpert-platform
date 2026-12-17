@@ -36,4 +36,6 @@ For each row, set `owner_ok` to `y` (it belongs on the list) or `n`, with a word
 
 Seeds read: CNCF Agentics Day NA, CNCF AI + Inference Day NA, KubeCon NA 2026, GitHub Universe 2026, OpenAI DevDay 2026, SGLang Summit
 2026, Ray Summit 2026 (both lists; nothing in the window), Latent Space (in the window, but podcasts: a hard zero), AAIF Live, Hamel
-Husain. Not read: QCon SF (the playlist URL in TALKS_REFRESH_SOURCES.md answers 404; it looks truncated).
+Husain, QCon SF. QCon SF in the window has only trailers and sub-minute clips, so nothing from it qualified. (The first read of QCon
+SF answered 404 because the builder fed yt-dlp an id copied from display-truncated output, missing its last four characters; with
+the full id from TALKS_REFRESH_SOURCES.md it reads normally.)
