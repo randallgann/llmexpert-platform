@@ -108,7 +108,7 @@ said the MCP tool descriptions carried no count. It belongs in the shim change h
 
 ### 1.5 Record (lead fills at run time)
 - Deploy: ... Curate: #11 title/count ... Review: keynotes kept? ... Dry run: ... Credit: ... Apply: job id, completed / failed, captions /
-  whisper, charged $ ... Metadata: matched / missing ... Webshare before / after ...
+  whisper, charged $ ... Metadata: matched / missing ... Webshare before: **98.55 MB / 10 GB** this monthly cycle (owner's dashboard reading, Slack 2026-12-17 18:01Z; the plan is 10 GB/month, not the 5 GB §1.2 assumed) / after ...
 
 ### 1.6 Not verified here
 - The curate run's actual drops (the regexes were read, not run); the Data API may also mark a video unavailable.
