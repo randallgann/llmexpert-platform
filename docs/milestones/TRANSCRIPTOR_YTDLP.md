@@ -95,3 +95,10 @@ fixed no paid or free transcription works for anyone.** This packet restores it.
 
 ### §2 Record (lead and builder fill)
 - Proof lines (R8.2): ...  Formats and captions for the three ids (R8.3): ...  Image size: ...  Deploy: ... Batch retry: ...
+
+## §2 Lead record
+
+- **Review:** clear at `1e2c9ee` (reviewer, 20:35Z). Rollback tag cut 20:36Z: `youtube-video-transcriptor:pre-ytdlp-ejs` = `1751d878c22c` (the 2026-08 build).
+- **Deploy (owner's "deploy transcriber", 21:58Z):** `fix/ytdlp-ejs` pushed to transcriptor `origin/main` (= `1e2c9ee`); image `llmexpert.local/youtube-video-transcriptor:optimized` (`d49dd87136a9`, 1.38 GB) streamed to the node 22:00Z; rollout complete; pod `6ffd4c6f84-z5f2l` ready, "Service ready - listening"; in-pod `yt-dlp 2026.12.12`, `Python 3.12.16`. Local Docker cleaned after (builder prune 1.38 GB, image prune 730 MB, volumes 705 MB).
+- **Retry of the LangChain batch:** the dry run reports 0 to ingest / 32 skipped because the failed run left 32 `status=error` sources in the collection and `ingest.ts` skips every existing id; no `/v1` retry exists. Mechanism: TALKS_REFRESH.md §1.6 R8 (planner); the lead runs it on the owner's "retry langchain".
+- **Not verified:** a real download through the Webshare proxy from the pod (the first retry is that proof); `README.md:160` still says Python 3.10 (out of scope, noted).
