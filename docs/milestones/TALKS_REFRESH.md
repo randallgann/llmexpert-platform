@@ -1,0 +1,114 @@
+# TALKS_REFRESH — adding new conference playlists to the Talks collection
+
+The Talks collection (TALKS_COLLECTION_PLAN.md) was filled once in October 2026 (TC2, §10.13). This packet is the refresh path by
+batch: the owner picks sources from TALKS_REFRESH_SOURCES.md, the planner writes the batch's §, the builder changes what code needs
+changing, and the lead runs the owner-gated steps in order. Every paid step, every real-database step and every deploy is the owner's
+word, run by the lead.
+
+## §1 Batch 1: LangChain Interrupt 2026 (planner, 2026-12-17, read-only; anchors at rag-widget `origin/main` 80dafb7)
+
+Owner's pick (Slack 2026-12-17 17:45Z): "the two langchain 2026 lists first".
+
+### 1.1 The two playlists, as YouTube lists them today (`yt-dlp --flat-playlist`, a free public read, no key)
+
+| # | title on YouTube | URL | videos | minutes |
+|---|---|---|---|---|
+| 11 | Interrupt 2026 (channel LangChain) | https://www.youtube.com/playlist?list=PLfaIDFEXuae2uJrYpdMZz_HbFfCfYIlVR | 33 | 695 |
+| 12 | Interrupt 2026 NYC (channel LangChain) | https://www.youtube.com/playlist?list=PLWBWoNIVpuhA | 6 | 145 |
+
+- **#12's id is not truncated.** `PLWBWoNIVpuhA` (PL + 11) is a real short id, like two in TC2 (§10.9); it resolves to six videos.
+  The sources doc's URL is correct as written.
+- **#12 is a subset of #11.** All six NYC videos (the opening keynote, Engine v2, Managed Deep Agents, the two fireside chats, the
+  mental-health LangSmith talk) are also in #11. **Net new from #12: 0.** The batch is 33 unique talks, 695 minutes, not 39 / 840.
+- **Dedupe against the collection:** none of the 33 ids is in the committed selection `rag-widget/docs/talks/2026.csv` (the 488 ingested
+  plus the pilot), so nothing is already in. `ingest.ts` also lists the collection's live sources and skips any match (§10.2.4).
+- **What the TC2 curate rules (§6 Q5) would do to the 33:** drop one under 10 minutes (the 2-minute conference trailer), drop two titles
+  with "keynote" (Harrison Chase's London keynote, 35 min; the NYC opening keynote, 32 min). **30 talks, 626 minutes** selected by default.
+  The two keynotes are substantive talks in a small list; the CSV review can flip their `selected` to true (that override is what the
+  `reason` column is for). With them: **32 talks, 693 minutes.**
+- Titles carry the event ("| Interrupt London", "| Interrupt 26", "Interrupt NYC: ..."); speaker names are mostly not in the title, so
+  `speakerPattern: 'none'` and speakers come from the CSV review, as for Build and Cloud Next.
+
+### 1.2 Dry-run plan, from the numbers above (the lead's real dry run replaces these)
+
+| | default selection (30) | with the two keynotes (32) |
+|---|---|---|
+| billed minutes | ≈626 | ≈693 |
+| quote at $0.01/min standard (`pricingService.ts:58`; TC2 paid exactly that rate, §10.13) | ≈$6.26 | ≈$6.93 |
+| proxy, TC0 rates (0.30 MB/min; +9.5 MB/talk high) | 0.18–0.28 GB | 0.20–0.30 GB |
+| proxy at the TC2 measured 0.26 MB/min (§10.14) | ≈0.16 GB | ≈0.18 GB |
+
+- Against the 5 GB/period cap: about 4–6 % of it. The 3.5 GB stop rule was lifted by the owner (§9.2); at this size it is moot either
+  way. Current period usage is the owner's Webshare reading, not verified here; the lead reads it before and after (§10.5 pattern).
+- Wallet: the Talks wallet held $17.66 after TC2 (§10.13, 2026-10-23). Whether it still covers ≈$7 is unknown here; the dry run prints
+  `wallet` and `sufficient_funds`. If short, one owner credit (`adjustment`, idempotency key `owner-credit-talks-refresh-1-2026-12-17`).
+- Data API quota for the curate run: one playlist of 33, well under 200 units.
+
+### 1.3 Path decision: (a) a sources.ts entry, curate in-cluster, ingest.ts, metadata — not (b) a hand-made CSV
+
+**(a) is the cheapest honest path, because (b) does not give a working filter.** The Talks page's conference chips are data-driven
+(`talks.ts:128-152` builds them from `talk_metadata` rows, so a new slug appears on the page with no code change), **but the filter
+validation is code-driven:** `talks.ts:18` derives `TALK_CONFERENCES` from `TALK_SOURCES`, and `talks.ts:56` answers 400 "must be one
+of ..." for any other slug. With (b), the chip would appear and every click on it would fail, and `search_talks` with that filter would
+400. So `sources.ts` must gain the entry, which means an api-service image and deploy anyway. Once the entry exists, curate is free
+and gives the reviewed CSV with speakers and views the same way as TC2. (b) saves nothing.
+
+Two other places list the slugs and must follow: the MCP shim's `TALK_CONFERENCE_SLUGS` (`mcp-shim/src/tools.ts:76`, used in the
+`search_talks` description only; the shim forwards filters and `/v1` validates, so the shim is not needed for function, only for a true
+description) and the OpenAPI note (`openapi/openapi-v1.yaml:682-683`, the lead's file).
+
+**NO_COUNT miss, for the lead:** `mcp-shim/src/tools.ts:420` says "about 490 curated 2026 conference talks". The NO_COUNT inventory
+said the MCP tool descriptions carried no count. It belongs in the shim change here (one phrase, "the curated 2026 conference talks").
+
+### 1.4 Rulings
+- **R1 One source entry, not two.** Append to `TALK_SOURCES` (after DevDay, before the AGNTCon placeholder):
+  `{ conference: 'LangChain Interrupt', conference_slug: 'langchain-interrupt', year: 2026, take: 40,
+  playlistId: 'PLfaIDFEXuae2uJrYpdMZz_HbFfCfYIlVR', speakerPattern: 'none' }`. #12 adds nothing and a second entry would list the six
+  videos twice in the CSV (two batches submitting the same ids; the in-collection free backstop would catch it, but §10.1 says the
+  skip is explicit, not a backstop). `take: 40` is above the 33 so the ranking never cuts a talk; §6 Q5's filters still apply. No
+  `event_label`: London and NYC are in the titles, and one label cannot cover both.
+- **R2 The two keynotes are the owner's or lead's call in the CSV review**, by flipping `selected`, the designed override. Default stays
+  the §6 Q5 rule. The planner's recommendation: keep them (a 35-minute founder keynote on owning your intelligence is a talk).
+- **R3 The CSV.** Curate writes every source with today's views, so its full output would churn 488 committed rows. The lead takes only the
+  `langchain-interrupt` rows from the in-cluster output, reviews them (speakers by hand where known), and the builder appends them to
+  `rag-widget/docs/talks/2026.csv` on the same branch as the code (one commit, after the review). `ingest.ts` and `talks-metadata.js`
+  both read that one file and skip what is already in.
+- **R4 Scope of the rag-widget change** (branch `feat/talks-refresh-1` off `origin/main` 80dafb7): `src/scripts/talks/sources.ts` (R1);
+  `tests/unit/scripts/talks/sourcesCsvSpeakers.test.ts` and `tests/unit/services/search/talksAdapter.test.ts` where they enumerate
+  slugs; `mcp-shim/src/tools.ts` (the slug list and the count phrase, version 0.3.x bump per its convention) and its tests;
+  `docs/talks/2026.csv` (R3, second commit). **No migration**, no adapter logic change, no Qdrant touch. Bar per CLAUDE.local.md: tsc 0,
+  eslint 0 errors / no new warnings, full jest `--maxWorkers=2` no new failures, mcp-shim `npm test` green, on the lead's slot.
+- **R5 Order and gates (lead; each paid, real-DB or deploy step on the owner's word):**
+  1. Builder row (R4, first commit: code + tests) → reviewer → lead merge.
+  2. **Deploy** api-service (and mcp-shim) through the k3s push script, `pre-talks-refresh-1` rollback tag first.
+  3. **Curate** in the pod (read-only on YouTube, key never leaves the pod):
+     `kubectl -n rag-widget exec deploy/api-service -- sh -c 'node dist/scripts/talks-curate.js > /tmp/talks.csv'` then
+     `kubectl -n rag-widget exec deploy/api-service -- cat /tmp/talks.csv > ~/llmx-pilot/curate/refresh-1.csv`
+     (the pipe-cut defect is fixed by `process.exitCode`, `talks-curate.ts:91`; the in-pod file is the belt and braces).
+     Keep the `langchain-interrupt` rows; review; R2 decision; builder appends and commits (R3); reviewer glances; lead merges.
+     Both playlist URLs are recorded in 1.1; the curate output confirms #11's title and count.
+  4. **Dry run** on the lead's machine, nothing charged:
+     `npx ts-node scripts/talks/ingest.ts --csv docs/talks/2026.csv --collection 4282d397-a7f1-4e9f-bd3a-cdb4fc81887f`
+     Report: talks to ingest (expect 30 or 32), billed minutes, quote, `sufficient_funds`, wallet, proxy estimate. Owner reads the
+     Webshare figure before the next step.
+  5. **Credit** if `sufficient_funds` is false (owner), then `--apply --conference langchain-interrupt` (owner's word): one job, polled to
+     completion by the script; it stops on a 402 or a failed job and never retries a paid job.
+  6. **Metadata**: dry run then apply, CSV on stdin in the pod:
+     `kubectl -n rag-widget exec -i deploy/api-service -- node dist/scripts/talks-metadata.js --collection 4282d397-a7f1-4e9f-bd3a-cdb4fc81887f < docs/talks/2026.csv`
+     then the same with `--apply`. Expect matched = the new talks, missing 0 (the 488 already have rows and update in place).
+  7. **Done when:** the job reports completed = selected, failed 0; `GET /api/public/search/talks/meta` lists `langchain-interrupt` with
+     its count; `POST /v1/search/talks` with `filters.conference = "langchain-interrupt"` answers 200 with `matched > 0`; the MCP
+     `search_talks` description lists the slug; Webshare after − before is near the 1.2 estimate; the lead records the `transcript_source`
+     mix (captions / whisper) and the charge in §1.5 and updates `openapi-v1.yaml:682`.
+- **R6 Not in this batch:** no cron, no re-ranking, no retirement of old talks (TC6 §13 scope stays as planned); no change to the Talks
+  page copy (NO_COUNT is removing the count already).
+
+### 1.5 Record (lead fills at run time)
+- Deploy: ... Curate: #11 title/count ... Review: keynotes kept? ... Dry run: ... Credit: ... Apply: job id, completed / failed, captions /
+  whisper, charged $ ... Metadata: matched / missing ... Webshare before / after ...
+
+### 1.6 Not verified here
+- The curate run's actual drops (the regexes were read, not run); the Data API may also mark a video unavailable.
+- The wallet balance and the current Webshare usage.
+- Whether `sourcesCsvSpeakers.test.ts` or `talksAdapter.test.ts` pin the slug list exactly (the builder finds out at tsc/jest).
+- The mcp-shim's version-bump convention for a description-only change.
