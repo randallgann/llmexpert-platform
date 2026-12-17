@@ -107,3 +107,8 @@ logged an error every hour for weeks (RETENTION_FIX), noticed only because the u
 - The exact `psql` column names at run time against production (the watch's existing block is the model; the builder's dry run proves it).
 - That `buyer.ts` exits non-zero on a failed job under `--poll` (the builder reads the script; if not, the canary parses its last line).
 - The node's free memory (R6's claim rests on the nine Deployments already there, LEARN-04).
+
+## §2 Lead record
+
+- **B1 shipped** on platform `main` at `70e66a8` (builder `a17846f` + rework `9ab7286`, reviewer clear; the lead's live 24 h read-only run is in `docs/ops/USAGE_WATCH.md`). Known limit seen on the first run: the transcriptor log window restarts with the pod, so a deploy hides the previous pod's errors; the DB outcome read does not have that gap.
+- **D1 answered (owner, Slack 2026-12-17 22:08Z): "lets reduce the frequency, do it daily."** Canary approved on the x402 path at one run a day, not three: about $0.03 a day, about $11 a year, same dedicated wallet (owner funds about $5 of USDC on Base a quarter; key only in `~/llmx-pilot/.x402-canary-key`). R4's cadence is amended to the daily wake (the ~17Z tick, the one that carries the digest); the other two ticks report "canary: last run <time> <outcome>" instead of running it. B3 is unblocked on this note.
