@@ -65,6 +65,13 @@ ships.
     segments from the openai branch; a transient error → 3 attempts, no switch; startup check logs on a missing version), `pytest -q`
     bar, image rebuild and the same ship as TRANSCRIPTOR_YTDLP (rollback tag `pre-whisper-fallback`). Files are CRLF (`Dockerfile.optimized`,
     `requirements-optimized.txt`); `cloud-vm-processor.py` is LF.
+- **R3a (2026-12-17 22:43Z, lead's finding in §2):** the P1 proof talk completed through captions, so the new pin is still
+  unproven, and the first run's 15 failures were **caption fetches failing under 32-parallel load**, then Whisper on the retired
+  version. P2 adds: (a) retry the caption fetch once (short backoff) before falling to Whisper, so a transient caption error does not
+  buy a Whisper run; (b) log the caption-stage error as a named phrase, `captions_fetch_failed reason=<summary>`, for the watch (R6
+  gains it); (c) tests for both. R5's proof needs a **caption-less** CC fixture: the builder names one in P2's hand-off (verify with
+  `yt-dlp --list-subs`: no subtitles and no automatic captions), and the lead runs the proof on it; a video that has captions proves
+  nothing about the pin.
 - **R5 Proof, after P1 (owner's key, internal wallet, cents):** one short CC-licensed video **without captions** through
   `POST /v1/transcribe {url, quality: "whisper"}`, polled to `completed`; `GET /v1/sources/{id}` shows `transcript_source: whisper`
   and segments > 0; the pod log shows the fast model's version and Replicate `predict_time`. Record the seconds and the cents in §2
