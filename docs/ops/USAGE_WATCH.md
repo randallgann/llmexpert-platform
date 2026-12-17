@@ -7,9 +7,27 @@ probing or brute-forcing the endpoints, so problems are seen early.
 - `scripts/ops/usage-check.sh [HOURS]` (read-only: kubectl logs + one psql over the production DB). Sources: ingress-nginx access log
   (every request to llmexpert.io), APISIX gateway log (/v1 and /mcp, with 401/402/429 detail), api-service log (errors), Postgres
   (collection_query_events, users, user_activity_logs, sessions, x402_payments, api_key_audit_log, collection_tokens, chat_sessions).
+- Transcription outcomes (OBSERVABILITY R1, R2; a second read-only psql block and the transcriptor pods' log):
+  - `- Transcription:` ingest_jobs by status (created or updated in the window) with their summed videos_failed; videos completed
+    and failed by `processing_last_updated` in the window, with the top 5 failure causes (`processing_error`, first 90 characters,
+    as the worker summarised the yt-dlp error); uploads and widget content completed and failed, with their top causes; `stuck`,
+    the videos, uploads and content still `processing` more than 4 h after their last update (the stale sweep fails them at 3 h,
+    so this should be 0).
+  - `- Transcriptor:` the ` - ERROR - ` lines of every youtube-video-transcriptor pod (by label, all replicas), four named phrases
+    counted ("The page needs to be reloaded" and "Requested format is not available": the yt-dlp challenge, TRANSCRIPTOR_YTDLP;
+    "Sign in to confirm": bot check, proxy; "HTTP Error 429": YouTube rate), and the top 3 messages with URLs and YouTube ids
+    replaced by `<url>` and `<id>`.
+  - `- Canary:` off until OBSERVABILITY B3 and the owner's decision D1 (a $0.10/day x402 canary budget). The hook is in the script
+    (`LLMX_CANARY=on` and an executable `scripts/ops/canary-transcribe.sh` whose last line is `canary: <stage> ...`), and does
+    nothing until then.
 - Cadence: the lead's parked queue row `site-usage-watch` wakes every 8 h (about 01Z, 09Z, 17Z), runs the script over the last 8 h,
   appends the block below, and messages the owner on Slack only when a flag trips or once a day (the 17Z run) as a one-line digest.
-- Flags (exit 2): gateway 5xx > 5; any external IP with >= 100 4xx in the window; >= 20 vulnerability probe paths; auth 4xx > 10;
+- Flags (exit 2). Transcription first, because a customer paid for these and was refunded (OBSERVABILITY R3):
+  `transcription failed: M in Hh (top cause …)` on any failed video, upload or content item in the window;
+  `transcription failing: M of T` when failures are at least half of T >= 2 terminal outcomes; `transcriptor errors: E (phrases)` on
+  any transcriptor ERROR line; `stuck processing: P` on any item stuck over 4 h; `transcription outcomes unreadable` when the outcome
+  psql returns nothing; `canary failed at <stage>` (inert until B3). An empty window is reported in the line, never flagged.
+  Then the usage flags: gateway 5xx > 5; any external IP with >= 100 4xx in the window; >= 20 vulnerability probe paths; auth 4xx > 10;
   any new user, any login, any x402 payment, any new collection token; gateway [error] lines.
 - Note: 47.222.199.62 is this Mac (the rig's own probes and the owner's phone on the same network). The script labels it.
 - Known noise: x402 directory and MCP directory liveness probes (x402station, mcpbeat, BotsRated, contextdog, rokmcp) hit /mcp,

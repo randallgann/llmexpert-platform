@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Read-only usage and abuse check for llmexpert.io. Prints a markdown block; exit 2 when a threshold trips.
-# Sources: APISIX gateway access log (/v1 + /mcp), api-service log (web + /api), frontend nginx log, production Postgres.
+# Sources: APISIX gateway access log (/v1 + /mcp), api-service log (web + /api), frontend nginx log, the transcriptor pods' log,
+# production Postgres (usage, and transcription outcomes: OBSERVABILITY R1-R3).
 # Usage: scripts/ops/usage-check.sh [HOURS]   (default 8)
 set -u
 H=${1:-8}; SINCE="${H}h"
@@ -11,6 +12,9 @@ k logs deploy/apisix-gateway --since="$SINCE" 2>/dev/null > "$T/gw.log"
 k logs deploy/api-service --since="$SINCE" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | grep -v '/api/health' > "$T/api.log"
 ING=$(kubectl --kubeconfig "$KC" -n ingress-nginx get pods -o name 2>/dev/null | grep -m1 ingress-nginx-controller)
 kubectl --kubeconfig "$KC" -n ingress-nginx logs "$ING" --since="$SINCE" 2>/dev/null | grep -E '^[0-9a-f.:]+ - ' > "$T/web.log"
+# All transcriptor replicas (the HPA scales it), by label: `logs deploy/...` would read one pod. --tail=-1 because a selector
+# otherwise defaults to the last 10 lines per pod.
+k logs -l app=youtube-video-transcriptor --since="$SINCE" --tail=-1 --max-log-requests=10 2>/dev/null > "$T/tx.log"
 MYIP=$(curl -s --max-time 5 ifconfig.me || echo none)
 FLAGS=()
 flag(){ FLAGS+=("$1"); }
@@ -55,6 +59,57 @@ SQL
 g(){ echo "$db" | awk -F'|' -v k="$1" '$1==k' | head -1 | cut -d'|' -f2-; }
 u_total=$(g users | cut -d'|' -f1); u_login=$(g users | cut -d'|' -f2); u_new=$(g users | cut -d'|' -f3)
 
+# Transcription outcomes (R1): what happened to the work, read from the rows api-service already writes. Causes are
+# processing_error as the worker summarised it (the last yt-dlp ERROR line), cut to 90 characters.
+cause(){ echo "regexp_replace(left(coalesce($1,'(no error recorded)'),90),'[[:cntrl:]|]+',' ','g')"; }
+W="> now()-interval '${H} hours'"
+db2=$(k exec -i deploy/postgres -- psql -U postgres -d youtube_rag -At -F'|' -f - <<SQL 2>/dev/null
+select 'jobs', coalesce(string_agg(status||'='||c,' ' order by status),'none'), coalesce(sum(vf),0) from (select status, count(*) c, sum(videos_failed) vf from ingest_jobs where greatest(created_at,updated_at) $W group by 1) s;
+select 'vid', count(*) filter (where processing_status='completed'), count(*) filter (where processing_status='failed') from videos where processing_last_updated $W;
+select 'vcause', coalesce(string_agg(e||' ×'||c,'; ' order by c desc, e),'none') from (select $(cause processing_error) e, count(*) c from videos where processing_status='failed' and processing_last_updated $W group by 1 order by 2 desc, 1 limit 5) s;
+select 'uc', (select count(*) from uploads where processing_status='completed' and processing_last_updated $W) + (select count(*) from content_sources where processing_status='completed' and processing_last_updated $W), (select count(*) from uploads where processing_status='failed' and processing_last_updated $W) + (select count(*) from content_sources where processing_status='failed' and processing_last_updated $W);
+select 'uccause', coalesce(string_agg(e||' ×'||c,'; ' order by c desc, e),'none') from (select e, count(*) c from (select 'upload: '||$(cause processing_error) e from uploads where processing_status='failed' and processing_last_updated $W union all select 'content: '||$(cause processing_error) from content_sources where processing_status='failed' and processing_last_updated $W) f group by 1 order by 2 desc, 1 limit 5) s;
+select 'stuck', (select count(*) from videos where processing_status='processing' and coalesce(processing_last_updated,updated_at) < now()-interval '4 hours') + (select count(*) from uploads where processing_status='processing' and coalesce(processing_last_updated,updated_at) < now()-interval '4 hours') + (select count(*) from content_sources where processing_status='processing' and coalesce(processing_last_updated,updated_at) < now()-interval '4 hours');
+SQL
+)
+db2_ok=$([ -n "$db2" ] && echo yes || echo no)
+db="$db
+$db2"
+jobs_by=$(g jobs | cut -d'|' -f1); jobs_vf=$(g jobs | cut -d'|' -f2)
+v_ok=$(g vid | cut -d'|' -f1); v_fail=$(g vid | cut -d'|' -f2)
+uc_ok=$(g uc | cut -d'|' -f1); uc_fail=$(g uc | cut -d'|' -f2)
+stuck=$(g stuck)
+t_fail=$(( ${v_fail:-0} + ${uc_fail:-0} )); t_all=$(( t_fail + ${v_ok:-0} + ${uc_ok:-0} ))
+top_cause=$(g vcause | awk -F'; ' '{print $1}'); [ "$top_cause" = none ] && top_cause=$(g uccause | awk -F'; ' '{print $1}')
+
+# Transcriptor log (R2): ERROR lines from the worker's logger ("<time> - <name> - ERROR - <message>"). Top messages with URLs
+# and YouTube ids normalised out. An id is an 11-character [A-Za-z0-9_-] token holding a digit, _ or -, or mixed case past
+# a capital first letter, so ordinary 11-letter words ("Downloading", "unavailable") stay readable.
+grep -F ' - ERROR - ' "$T/tx.log" > "$T/tx.err"
+tx_err=$(wc -l < "$T/tx.err" | tr -d ' ')
+tx_top=$(sed -E 's/^.* - ERROR - //' "$T/tx.err" | perl -pe 's{https?://\S+}{<url>}g; s{(?<![A-Za-z0-9_-])([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])}{ my $t=$1; ($t =~ /[0-9_-]/ || $t =~ /^.+[A-Z]/) ? "<id>" : $t }ge' \
+  | cut -c1-110 | sort | uniq -c | sort -rn | head -3 | awk '{n=$1; $1=""; sub(/^ /,""); printf "%s%s ×%d", (NR>1?"; ":""), $0, n}')
+tx_phr=""
+for ph in "The page needs to be reloaded" "Requested format is not available" "Sign in to confirm" "HTTP Error 429"; do
+  c=$(grep -cF "$ph" "$T/tx.err"); [ "$c" -gt 0 ] && tx_phr="${tx_phr}${tx_phr:+, }\"$ph\"=$c"
+done
+
+# Canary (R4): wired, inert until B3 and the owner's D1. When on, the canary script's last line must be "canary: <stage> ...",
+# with stage ok | 402 | payment | job | timeout.
+canary_line="off (owner decision D1 pending)"
+if [ "${LLMX_CANARY:-off}" = on ] && [ -x "$(dirname "$0")/canary-transcribe.sh" ]; then
+  canary_line=$("$(dirname "$0")/canary-transcribe.sh" 2>/dev/null | tail -1)
+  canary_stage=$(echo "$canary_line" | awk '$1=="canary:"{print $2}')
+  [ "${canary_stage:-none}" != ok ] && flag "canary failed at ${canary_stage:-no result}"
+fi
+
+# Transcription flags (R3) first: they are the ones a paying customer felt.
+[ "$db2_ok" = no ] && flag "transcription outcomes unreadable (psql returned nothing)"
+[ "$t_fail" -gt 0 ] && flag "transcription failed: $t_fail in ${H}h (top cause: $top_cause)"
+[ "$t_all" -ge 2 ] && [ $(( t_fail * 2 )) -ge "$t_all" ] && flag "transcription failing: $t_fail of $t_all"
+[ "${tx_err:-0}" -gt 0 ] && flag "transcriptor errors: $tx_err${tx_phr:+ ($tx_phr)}"
+[ "${stuck:-0}" -gt 0 ] && flag "stuck processing: $stuck"
+
 [ "${gw_5xx:-0}" -gt 5 ] && flag "gateway 5xx: $gw_5xx"
 [ -n "$scan" ] && flag "scanner-like IPs: $scan"
 [ "${probes:-0}" -ge 20 ] && flag "vulnerability scan: $probes probe paths from $probe_ips"
@@ -75,4 +130,7 @@ echo "- Web (ingress-nginx, all hosts): $web_req requests from $web_ips IPs | st
 echo "$web_top"
 echo "- Probe paths: $probes from $probe_ips"; [ -n "$probe_list" ] && echo "$probe_list"
 echo "- api-service error lines: $api_err"; [ -n "$api_err_top" ] && echo "$api_err_top"
+echo "- Transcription: jobs ${jobs_by:-none} (videos_failed $jobs_vf) | videos completed ${v_ok:-?}, failed ${v_fail:-?} | top causes $(g vcause) | uploads/content completed ${uc_ok:-?}, failed ${uc_fail:-?} (top: $(g uccause)) | stuck ${stuck:-?}"
+echo "- Transcriptor: $tx_err error lines | ${tx_phr:-no named phrases} | top: ${tx_top:-none}"
+echo "- Canary: $canary_line"
 if [ ${#FLAGS[@]} -gt 0 ]; then echo "- **FLAGS:** $(IFS='; '; echo "${FLAGS[*]}")"; exit 2; else echo "- Flags: none"; fi
