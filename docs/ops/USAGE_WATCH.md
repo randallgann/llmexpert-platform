@@ -270,3 +270,34 @@ probing or brute-forcing the endpoints, so problems are seen early.
   - 8 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" viol
 - **FLAGS:** scanner-like IPs: 45.93.136.2(126 4xx) ;vulnerability scan: 361 probe paths from 20.75.89.222(224) 35.190.152.84(111) 104.23.251.171(3) 
 - Lead read: 20.75.89.222 (Azure) = a 7-second WordPress webshell sweep at 19:49Z, 112 308 + 112 404, nothing served. 35.190.152.84 (Google Cloud) = the recurring scanner, 370 requests from 20:35Z, 282 404 + 77 throttled 503, only landing JS 200. 5.102.169.102 = a 10-second crawl that followed the Talks page's own sample-question links (the same four /talks?q= URLs the 11Z 'agent' loaded), so yesterday's 'agent browsing' was most likely a crawler following site links too; 1 free query recorded. Retention-sweep error still open. No human use: 0 logins, 14 /talks loads, 1 chat session. Host disk: hit 100% during a render at 23:46Z, 3.8 GB free after cleanup, owner told.
+
+## Usage check 2026-12-17 11:06Z, last 8h
+- Gateway (/v1, /mcp): 896 requests from 123 external IPs | status 200x368 400x190 202x135 404x88 401x47 402x36 405x28 406x2 304x2 | 429x0 | 5xxx0
+  - 125 req | 45.93.136.2 | mostly POST /v1/collections/:id/query
+  - 75 req | 51.81.203.50 | mostly POST /mcp
+  - 63 req | 65.21.92.231 | mostly POST /mcp
+  - 32 req | 63.188.91.251 | mostly POST /mcp
+  - 28 req | 40.160.65.14 | mostly POST /mcp
+  - 28 req | 222.110.10.12 | mostly POST /mcp
+- Talks queries (collection_query_events): anon/v1/free=1 | distinct IPs 1 | web /talks page loads 9
+- Users: 8 total | logged in 0 | new 0 | login events 0 | sessions used 0 | chat sessions 1
+- Money/keys: x402 none | key audit none | collection tokens 0
+- Web (ingress-nginx, all hosts): 2105 requests from 228 IPs | status 404x751 200x456 400x317 503x288 202x135 402x36 401x34 405x31 308x31 413x20 406x2 304x2 302x2 | 404x751 | browser-like IPs 26 | auth 4xx 0
+  - 580 req | 136.64.11.151 | Mozilla/5.0
+  - 255 req | 185.177.72.42 | Mozilla/5.0
+  - 140 req | 217.60.75.12 | Mozilla/5.0
+  - 125 req | 45.93.136.2 | x402station/0.1
+  - 75 req | 51.81.203.50 | SentinelOracle/0.1
+  - 63 req | 65.21.92.231 | mcpbeat/0.1
+- Probe paths: 564 from 136.64.11.151(343) 185.177.72.42(107) 217.60.75.12(23) 
+  - 12 /wp-admin/install.php
+  - 5 /.env.local
+  - 3 /wp-config.php~
+  - 3 /wp-config.php.save
+  - 3 /wp-config.php.bak
+- api-service error lines: 32
+  - 16 error: x402 retention sweep: could not delete payer collection
+  - 8 error: Failed to delete channel d7a35b6c-a71a-4c4e-abdc-901c74cad8b3 new row for relation "chat_sessions" viol
+  - 8 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" viol
+- **FLAGS:** scanner-like IPs: 45.93.136.2(125 4xx) ;vulnerability scan: 564 probe paths from 136.64.11.151(343) 185.177.72.42(107) 217.60.75.12(23) 
+- Lead read: three scanner bursts, nothing served: 136.64.11.151 = 580 requests in 1 second at 06:55Z (288 throttled 503, 281 404); 185.177.72.42 = a 38-second .env/wp-config sweep at 04:51Z (221 404, 20 413 on oversized POST bodies); 217.60.75.12 = a 1-minute .env sweep at 03:15Z. The two 200s on .env-named paths (/library/.env HEAD, /?__nextDefaultLocale=.env, /json) are the dashboard's SPA fallback HTML (1980 B, verified live), not files. Retention-sweep error still open. No human use: 0 logins, 9 /talks loads, 1 chat session, 1 free query. Host disk 2.8 GB free.
