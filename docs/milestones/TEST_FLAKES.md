@@ -59,6 +59,10 @@ priority behind the transcriptor deploy and the ingestion agent's P1.
   one-line tally) committed with the branch, run on the lead's slot as one background job overnight, the slot released at the end.
   A red run is read from its json, not re-run away. If the 404 does not recur in ten runs, it is recorded as unreproduced with the
   capture in place, and the row closes on the two wall-clock fixes.
+- **R5a (2026-12-17 20:51Z, builder's measurement):** a full run at `--maxWorkers=2` takes 16-41 s on this Mac, not ~15 min. With
+  2 reds in 23 full runs so far (about 1 in 12), ten greens in a row would happen by chance about 40 % of the time, so **the
+  acceptance is N = 50 consecutive green runs** (about 30 minutes on the slot; the chance of 50 greens at the observed rate is about
+  1 %). No overnight job. The loop script's `<N>` argument already covers it.
 - **R6 Scope:** `src/api/middlewares/rateLimiter.ts` (R1), `tests/unit/api/middlewares/rateLimiter.test.ts`, `tests/helpers/countingStore.ts`,
   `tests/integration/api/controllers/v1Api.test.ts` (R3, R4), `scripts/test/jest-loop.sh`. Bar: tsc 0, eslint 0 errors / no new warnings,
   the two suites green in isolation, then R5. Nothing in `rateLimit.ts`, `v1Routes.ts` or any controller.
