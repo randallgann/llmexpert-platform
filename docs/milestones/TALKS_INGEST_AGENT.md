@@ -19,7 +19,8 @@ and changes only what the owner's new terms change.
 - **The structural blocker** (§13.1, TALKS_REFRESH 1.3): `talks.ts:18` builds `TALK_CONFERENCES` from the code constant and `talks.ts:56`
   answers 400 for any other slug, so every new conference is a code change and an api-service deploy today. The MCP shim lists the
   slugs too (`mcp-shim/src/tools.ts:76`). Autonomy needs §13.2.5 first.
-- **The next migration is 024.** `023_eval_fix_1` is on `main` (EVAL_FIX_1 merged); §13.2.1 assumed the next free number.
+- **The next migration is 025.** `023_eval_fix_1` is on `main` (EVAL_FIX_1 merged) and 024 is RETENTION_FIX (ships first, lead's
+  ruling 2026-12-17 20:15Z); §13.2.1 assumed the next free number.
 - **The cap is 10 GB a month** (Webshare Rotating Residential, $27.50/month, auto-renewing; the owner reads the dashboard). The
   plan's 5 GB figure is superseded. The 10 GB is the budget. The agent
   cannot read Webshare (a login; its API would need a key, a hard stop), so the owner's reading is the only meter.
@@ -97,7 +98,7 @@ audio (captions path fails and Whisper cost rises). The judge writes one sentenc
 
 ### 1.5 Builder packets, in order (each on its own rag-widget branch, bar per CLAUDE.local.md)
 
-- **P1 Conference list from data + fresh columns** (TC6 §13.2.1 and §13.2.5, migration renumbered): `024_talk_metadata_fresh.sql`
+- **P1 Conference list from data + fresh columns** (TC6 §13.2.1 and §13.2.5, migration renumbered): `025_talk_metadata_fresh.sql`
   adds `published_at TIMESTAMPTZ`, `view_count BIGINT`, `views_refreshed_at TIMESTAMPTZ`, `source_playlist_id TEXT`, index
   `(collection_id, published_at DESC)`; idempotent, mirrored in `init.sql`, `.down.sql`, validated both orders in throwaway Docker
   Postgres (copy `scripts/validate-migration-023.sh`). The adapter validates `filters.conference` against
