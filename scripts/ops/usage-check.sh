@@ -34,6 +34,7 @@ probe_total=$(awk -F'"' '{print $2}' "$T/web.log" | awk '{print $2}' | sed 's/?.
 probe_ips=$(awk -F'"' '{u=$2; split(u,a," "); sub(/\?.*/,"",a[2]); if (a[2] ~ /\.php|wp-|\.env|\/admin|\.git|cgi-bin|passwd|\.zip$|\.sql$|\.bak$|backup/) print $1}' "$T/web.log" | awk '{print $1}' | sort | uniq -c | sort -rn | head -3 | awk '{printf "%s(%d) ", $2, $1}')
 probes=${probe_total:-0}
 api_err=$(grep -Eic ' error[: ]' "$T/api.log")
+api_warn_fail=$(grep -Eo 'video_failed|upload_failed|content_failed' "$T/api.log" | sort | uniq -c | awk '{$1=$1; print $2" x"$1}' | paste -sd ',' - | sed 's/,/, /g')
 api_err_top=$(grep -Ei ' error[: ]' "$T/api.log" | sed -E 's/^[0-9-]+ [0-9:]+ //' | cut -c1-110 | sort | uniq -c | sort -rn | head -3 | awk '{$1=$1; print "  - "$0}')
 api_login_fail=$(awk -F'"' '{split($2,a," "); split($3,b," "); if (a[2] ~ /^\/api\/auth\// && b[1] ~ /^4/) c++} END{print c+0}' "$T/web.log")
 web_talks=$(awk -F'"' '{split($2,a," "); if (a[1]=="GET" && a[2] ~ /^\/talks([ ?]|$)/) c++} END{print c+0}' "$T/web.log")
@@ -143,6 +144,7 @@ fi
 [ "$t_all" -ge 2 ] && [ $(( t_fail * 2 )) -ge "$t_all" ] && flag "transcription failing: $t_fail of $t_all"
 [ "${tx_err:-0}" -gt 0 ] && flag "transcriptor errors: $tx_err${tx_phr:+ ($tx_phr)}"
 [ "${stuck:-0}" -gt 0 ] && flag "stuck processing: $stuck"
+[ -n "$api_warn_fail" ] && flag "api-service failure events: $api_warn_fail"
 
 [ "${gw_5xx:-0}" -gt 5 ] && flag "gateway 5xx: $gw_5xx"
 [ -n "$scan" ] && flag "scanner-like IPs: $scan"
@@ -164,6 +166,7 @@ echo "- Web (ingress-nginx, all hosts): $web_req requests from $web_ips IPs | st
 echo "$web_top"
 echo "- Probe paths: $probes from $probe_ips"; [ -n "$probe_list" ] && echo "$probe_list"
 echo "- api-service error lines: $api_err"; [ -n "$api_err_top" ] && echo "$api_err_top"
+echo "- api-service failure events (B2 warn lines): ${api_warn_fail:-none}"
 echo "- Transcription: jobs ${jobs_by:-none} (videos_failed $jobs_vf) | videos completed ${v_ok:-?}, failed ${v_fail:-?} | top causes $(g vcause) | uploads/content completed ${uc_ok:-?}, failed ${uc_fail:-?} (top: $(g uccause)) | stuck ${stuck:-?}"
 if [ "$tx_rc" -ne 0 ]; then echo "- Transcriptor: log unreadable (kubectl exit $tx_rc)"
 else echo "- Transcriptor: $tx_err error lines | ${tx_phr:-no named phrases} | top: ${tx_top:-none}"; fi
