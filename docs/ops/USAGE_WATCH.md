@@ -239,3 +239,34 @@ probing or brute-forcing the endpoints, so problems are seen early.
 - **FLAGS:** scanner-like IPs: 45.93.136.2(126 4xx) ;vulnerability scan: 23 probe paths from 49.13.49.149(10) 172.69.70.130(2) 172.64.217.56(2) 
 - Lead read: 49.13.49.149 (Hetzner) = a 1-second WordPress/.git probe burst at 16:41Z, 23 404 + landing assets 200. 63.188.91.251 (alalanet-prober) and 77.216.247.56 = x402 term probes on /v1/transcribe and /mcp, all 400, nothing paid. Ten 401s on /api/auth/refresh from 173.252.x.x = Facebook's link-preview crawler following a shared link, noise. The two '501' in the status column are request sizes on contextdogbot 400s, not 501 responses. Retention-sweep error still open (hourly pair). No human use: 0 logins, 0 Talks queries, 10 /talks loads.
 - Daily digest 2026-12-16 (03Z, 11Z, 19Z runs): 0 logins, 3 free Talks queries (one Google Cloud agent browsing real questions), 64 /talks loads, 0 money; three scanner bursts (two GCP, one Hetzner) all 404/503; x402 term probes on transcribe/mcp all 400/402; gateway 0 5xx all day; retention-sweep bug still logging.
+
+## Usage check 2026-12-17 03:06Z, last 8h
+- Gateway (/v1, /mcp): 840 requests from 109 external IPs | status 200x345 400x173 202x134 404x92 402x39 401x34 405x22 406x1 | 429x0 | 5xxx0
+  - 126 req | 45.93.136.2 | mostly POST /v1/collections/:id/query
+  - 78 req | 51.81.203.50 | mostly POST /mcp
+  - 64 req | 65.21.92.231 | mostly POST /mcp
+  - 32 req | 188.245.28.111 | mostly POST /mcp
+  - 30 req | 63.188.91.251 | mostly POST /v1/transcribe
+  - 28 req | 222.110.10.12 | mostly POST /mcp
+- Talks queries (collection_query_events): anon/v1/free=1 | distinct IPs 1 | web /talks page loads 14
+- Users: 8 total | logged in 0 | new 0 | login events 0 | sessions used 0 | chat sessions 1
+- Money/keys: x402 none | key audit none | collection tokens 0
+- Web (ingress-nginx, all hosts): 1793 requests from 237 IPs | status 404x543 200x458 400x224 308x183 202x134 503x77 301x54 402x39 405x26 401x24 304x20 101x7 206x3 406x1 | 404x543 | browser-like IPs 54 | auth 4xx 0
+  - 370 req | 35.190.152.84 | Mozilla/5.0
+  - 224 req | 20.75.89.222 | -
+  - 126 req | 45.93.136.2 | x402station/0.1
+  - 90 req | 5.102.169.102 | Mozilla/5.0
+  - 78 req | 51.81.203.50 | SentinelOracle/0.1
+  - 64 req | 65.21.92.231 | mcpbeat/0.1
+- Probe paths: 361 from 20.75.89.222(224) 35.190.152.84(111) 104.23.251.171(3) 
+  - 10 /wp-admin/install.php
+  - 3 /config.php
+  - 2 /zwso.php
+  - 2 /xwpg.php
+  - 2 /xmlrpcs.php
+- api-service error lines: 32
+  - 16 error: x402 retention sweep: could not delete payer collection
+  - 8 error: Failed to delete channel d7a35b6c-a71a-4c4e-abdc-901c74cad8b3 new row for relation "chat_sessions" viol
+  - 8 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" viol
+- **FLAGS:** scanner-like IPs: 45.93.136.2(126 4xx) ;vulnerability scan: 361 probe paths from 20.75.89.222(224) 35.190.152.84(111) 104.23.251.171(3) 
+- Lead read: 20.75.89.222 (Azure) = a 7-second WordPress webshell sweep at 19:49Z, 112 308 + 112 404, nothing served. 35.190.152.84 (Google Cloud) = the recurring scanner, 370 requests from 20:35Z, 282 404 + 77 throttled 503, only landing JS 200. 5.102.169.102 = a 10-second crawl that followed the Talks page's own sample-question links (the same four /talks?q= URLs the 11Z 'agent' loaded), so yesterday's 'agent browsing' was most likely a crawler following site links too; 1 free query recorded. Retention-sweep error still open. No human use: 0 logins, 14 /talks loads, 1 chat session. Host disk: hit 100% during a render at 23:46Z, 3.8 GB free after cleanup, owner told.
