@@ -100,6 +100,9 @@ said the MCP tool descriptions carried no count. It belongs in the shim change h
      its count; `POST /v1/search/talks` with `filters.conference = "langchain-interrupt"` answers 200 with `matched > 0`; the MCP
      `search_talks` description lists the slug; Webshare after − before is near the 1.2 estimate; the lead records the `transcript_source`
      mix (captions / whisper) and the charge in §1.5 and updates `openapi-v1.yaml:682`.
+- **R7 (2026-12-17, reviewer's scope question on c455168):** `tests/unit/scripts/talks/curate.test.ts` is in scope. Its source-count
+  assertions move by one with the new entry (the case §1.6 anticipated); updating the count is the whole change, no fixture or
+  behaviour edit.
 - **R6 Not in this batch:** no cron, no re-ranking, no retirement of old talks (TC6 §13 scope stays as planned); no change to the Talks
   page copy (NO_COUNT is removing the count already).
 
