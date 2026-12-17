@@ -680,7 +680,7 @@ paths:
 
         **`talks` filters:** `conference` (slug, one of ai-engineer-worlds-fair,
         ai-engineer-europe, kubecon-eu, google-cloud-next, microsoft-build, pycon-us,
-        google-io, code-with-claude, openai-devday; an unknown value answers `400` listing
+        google-io, code-with-claude, openai-devday, langchain-interrupt; an unknown value answers `400` listing
         them), `year` (integer), `speaker` (part of a name, case-insensitive; speakers are
         known for about half the talks).
       security:
