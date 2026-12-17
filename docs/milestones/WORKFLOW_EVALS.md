@@ -93,6 +93,8 @@ EVAL_FIX_1 rule, because judges are nondeterministic.
 - **D3 Publish raw results:** recommended **yes** for both ledgers (they are already in public repos' shape and the walkthrough is
   worth nothing without them), with the labelled fixtures published too; the only redaction is nothing (no personal data in either).
 
+**Owner (Slack 2026-12-17 23:03Z): "EV1-3 as recommended"**: D1 $10/month judged-eval cap, gpt-4o for the shorts judges, gpt-4o-mini for the ingest rubric check; D2 watched-full % at 48 h (shorts) and landed/selected (ingest) are the metrics that count; D3 raw results and fixtures published.
+
 ### 1.6 Risks and limits
 - A judged eval with an unpublished prompt is unreproducible: P0 fixes that for the moment judge, and every judged case commits its prompt.
 - Labels are the owner's taste; the evals measure drift from that taste, not quality. Say so in the walkthrough.

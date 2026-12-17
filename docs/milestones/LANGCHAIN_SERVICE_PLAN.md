@@ -134,6 +134,8 @@ The RAG engine is already behind one narrow seam in api-service, which is what m
 - **D6 Public exposure:** engine override on `/v1` for anyone (an OpenAPI change) or internal to evals and the dashboard only
   (recommended for P1; public after the write-up).
 
+**Owner (Slack 2026-12-17 23:03Z): "LC1-6 as recommended"**: D1 LangChain only; D2 Python 3.12 + FastAPI + LangChain 1.x in `rag-widget/langchain-rag/`; D3 ada-002 embeddings, gpt-4o answers, existing key via k8s Secret; D4 $25 cap per full comparison, second-experiment ingest its own yes; D5 shared vectors first; D6 engine switch internal until the write-up.
+
 ### 1.7 Risks
 - **Two engines to keep green:** every ingest-path change must keep the shared-point schema readable by both; the retriever's tests pin
   the point shape, and the watch (OBSERVABILITY) should count the engine's error lines like the transcriptor's. Default stays `sk`;
