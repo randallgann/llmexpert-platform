@@ -331,3 +331,41 @@ probing or brute-forcing the endpoints, so problems are seen early.
 - Deploys today (recorded in NO_COUNT.md §2 and TALKS_REFRESH.md §1.5): frontend + api-service (no count) 17:5xZ; api-service + mcp-shim (langchain-interrupt) 18:2xZ. Disk: owner-approved cleanup of Caches/Downloads/hyperframes cache, 7.8 GB free.
 - TikTok: E01 registries 74 views / 1 comment; I01 deadlocks 33 views / 0 comments (still filtered). Posts 16.
 - Daily digest (Dec 17) sent to the owner.
+
+### 2026-12-17T22:08Z B1 live read-only run (lead, 24 h window, ops/watch-outcomes c40494d)
+
+```
+## Usage check 2026-12-17 22:08Z, last 24h
+- Gateway (/v1, /mcp): 2651 requests from 253 external IPs | status 200x1166 400x529 202x395 404x257 402x116 401x109 405x73 406x3 304x2 499x1 | 429x0 | 5xxx0
+  - 375 req | 45.93.136.2 | mostly POST /v1/collections/:id/query
+  - 228 req | 51.81.203.50 | mostly POST /mcp
+  - 186 req | 65.21.92.231 | mostly POST /mcp
+  - 94 req | 63.188.91.251 | mostly POST /mcp
+  - 88 req | 222.110.10.12 | mostly POST /mcp
+  - 81 req | 188.245.28.111 | mostly POST /mcp
+- Talks queries (collection_query_events): anon/v1/free=5 anon/web/free=1 | distinct IPs 5 | web /talks page loads 15
+- Users: 8 total | logged in 0 | new 0 | login events 0 | sessions used 0 | chat sessions 6
+- Money/keys: x402 none | key audit none | collection tokens 0
+- Web (ingress-nginx, all hosts): 4366 requests from 537 IPs | status 200x1412 404x1104 400x748 202x395 503x288 402x116 405x78 401x73 308x71 413x20 304x20 301x15 302x10 101x7 206x4 406x3 499x2 | 404x1104 | browser-like IPs 98 | auth 4xx 2
+  - 580 req | 136.64.11.151 | Mozilla/5.0
+  - 375 req | 45.93.136.2 | x402station/0.1
+  - 255 req | 185.177.72.42 | Mozilla/5.0
+  - 228 req | 51.81.203.50 | SentinelOracle/0.1
+  - 194 req | 47.222.199.62 (this Mac) | node
+  - 186 req | 65.21.92.231 | mcpbeat/0.1
+- Probe paths: 594 from 136.64.11.151(343) 185.177.72.42(107) 217.60.75.12(23) 
+  - 26 /wp-admin/install.php
+  - 5 /.env.local
+  - 4 /wp-config.php~
+  - 4 /wp-config.php.bak
+  - 4 /phpinfo.php
+- api-service error lines: 13
+  - 6 error: x402 retention sweep: could not delete payer collection
+  - 3 error: Failed to delete channel d7a35b6c-a71a-4c4e-abdc-901c74cad8b3 new row for relation "chat_sessions" viol
+  - 3 error: Failed to delete channel 8535f901-95e9-4f38-b777-796bc473a5ed new row for relation "chat_sessions" viol
+- Transcription: jobs failed=1 processing=1 (videos_failed 32) | videos completed 0, failed 0 | top causes none | uploads/content completed 0, failed 0 (top: none) | stuck 0
+- Transcriptor: 0 error lines | no named phrases | top: none
+- Canary: off (owner decision D1 pending)
+- **FLAGS:** scanner-like IPs: 45.93.136.2(375 4xx) ;vulnerability scan: 594 probe paths from 136.64.11.151(343) 185.177.72.42(107) 217.60.75.12(23) 
+```
+Reading: the 20:03Z failed job shows (jobs failed=1, videos_failed 32) and the running retry (processing=1); videos failed 0 because the 32 failed rows were deleted at 22:07Z under TALKS_REFRESH R8 before this run; transcriptor 0 error lines because the pod was replaced at 22:00Z (the log window restarts with the pod, a known limit); the vulnerability-scan flag (594 probe paths, 136.64.11.151 leading) is new and goes to the 03:08Z tick's read.
