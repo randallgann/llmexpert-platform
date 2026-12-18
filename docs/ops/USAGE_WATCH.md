@@ -385,3 +385,33 @@ probing or brute-forcing the endpoints, so problems are seen early.
 - **FLAGS:** scanner-like IPs: 45.93.136.2(375 4xx) ;vulnerability scan: 594 probe paths from 136.64.11.151(343) 185.177.72.42(107) 217.60.75.12(23) 
 ```
 Reading: the 20:03Z failed job shows (jobs failed=1, videos_failed 32) and the running retry (processing=1); videos failed 0 because the 32 failed rows were deleted at 22:07Z under TALKS_REFRESH R8 before this run; transcriptor 0 error lines because the pod was replaced at 22:00Z (the log window restarts with the pod, a known limit); the vulnerability-scan flag (594 probe paths, 136.64.11.151 leading) is new and goes to the 03:08Z tick's read.
+
+## Usage check 2026-12-18 03:09Z, last 8h
+- Gateway (/v1, /mcp): 1200 requests from 119 external IPs | status 200x714 400x164 202x147 404x86 402x33 401x31 405x25 | 429x0 | 5xxx0
+  - 125 req | 45.93.136.2 | mostly POST /v1/transcribe
+  - 72 req | 51.81.203.50 | mostly POST /mcp
+  - 64 req | 65.21.92.231 | mostly POST /mcp
+  - 40 req | 47.222.199.62 (this Mac) | mostly GET /v1/channels/4282d397-a7f1-4e9f-bd3a-cdb4fc81887f/sources
+  - 32 req | 188.245.28.111 | mostly POST /mcp
+  - 31 req | 63.188.91.251 | mostly POST /mcp
+- Talks queries (collection_query_events): anon/v1/free=1 key/v1/free=1 | distinct IPs 2 | web /talks page loads 0
+- Users: 8 total | logged in 0 | new 0 | login events 0 | sessions used 0 | chat sessions 2
+- Money/keys: x402 none | key audit none | collection tokens 0
+- Web (ingress-nginx, all hosts): 1395 requests from 183 IPs | status 200x809 400x197 202x147 404x130 402x33 405x25 401x21 308x18 301x8 304x5 206x1 101x1 | 404x131 | browser-like IPs 34 | auth 4xx 1
+  - 403 req | 47.222.199.62 (this Mac) | Python-urllib/3.9
+  - 125 req | 45.93.136.2 | x402station/0.1
+  - 72 req | 51.81.203.50 | SentinelOracle/0.1
+  - 64 req | 65.21.92.231 | mcpbeat/0.1
+  - 32 req | 188.245.28.111 | rokmcp-collector/0.2
+  - 31 req | 63.188.91.251 | alalanet-prober/1.0
+- Probe paths: 12 from 172.70.111.93(2) 172.68.54.76(2) 162.158.63.167(2) 
+  - 10 /wp-admin/install.php
+  - 1 /wp/xmlrpc.php
+  - 1 /admin/config.php
+- api-service error lines: 0
+- api-service failure events (B2 warn lines): none
+- Transcription: jobs completed=2 failed=1 partial=1 (videos_failed 47) | videos completed 32, failed 0 | top causes none | uploads/content completed 0, failed 0 (top: none) | stuck 0
+- Transcriptor: 0 error lines | no named phrases | top: none
+- Canary: wallet not configured (no key file; nothing spent)
+- **FLAGS:** scanner-like IPs: 45.93.136.2(125 4xx) 
+- Lead read: the scanner flag is the same x402 crawler (`x402station/0.1`, POST /v1/transcribe answered 402/400, nothing paid) seen at 19:08Z; no action, owner decides. Retention sweep after RETENTION_FIX: 01:08Z 'deleted payer collection' x2, zero `chat_session_context_check` errors in 4 h, so the fix is verified in production. jobs failed=1 partial=1 are today's known LangChain runs; videos failed 0 since. B2 failure events: none. Canary dormant (no key file).
