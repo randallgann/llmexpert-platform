@@ -1,0 +1,257 @@
+# Seed sources for the weekly talks ingestion agent (TALKS_INGEST_AGENT D3).
+# Curated by the lead 2026-12-18 from TALKS_REFRESH_SOURCES.md rows rated A and A/B. Owner reviews this first list.
+# The loop reads this file and never adds to it; new channels are suggested in the Friday digest only.
+# `slug` is the conference slug proposed for TALK_SOURCES (existing: langchain-interrupt); P1 derives the live list from talk_metadata.
+# `source_row` is the row number in TALKS_REFRESH_SOURCES.md. `license` cc-by rows are the ones with a known Creative Commons licence.
+version: 1
+playlists:
+  - source_row: 1
+    slug: aws-reinvent-2025-ai
+    label: "AWS re:Invent 2025 — Artificial Intelligence"
+    url: https://www.youtube.com/playlist?list=PL2yQDdvlhXf-UqnINCmXu-dDZJm_B3bbJ
+    license: standard
+    rating: A
+    note: "Bedrock AgentCore, Nova, RFT, agents; 45-60 min breakouts"
+  - source_row: 2
+    slug: ray-summit-2025
+    label: "Ray Summit 2025 — Breakout Sessions"
+    url: https://www.youtube.com/playlist?list=PLzTswPQNepXllnU0C36WtkC0dqkAoDulh
+    license: standard
+    rating: A
+    note: "Ray/vLLM/K8s inference and post-training"
+  - source_row: 3
+    slug: ray-summit-2026
+    label: "Ray Summit 2026 — Breakout Sessions"
+    url: https://www.youtube.com/playlist?list=PLZNaJyYZRPdo
+    license: standard
+    rating: A
+    note: "short playlist id, verified by yt-dlp before use"
+  - source_row: 4
+    slug: ray-summit-2026
+    label: "Ray Summit 2026 — vLLM Sessions"
+    url: https://www.youtube.com/playlist?list=PLXMguE8Nc9o4
+    license: standard
+    rating: A
+    note: "inference deep dives"
+  - source_row: 5
+    slug: ms-build-2025
+    label: "Microsoft Build 2025 — AI, Copilot & Agents"
+    url: https://www.youtube.com/playlist?list=PLlrxD0HtieHg4OIwuQGsVgpQhTKl4fFdE
+    license: standard
+    rating: A/B
+    note: "agents, Foundry, MCP; title-filter out demo shorts under 10 min"
+  - source_row: 6
+    slug: ms-build-2025
+    label: "MCP at Build 2025"
+    url: https://www.youtube.com/playlist?list=PLlrxD0HtieHgmDWDYPh5YmsnQAX9AihJv
+    license: standard
+    rating: A
+    note: "MCP-specific; overlaps row 5, dedupe by id"
+  - source_row: 7
+    slug: ms-build-2026
+    label: "Microsoft Build 2026 — Agents & apps"
+    url: https://www.youtube.com/playlist?list=PLlrxD0HtieHhHpEm1SIWysoxtJFl4oWUB
+    license: standard
+    rating: A/B
+  - source_row: 8
+    slug: ms-build-2026
+    label: "Microsoft Build 2026 — Working with models"
+    url: https://www.youtube.com/playlist?list=PLlrxD0HtieHgwt-jI78xdmT3Q3aacECaJ
+    license: standard
+    rating: A
+    note: "local models, runtimes"
+  - source_row: 10
+    slug: langchain-interrupt-2025
+    label: "LangChain Interrupt 2025"
+    url: https://www.youtube.com/playlist?list=PLfaIDFEXuae3LIv3FbwVmqxw-s_WqP8iy
+    license: standard
+    rating: A
+    note: "Uber, JPMorgan, Andrew Ng; 14-26 min"
+  - source_row: 11
+    slug: langchain-interrupt
+    label: "LangChain Interrupt 2026 (incl. London)"
+    url: https://www.youtube.com/playlist?list=PLfaIDFEXuae2uJrYpdMZz_HbFfCfYIlVR
+    license: standard
+    rating: A
+    note: "ingested 2026-12-17 (32 talks); loop skips known ids"
+  - source_row: 12
+    slug: langchain-interrupt
+    label: "LangChain Interrupt 2026 NYC"
+    url: https://www.youtube.com/playlist?list=PLWBWoNIVpuhA
+    license: standard
+    rating: A
+    note: "subset of row 11"
+  - source_row: 13
+    slug: openai-devday-2025
+    label: "OpenAI DevDay 2025"
+    url: https://www.youtube.com/playlist?list=PLOXw6I10VTv8-mTZk0v7oy1Bxfo3D2K5o
+    license: standard
+    rating: A
+    note: "keynote excluded by the keynote rule"
+  - source_row: 14
+    slug: openai-devday-2026
+    label: "OpenAI DevDay 2026"
+    url: https://www.youtube.com/playlist?list=PLVE0XvC14ML8
+    license: standard
+    rating: A
+    note: "Codex, ClawLabs"
+  - source_row: 15
+    slug: anthropic-code-with-claude
+    label: "Anthropic — Code with Claude Developer Conference"
+    url: https://www.youtube.com/playlist?list=PLf2m23nhTg1P5BsOHUOXyQz5RhfUSSVUi
+    license: standard
+    rating: A
+    note: "all 20 min or longer"
+  - source_row: 16
+    slug: anthropic-developers
+    label: "Anthropic — Developers playlist"
+    url: https://www.youtube.com/playlist?list=PLf2m23nhTg1PBzCb-nOGFH6NFYSkkVuZ5
+    license: standard
+    rating: A/B
+    note: "MCP origin talk; filter product updates"
+  - source_row: 17
+    slug: pytorch-open-agent-summit-2025
+    label: "PyTorch Foundation — Open Agent Summit 2025"
+    url: https://youtube.com/playlist?list=PL_lsbAsL_o2DOrjInFJM13UlgR1yaMVdc
+    license: standard
+    rating: A
+    note: "Dawn Song, Pydantic, AutoGen"
+  - source_row: 18
+    slug: pytorch-ai-infra-summit-2025
+    label: "PyTorch — AI Infra Summit 2025"
+    url: https://youtube.com/playlist?list=PL_lsbAsL_o2AxTov75-rA39hcZEYWOMH_
+    license: standard
+    rating: A
+    note: "inference/infra"
+  - source_row: 19
+    slug: pytorch-measuring-intelligence-2025
+    label: "PyTorch — Measuring Intelligence Summit 2025"
+    url: https://youtube.com/playlist?list=PL_lsbAsL_o2BzTJK8AMHjpgXQmqmTis2Y
+    license: standard
+    rating: A
+    note: "evals"
+  - source_row: 21
+    slug: cncf-k8s-ai-day-na-2025
+    label: "CNCF — Cloud Native & Kubernetes AI Day NA 2025"
+    url: https://www.youtube.com/playlist?list=PLj6h78yzYM2P6ncTsfp61Chwg5wjqKgcJ
+    license: cc-by
+    rating: A
+    note: "agents on K8s, scheduling"
+  - source_row: 22
+    slug: cncf-k8s-ai-day-eu-2025
+    label: "CNCF — Cloud Native & Kubernetes AI Day Europe 2025"
+    url: https://www.youtube.com/playlist?list=PLj6h78yzYM2PRMe1c34bs0sdXo2mlsUov
+    license: cc-by
+    rating: A
+  - source_row: 23
+    slug: cncf-ai-inference-day-2026
+    label: "CNCF — Cloud Native AI + Inference Day 2026 (NA)"
+    url: https://www.youtube.com/playlist?list=PLY3atWMmCSOg
+    license: cc-by
+    rating: A
+    note: "Kueue/DRA; short id, verify"
+  - source_row: 24
+    slug: cncf-agentics-day-2026
+    label: "CNCF — Agentics Day: MCP + Agents 2026 (NA)"
+    url: https://www.youtube.com/playlist?list=PLF-4Nd-5sEaE
+    license: cc-by
+    rating: A
+    note: "MCP data plane; short id, verify"
+  - source_row: 25
+    slug: lf-ai-dev-eu-2025
+    label: "Linux Foundation — AI_dev Europe 2025"
+    url: https://www.youtube.com/playlist?list=PLbzoR-pLrL6oAsF17rJsdZ0NiKnb2-xD1
+    license: cc-by
+    rating: A
+    note: "open-source GenAI"
+  - source_row: 27
+    slug: qcon-ai-nyc-2025
+    label: "InfoQ — QCon AI New York (2025 event)"
+    url: https://www.youtube.com/playlist?list=PLndbWGuLoHeao0c03TM_v_XNwV7rPgkRV
+    license: standard
+    rating: A
+    note: "RAG/agents at enterprise"
+  - source_row: 28
+    slug: qcon-ai-boston-2026
+    label: "InfoQ — QCon AI Boston"
+    url: https://www.youtube.com/playlist?list=PLAbpqky-bKtc
+    license: standard
+    rating: A
+    note: "short id (real); context engineering across 1,000 repos"
+  - source_row: 29
+    slug: google-io-2025-ai
+    label: "Google for Developers — AI at Google I/O 2025"
+    url: https://www.youtube.com/playlist?list=PLOU2XLYxmsIIGds4tPR-9Q56xVTxPpYW2
+    license: standard
+    rating: A/B
+    note: "product-heavy; half without captions (Whisper)"
+  - source_row: 30
+    slug: google-io-2026-ai
+    label: "Google — AI at Google I/O 2026"
+    url: https://www.youtube.com/playlist?list=PLOU2XLYxmsIKXxWLU3aAgOeRqTuY6s-YF
+    license: standard
+    rating: A/B
+  - source_row: 34
+    slug: vercel-ship-ai-2025
+    label: "Vercel — Ship AI 2025"
+    url: https://www.youtube.com/playlist?list=PLBnKlKpPeagkHwZomDqVglbXJB7ciScL_
+    license: standard
+    rating: A/B
+    note: "AI SDK, agents on web"
+  - source_row: 38
+    slug: sglang-summit-2026
+    label: "NVIDIA at SGLang Summit 2026"
+    url: https://www.youtube.com/playlist?list=PLJWA_IjTE8z4
+    license: standard
+    rating: A/B
+    note: "short id, verify"
+  - source_row: 40
+    slug: aws-reinvent-2025-oss
+    label: "AWS re:Invent 2025 — Open Source"
+    url: https://www.youtube.com/playlist?list=PL2yQDdvlhXf-a5wgEXBveQkE0MpHprsQt
+    license: standard
+    rating: A/B
+    note: "vLLM on AWS"
+  - source_row: 52
+    slug: hf-post-training-agents
+    label: "Hugging Face — Post-training Agents workshops"
+    url: https://www.youtube.com/playlist?list=PLo2EIpI_JMQvQZm-kVlz4wY1vWF0LBcf5
+    license: standard
+    rating: A/B
+    note: "long workshops"
+channels:
+  - slug: latent-space
+    label: "Latent Space"
+    url: https://www.youtube.com/@LatentSpacePod
+    rating: A
+    note: "practitioner interviews + AIE reposts; dedupe against AI Engineer"
+  - slug: aaif-live
+    label: "AAIF Live (ex MLOps Community)"
+    url: https://www.youtube.com/channel/UCG6qpjVnBTTT8wLGBygANOQ
+    rating: A
+    note: "AI in Production 2025 talks"
+  - slug: hamel-husain
+    label: "Hamel Husain"
+    url: https://www.youtube.com/channel/UC__dUuqF5w4OnbW221JxmKg
+    rating: A
+    note: "evals, agent retrieval"
+  - slug: jason-liu
+    label: "Jason Liu"
+    url: https://www.youtube.com/@jxnlco
+    rating: A
+    note: "RAG/evals interviews"
+  - slug: sebastian-raschka
+    label: "Sebastian Raschka"
+    url: https://www.youtube.com/@SebastianRaschka
+    rating: A
+    note: "LLM from scratch series"
+  - slug: indydevdan
+    label: "IndyDevDan"
+    url: https://www.youtube.com/@indydevdan
+    rating: A/B
+    note: "agentic coding; some off-topic"
+  - slug: andrej-karpathy
+    label: "Andrej Karpathy"
+    url: https://www.youtube.com/@AndrejKarpathy
+    rating: A
+    note: "tiny volume"
