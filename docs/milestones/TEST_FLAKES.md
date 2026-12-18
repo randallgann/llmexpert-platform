@@ -156,3 +156,15 @@ priority behind the transcriptor deploy and the ingestion agent's P1.
     imports change.
   - Then the 50-run loop again.
   - The R2/R3 clock fixes and the R7 capture stay as they are.
+
+### 2.5 The fix, its acceptance, and the platform difference (rag-widget `test/flakes` d07fbf3)
+- **R8 fix (9db0178):** `tests/setupLoopbackListen.ts`, a `setupFiles` entry of jest's node project. A no-host port-0 listen binds
+  `127.0.0.1` synchronously through net.Server's `_listen2` (supertest reads the port right after `listen(0)`, and a listen with a host
+  resolves it asynchronously).
+- **R8a acceptance:** 20 of 20 consecutive full runs green on 9db0178 (2931 passed, 0 failed, 13 skipped each, 14-36 s).
+- **The collision is macOS-only (review, 00:34Z):** it is BSD socket semantics, where a wildcard bind coexists with a specific one on the
+  same port. Linux refuses that wildcard bind with EADDRINUSE, so a clean Linux CI runner could never show the flake.
+  - d07fbf3 makes the repro test assert each platform's behaviour: on macOS 127.0.0.1 reaches the stranger, elsewhere the bind is refused.
+  - Verified in a throwaway `node:22` container (Linux aarch64, Node 22.24.0): loopbackBind 8/8, with the first case taking the "bind is
+    refused (linux)" branch; with rateLimiter, v1Api and publicSearchRoutes, 108/108.
+  - The patched path (the 127.0.0.1 bind refused on a held port, the synchronous bind, supertest over 127.0.0.1) passes on both.
