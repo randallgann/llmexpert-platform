@@ -84,6 +84,17 @@ priority behind the transcriptor deploy and the ingestion agent's P1.
     production-side stops and reports). The loop stops at the first red, as the script already does.
   - The `rateLimiter` and `v1Api` wall-clock fixes (R1-R3) stand regardless.
 
+- **R8 (2026-12-18 00:2xZ, after §2.4's run 22, the captured body):** the 404s are `text/plain` "not found" from **other local
+  processes**: supertest starts the app on the wildcard address (`::`, port 0) and connects to `127.0.0.1:<port>`; when another
+  process on this Mac (Claude Code sessions, among others) has bound `127.0.0.1:<that port>` specifically, macOS delivers the
+  connection to the specific bind, so the test talks to a stranger. Reproduced with plain Node (§2.4). This explains "only in full
+  runs, only on this machine, any suite with many requests", and why the reviewer saw it too. **Fix (a), approved, test-only:** one jest
+  `setupFiles` entry that makes a `listen(0)` with no host bind `127.0.0.1` (patching `http.Server.prototype.listen` only for the
+  no-host, port-0 call supertest makes; a comment names the mechanism and this packet; a small test asserts the bound address is
+  `127.0.0.1`). No suite changes, no production code. The `expectStatus` helper stays: it is what caught this. The rateLimiter and v1
+  wall-clock fixes (R1-R3) stand on their own evidence. The 50-run count restarts on the new head; if it goes 50 green the row closes
+  as **root-caused and fixed**, with §2.4's body as the proof. Record in the walkthrough backlog: "a flake that was never in the app".
+
 ### 1.3 Not verified here
 - That the 60 s reset is what the reviewer's machine hit (the mechanism is certain; the timing of that run is not recorded).
 - The 404's source (R4 exists because it is unknown).
