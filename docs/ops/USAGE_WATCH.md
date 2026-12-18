@@ -415,3 +415,35 @@ Reading: the 20:03Z failed job shows (jobs failed=1, videos_failed 32) and the r
 - Canary: wallet not configured (no key file; nothing spent)
 - **FLAGS:** scanner-like IPs: 45.93.136.2(125 4xx) 
 - Lead read: the scanner flag is the same x402 crawler (`x402station/0.1`, POST /v1/transcribe answered 402/400, nothing paid) seen at 19:08Z; no action, owner decides. Retention sweep after RETENTION_FIX: 01:08Z 'deleted payer collection' x2, zero `chat_session_context_check` errors in 4 h, so the fix is verified in production. jobs failed=1 partial=1 are today's known LangChain runs; videos failed 0 since. B2 failure events: none. Canary dormant (no key file).
+
+## Usage check 2026-12-18 11:10Z, last 8h
+- Gateway (/v1, /mcp): 901 requests from 137 external IPs | status 200x387 400x171 202x144 404x91 401x42 402x35 405x28 304x2 406x1 | 429x0 | 5xxx0
+  - 125 req | 45.93.136.2 | mostly POST /v1/collections/:id/query
+  - 63 req | 51.81.203.50 | mostly POST /mcp
+  - 61 req | 65.21.92.231 | mostly POST /mcp
+  - 32 req | 63.188.91.251 | mostly POST /mcp
+  - 28 req | 222.110.10.12 | mostly POST /mcp
+  - 26 req | 77.216.247.56 | mostly POST /v1/transcribe
+- Talks queries (collection_query_events): none | distinct IPs 0 | web /talks page loads 0
+- Users: 8 total | logged in 0 | new 0 | login events 0 | sessions used 0 | chat sessions 0
+- Money/keys: x402 none | key audit none | collection tokens 0
+- Web (ingress-nginx, all hosts): 1695 requests from 233 IPs | status 404x596 200x439 400x211 202x144 503x141 308x39 402x35 401x30 405x28 301x22 302x7 304x2 406x1 | 404x597 | browser-like IPs 38 | auth 4xx 0
+  - 580 req | 34.77.117.15 | Mozilla/5.0
+  - 125 req | 45.93.136.2 | x402station/0.1
+  - 63 req | 51.81.203.50 | SentinelOracle/0.1
+  - 61 req | 65.21.92.231 | mcpbeat/0.1
+  - 32 req | 63.188.91.251 | alalanet-prober/1.0
+  - 28 req | 40.160.65.14 | Glama/1.0
+- Probe paths: 367 from 34.77.117.15(343) 104.22.193.87(4) 172.70.83.46(2) 
+  - 10 /wp-admin/install.php
+  - 2 /..%2F..%2F..%2F..%2F..%2F..%2Fetc%2Fpasswd
+  - 1 /yii/.env
+  - 1 /wwwroot.zip
+  - 1 /www/.env
+- api-service error lines: 0
+- api-service failure events (B2 warn lines): none
+- Transcription: jobs none (videos_failed 0) | videos completed 0, failed 0 | top causes none | uploads/content completed 0, failed 0 (top: none) | stuck 0
+- Transcriptor: 0 error lines | no named phrases | top: none
+- Canary: wallet not configured (no key file; nothing spent)
+- **FLAGS:** scanner-like IPs: 45.93.136.2(125 4xx) ;vulnerability scan: 367 probe paths from 34.77.117.15(343) 104.22.193.87(4) 172.70.83.46(2) 
+- Lead read: new vulnerability scan from 34.77.117.15 (a Google Cloud address, 580 requests, 343 probe paths: wp-config/.env/passwd variants), all answered 404 or 503 by the ingress with no backend touched; the 141 x 503 in the window are all that scanner's paths, every pod Running, no error lines. Same x402 crawler (45.93.136.2) now probing /v1/collections/:id/query, 4xx, nothing paid. No real users, no transcription work in the window. Canary dormant.
