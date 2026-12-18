@@ -133,6 +133,8 @@ audio (captions path fails and Whisper cost rises). The judge writes one sentenc
 - **D3 Seed source list.** Start from TALKS_REFRESH_SOURCES.md rows rated A and A/B, curated by the lead into `docs/talks/seeds.yml`;
   new channels are suggested in the digest and never added by the loop (§13.2.2). The owner reviews the first list.
 
+**Owner (Slack 2026-12-18 00:26Z): "All as recommended"**: D1 owner "go" on the Friday digest for four weeks, then auto-apply within caps (new conference slugs always wait for the word); D2 standard with Whisper fallback; D3 seeds from the A and A/B sources, curated by the lead into `docs/talks/seeds.yml`, owner reviews the first list.
+
 ### 1.7 Standing defaults and lead bookkeeping (no owner ask)
 
 - **Weekly cap:** 40 talks or 0.5 GB estimated, whichever first (TC6 §13's 40; the GB figure covers a Whisper-heavy week); monthly
