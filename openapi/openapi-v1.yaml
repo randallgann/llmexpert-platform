@@ -678,10 +678,10 @@ paths:
         `matched: 0` and **no charge**. Reads of the collection (sources, transcripts,
         status) stay owner-only and answer `404` to everyone else.
 
-        **`talks` filters:** `conference` (slug, one of ai-engineer-worlds-fair,
-        ai-engineer-europe, kubecon-eu, google-cloud-next, microsoft-build, pycon-us,
-        google-io, code-with-claude, openai-devday, langchain-interrupt; an unknown value answers `400` listing
-        them), `year` (integer), `speaker` (part of a name, case-insensitive; speakers are
+        **`talks` filters:** `conference` (a conference slug as returned in the
+        response's `facets`; the list comes from the collection's data and grows as
+        conferences are added; an unknown value answers `400` listing the current
+        slugs), `year` (integer), `speaker` (part of a name, case-insensitive; speakers are
         known for about half the talks).
       security:
         - ApiKeyAuth: []
