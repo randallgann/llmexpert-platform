@@ -84,6 +84,10 @@ Each wake runs these steps; every step writes its output under `~/llmx-pilot/tal
 7. **Verify** (R5.7): completed = selected, `GET /api/public/search/talks/meta` lists any new slug, one filtered search per new slug
    answers 200 with `matched > 0`, the captions/Whisper mix and the charge recorded.
 8. **Report**: the digest to Slack; the log block appended to this file's §2.
+9. **Candidates** (SHORTS_CANDIDATES R2, 2026-12-18): the pilot's mining chain (`mine/fetch.py` new ids only, `windows.py` on the
+   week's landed ids, the frozen judge `evals/prompts/moment-judge.md` on rig subagents, cap 2 runs, `rank.py`) writes
+   `candidates.md` (top 10) and the judged JSON into the week's folder; the digest says "N short candidates". WORKFLOW_EVALS J01 runs
+   first; a drifted judge parks the row. The owner's pick is the only human step and opens a NEW_SHORT row.
 
 Between wakes the row is parked, as `site-usage-watch` is. A failed step parks the row with the error in its note and a Slack line;
 nothing retries a paid step (§13.2.4).
@@ -115,6 +119,8 @@ audio (captions path fails and Whisper cost rises). The judge writes one sentenc
   selection CSV in the `2026.csv` shape and the digest text. Tests per §13.3 "Score and selection" and "Caps".
 - **P4 Loop wiring** (lead, no code in rag-widget): the parked row, the wake, the folder convention, the judge prompt file, the digest
   template, the §2 log block. Four hand-run weeks (§13.4.4), then D2 is revisited.
+- **P5 Candidates step** (lead, no rag-widget code; SHORTS_CANDIDATES R2): the loop's step 9 wiring: the ids file from the week's
+  selection CSV, the pilot calls in place, the folder convention, the digest line, J01 before judging.
 - **Deferred, as §13 had it:** in-cluster `talks-refresh.ts` and a CronJob (§13.4.5, after four clean weeks); TC7 re-rank; the Data
   API `search.list` path (not needed while yt-dlp serves discovery).
 
