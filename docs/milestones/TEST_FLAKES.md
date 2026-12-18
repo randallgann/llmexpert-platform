@@ -112,3 +112,33 @@ priority behind the transcriptor deploy and the ingestion agent's P1.
 - Move `expectStatus` to `tests/helpers/expectStatus.ts`, use it at the status asserts of `publicSearchRoutes.test.ts`, and run the loop
   again until a red carries the detail. "No such endpoint" then points at a `next()` path, and the body's request id ties it to the run's
   log. No fix before that (lead, 00:11Z); no heavy run until the ruling.
+
+### 2.4 The R7 loop: red at run 22 after 21 green; the body names the mechanism (rag-widget `test/flakes` c1b540e)
+- Same loop, from zero on the R7 head, jest cache in scratch. Runs 1-21 green; run 22: 2921 passed, **2 failed**, both 404s:
+  - `v1Api.test.ts:443` "GET /v1/channels/{channelId}/sources 400s on an unknown type", through `expectStatus`:
+    `expected HTTP 400, got 404 for GET /v1/channels/chan-a/sources?type=podcast; content-type=text/plain;charset=utf-8 x-request-id=-; body=not found`
+  - `v1GatewayAuth.test.ts:251` "GET /internal/v1/authenticate spend-gates write routes": `Expected: 402, Received: 404` (a fourth suite,
+    no expectStatus, so status only).
+- **The 404 is not from the app.** Every router here answers problem+json with an `x-request-id` (§2.2); this one is `text/plain`,
+  body `not found`, no request id. The request reached a **different process**.
+- **Mechanism: a loopback port collision.**
+  - supertest's `request(app)` starts the app with `listen(0)`, which binds the wildcard `::`, then always connects to
+    `http://127.0.0.1:<port>` (`node_modules/supertest/lib/test.js:51`).
+  - On macOS a wildcard bind succeeds on a port that another process already holds on `127.0.0.1` specifically, and a connection to
+    `127.0.0.1:<port>` then goes to the specific bind, not to the app.
+  - Reproduced with plain Node on this Mac: a server on `127.0.0.1:P` answering "not found", then `listen(P)` on `::` succeeds; a request
+    to `127.0.0.1:P` gets "not found" (404) and one to `[::1]:P` gets the app.
+- **Who holds those ports here:** at 00:3xZ eight processes listened on `127.0.0.1` in the ephemeral range (49152-65535), all Claude Code
+  sessions on this Mac (`lsof -iTCP -sTCP:LISTEN`). A GET to an unknown path on seven of them answers exactly
+  `404 text/plain;charset=utf-8` `not found`, byte for byte the failing response.
+- **What this explains:** a 404 in any suite that uses `request(app)`, at random, only when the kernel hands the app a port that a local
+  session already holds on loopback. The seats' own sessions supply the listeners, so it shows on this Mac and not on a clean CI runner, and
+  more listeners mean more collisions. That covers the v1Api 404s in §1 (684/845), §2.1's publicSearchRoutes 404 and both of run 22's.
+  It does **not** explain §1's `rateLimiter.test.ts:111` 200 (a collision answers 404), which stays the wall-clock reset that R2 removed.
+- **Not fixed** (R7: a red with a body is the result). The fix is test-side and small, for a ruling:
+  - (a) A jest setup file (`setupFiles`) that makes supertest's app bind `127.0.0.1`. The OS then refuses a port that is already held,
+    and picks another.
+  - (b) Or a `testRequest(app)` helper, `request(app.listen(0, '127.0.0.1'))` with the server closed after; that means every suite's
+    imports change.
+  - Then the 50-run loop again.
+  - The R2/R3 clock fixes and the R7 capture stay as they are.
