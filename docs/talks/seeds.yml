@@ -273,48 +273,5 @@ playlists:
     rating: A/B
     active: true
     note: "long workshops"
-# Channels are not conferences: no slug; a video enters only when the judge scores it and its event resolves via eventPattern.
-# Owner to confirm creator channels belong at all (rubric hard-zero: podcasts without a talk).
-channels:
-  - kind: organizer
-    label: "Latent Space"
-    url: https://www.youtube.com/@LatentSpacePod
-    rating: A
-    active: true
-    note: "practitioner interviews + AIE reposts; dedupe against AI Engineer"
-  - kind: organizer
-    label: "AAIF Live (ex MLOps Community)"
-    url: https://www.youtube.com/channel/UCG6qpjVnBTTT8wLGBygANOQ
-    rating: A
-    active: true
-    note: "AI in Production 2025 talks"
-  - kind: creator
-    label: "Hamel Husain"
-    url: https://www.youtube.com/channel/UC__dUuqF5w4OnbW221JxmKg
-    rating: A
-    active: true
-    note: "evals, agent retrieval"
-  - kind: creator
-    label: "Jason Liu"
-    url: https://www.youtube.com/@jxnlco
-    rating: A
-    active: true
-    note: "RAG/evals interviews"
-  - kind: creator
-    label: "Sebastian Raschka"
-    url: https://www.youtube.com/@SebastianRaschka
-    rating: A
-    active: true
-    note: "LLM from scratch series"
-  - kind: creator
-    label: "IndyDevDan"
-    url: https://www.youtube.com/@indydevdan
-    rating: A/B
-    active: true
-    note: "agentic coding; some off-topic"
-  - kind: creator
-    label: "Andrej Karpathy"
-    url: https://www.youtube.com/@AndrejKarpathy
-    rating: A
-    active: true
-    note: "tiny volume"
+# Channels: owner decision (Slack 2026-12-18 00:32Z) "playlists only"; creator and organizer channels are out. The loop may suggest channels in the digest; none are seeds.
+channels: []

@@ -131,7 +131,7 @@ audio (captions path fails and Whisper cost rises). The judge writes one sentenc
 - **D2 Quality tier.** Standard with Whisper fallback (today's behaviour; needed for sources like Google I/O, where half the talks have
   no captions) or captions-only for the loop (cuts proxy use and the Whisper cash, loses about 10 % of candidates). Recommended: standard.
 - **D3 Seed source list.** Start from TALKS_REFRESH_SOURCES.md rows rated A and A/B, curated by the lead into `docs/talks/seeds.yml`;
-  new channels are suggested in the digest and never added by the loop (§13.2.2). The owner reviews the first list.
+  new channels are suggested in the digest and never added by the loop (§13.2.2). The owner reviews the first list. **Owner (00:32Z): "playlists only"**: seeds.yml carries 30 playlists and no channels.
 
 **Owner (Slack 2026-12-18 00:26Z): "All as recommended"**: D1 owner "go" on the Friday digest for four weeks, then auto-apply within caps (new conference slugs always wait for the word); D2 standard with Whisper fallback; D3 seeds from the A and A/B sources, curated by the lead into `docs/talks/seeds.yml`, owner reviews the first list.
 
