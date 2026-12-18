@@ -44,3 +44,7 @@ loop (TALKS_INGEST_AGENT §1.3) ends at verify and report.
 ### 1.3 Not verified here
 - That `windows.py` has no per-id filter today (the row adds one if not).
 - That all 32 are `ready` at run time (the lead's §2 says 32/32 after the retries; `fetch.py` prints FAIL for any that is not).
+
+## §2 Record (lead)
+
+- (a) done 02:57Z: pilot `mine/langchain-interrupt` @ f62a02c, reviewed clear 02:58Z. 59 windows from 29 of 32 talks (3 below the heuristic threshold), one judge run of two allowed, $0. Output `488talks-lc/mine/top20-langchain.md`, handed to the owner 03:00Z with the top three. Deviation: the judge ran on the current Fable model, not the frozen `fable-5-1` the P0 freeze names, because the harness cannot select it; J01 must pin whichever model is selectable.
