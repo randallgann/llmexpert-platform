@@ -70,3 +70,28 @@ priority behind the transcriptor deploy and the ingestion agent's P1.
 ### 1.3 Not verified here
 - That the 60 s reset is what the reviewer's machine hit (the mechanism is certain; the timing of that run is not recorded).
 - The 404's source (R4 exists because it is unknown).
+
+## §2 Findings (builder, 2026-12-18; rag-widget `test/flakes` 14f6412)
+
+### 2.1 The R5a loop: red at run 19 after 18 green
+- `scripts/test/jest-loop.sh 50`, `--maxWorkers=2`, NODE_OPTIONS 2048. Runs 1-18 green (2923 passed, 0 failed, 13 skipped, 16-38 s
+  each); the lead's PAUSE for the 23:55Z deploy held between runs as designed. Run 19 failed: 2922 passed, 1 failed.
+- The failure is in a **third suite**, not one of the two in §1: `tests/unit/api/publicSearchRoutes.test.ts:199`, "the 11th search is a
+  402 sign-in prompt…", inside its loop of ten anonymous `POST /api/public/search/talks`: `Expected: 200, Received: 404` (test 7 ms).
+- **The capture did not name the source.** R4's `expectStatus` is only in `v1Api.test.ts` (R6 scope); this suite asserts with plain
+  `expect(res.status).toBe(200)`, so `run-19.json` holds the status and nothing else. No title, detail or body was recorded.
+
+### 2.2 What the code allows (read, not run)
+- The public search router (`publicSearchRoutes.ts`) can answer 404 in exactly two ways: `houseCollection`'s "No such search: '<slug>'"
+  (`houseCollections.ts:99`; not plausible here, the slug is the constant `talks` and the same request answered 200 in the other runs), or
+  the catch-all `publicSearchNotFound` "No such endpoint" (`publicSearchController.ts:239-241`), reached only when a middleware or the
+  handler calls `next()` with no error (or a falsy one) instead of answering.
+- `/v1` has the same shape: §1's 404 sites (`v1Api.test.ts` 684/845) sit behind the same kind of catch-all (`v1Routes.ts:93-94`).
+- So the shared candidate is now "a request fell through to its router's catch-all", in two different routers, intermittently, only under
+  the parallel full run. It is not shown. §1's other candidate (the `Channel.findOne` mock answering null) cannot give a 404 on this
+  route (a private collection is a 403 here, `searchService.ts:100`).
+
+### 2.3 Proposed next step (needs a ruling: outside R6)
+- Move `expectStatus` to `tests/helpers/expectStatus.ts`, use it at the status asserts of `publicSearchRoutes.test.ts`, and run the loop
+  again until a red carries the detail. "No such endpoint" then points at a `next()` path, and the body's request id ties it to the run's
+  log. No fix before that (lead, 00:11Z); no heavy run until the ruling.
