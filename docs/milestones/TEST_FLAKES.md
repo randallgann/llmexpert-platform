@@ -92,8 +92,11 @@ priority behind the transcriptor deploy and the ingestion agent's P1.
   `setupFiles` entry that makes a `listen(0)` with no host bind `127.0.0.1` (patching `http.Server.prototype.listen` only for the
   no-host, port-0 call supertest makes; a comment names the mechanism and this packet; a small test asserts the bound address is
   `127.0.0.1`). No suite changes, no production code. The `expectStatus` helper stays: it is what caught this. The rateLimiter and v1
-  wall-clock fixes (R1-R3) stand on their own evidence. The 50-run count restarts on the new head; if it goes 50 green the row closes
-  as **root-caused and fixed**, with §2.4's body as the proof. Record in the walkthrough backlog: "a flake that was never in the app".
+  wall-clock fixes (R1-R3) stand on their own evidence. **Acceptance (lead's variant, 00:21Z):** the mechanism is deterministic, so the proof is the reproduction, not
+  a long loop: §2.4's plain-Node script becomes a committed test (`tests/unit/helpers/loopbackBind.test.ts`: hold `127.0.0.1:P`
+  specifically, show that a `::` listener on P reached via 127.0.0.1 gets the stranger and that the patched `listen(0)` never receives a
+  port the OS has handed to a specific bind), plus **20** consecutive green full runs on the new head. 20 green then closes the row as
+  **root-caused and fixed**, with §2.4's body as the proof. Record in the walkthrough backlog: "a flake that was never in the app".
 
 ### 1.3 Not verified here
 - That the 60 s reset is what the reviewer's machine hit (the mechanism is certain; the timing of that run is not recorded).
