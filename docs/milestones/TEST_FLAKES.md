@@ -168,3 +168,7 @@ priority behind the transcriptor deploy and the ingestion agent's P1.
   - Verified in a throwaway `node:22` container (Linux aarch64, Node 22.24.0): loopbackBind 8/8, with the first case taking the "bind is
     refused (linux)" branch; with rateLimiter, v1Api and publicSearchRoutes, 108/108.
   - The patched path (the 127.0.0.1 bind refused on a held port, the synchronous bind, supertest over 127.0.0.1) passes on both.
+
+### 2.6 Merged (lead)
+
+- rag-widget `main` = `abf69f2` (test/flakes rebased onto the deployed head; reviewed clear at d07fbf3, 02:55Z: tsc 0, eslint 0/1099, full jest 2931/0, 20/20 acceptance, Linux 108/108). Production change is only R1's factory in `rateLimiter.ts` with the same instance configuration; no deploy for it. The next api-service deploy carries it.
