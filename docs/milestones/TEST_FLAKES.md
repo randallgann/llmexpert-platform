@@ -67,6 +67,23 @@ priority behind the transcriptor deploy and the ingestion agent's P1.
   `tests/integration/api/controllers/v1Api.test.ts` (R3, R4), `scripts/test/jest-loop.sh`. Bar: tsc 0, eslint 0 errors / no new warnings,
   the two suites green in isolation, then R5. Nothing in `rateLimit.ts`, `v1Routes.ts` or any controller.
 
+- **R7 (2026-12-18 00:1xZ, after §2's run 19):** a third suite, `tests/unit/api/publicSearchRoutes.test.ts:199` (ten anonymous
+  searches then a status check), went red with a 404 for a 200, and nothing captured the body because `expectStatus` lived in one
+  file. Rulings:
+  - **Scope widens to capture, not to fixes:** `expectStatus(res, code)` moves to `tests/helpers/expectStatus.ts` and is used at every
+    status assertion in the three suites (`rateLimiter`, `v1Api`, `publicSearchRoutes`), including the ones inside loops. On a mismatch
+    it fails with: status, `content-type`, `x-request-id`, and the body as text cut at 600 characters. Both routers' 404 messages
+    already carry `No such endpoint: <METHOD> <originalUrl>` (`v1Routes.ts:94`; `publicSearchController.ts:239-241`), so one captured
+    body separates "the request asked a wrong path" from "a handler called `next()` without answering" from a mocked lookup's
+    "does not exist".
+  - **No new hypothesis is acted on** (the shared one, a catch-all reached through an unanswered `next()`, is plausible and is what the
+    capture will confirm or refute). No production code changes in this row.
+  - **The 50-run count restarts from zero on the new head**, about 30 minutes; a red run that carries a body is **not a failure of the
+    row**: it is the result. The row then closes in one of two ways: 50 consecutive greens (recorded as "not reproduced in 50, capture
+    in place"), or one red whose body names the source, recorded in §2 with the body, and a new row for the fix (test-side here;
+    production-side stops and reports). The loop stops at the first red, as the script already does.
+  - The `rateLimiter` and `v1Api` wall-clock fixes (R1-R3) stand regardless.
+
 ### 1.3 Not verified here
 - That the 60 s reset is what the reviewer's machine hit (the mechanism is certain; the timing of that run is not recorded).
 - The 404's source (R4 exists because it is unknown).
