@@ -156,3 +156,17 @@ audio (captions path fails and Whisper cost rises). The judge writes one sentenc
   channels, in which case `videos.list` in the pod fills it at metadata time).
 - The Slack path's throughput for a digest of this size (the usage watch sends one-line digests).
 - The AI Career collection's share of the same 10 GB (its plan is separate; D1's headroom assumes it stays under 2 GB a month).
+
+## §2 P1 deployed (lead)
+
+- Owner "deploy ingest P1" 18:05Z 2026-12-20. rag-widget `main` = `4807029` (feat/talks-fresh-columns a21e6cb rebased
+  onto e215e13; carries TEST_FLAKES and OPENRIG R5 too). Rollback tags on the node: `api-service:pre-ingest-p1`,
+  `mcp-shim:pre-ingest-p1`. Images built from `git archive 4807029` (api-service 221 MB, shim 74 MB), pushed with
+  k3s-push-image.sh; api-service rolled out 18:20Z (pod `api-service-5cc8b55cf4-chh7x`), migration 025 "talk metadata
+  fresh" applied 18:21:15Z by the init container; mcp-shim rolled out 18:22Z and reports 0.3.2.
+- Backfill: `talks-metadata.js --collection 4282d397… --apply < docs/talks/2026.csv` after a dry run of the same
+  shape: 520 rows updated (published_at/view_count only), 0 missing, 0 ambiguous; `talk_metadata` now has 520/520
+  published_at (2026-04-07 to 2026-12-01) and view_count.
+- Verified live: public meta count 520 / 10 conferences; filtered `/v1/search/talks` 200; unknown slug answers 400
+  with the data-driven list. The widget dropdown (OPENRIG §3) is live in the same rollout; the owner confirms it.
+- Local Docker cleaned after the deploy (tags removed, builder/image/volume prune).

@@ -164,3 +164,4 @@ not `/channels` (`channelController.ts:93-95`); whether `/collections` offers ch
 - Owner hit it live 17:34Z ("OpenRig is not in the list"). Builder row 17:35Z, reviewed clear 17:41Z at e215e13
   (tsc 0, eslint 0/1099, jest 2949/0), merged to rag-widget `main` = `e215e13`. The dropdown now lists the user's API
   collections under a "Collections" group. Ships with the pending TALKS_INGEST_AGENT P1 api-service deploy.
+- §3 deployed 18:20Z 2026-12-20 with TALKS_INGEST_AGENT P1 (api-service `4807029`); owner to confirm OpenRig appears in the dropdown.
