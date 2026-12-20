@@ -265,5 +265,5 @@ and caps from the seeds row), 4, 5 (no metadata step), 6, 7 in the same folder u
   (discover -> select -> judge columns score/judge_reason -> <out>-review.csv -> Friday digest -> owner "go" under D1).
 - **P4 wired** 19:31Z 2026-12-20 (lead): a parked lead row with a Friday wake runs discover -> judge (columns
   `score`, `judge_reason`; sidecar `candidates-review.csv`) -> select -> digest -> owner "go" (D1), under
-  `docs/talks/weekly/<YYYY-WW>/`. First run: Friday 2026-12-26 ~14Z. Worktrees from P1-P3 and the week's fixes
+  `docs/talks/weeks/<YYYY-WW>/` (1.7d). First run: Friday 2026-12-26 ~14Z. Worktrees from P1-P3 and the week's fixes
   removed (12), 11 GB free.
