@@ -1,0 +1,20 @@
+# Search queries for the weekly talks loop's discovery step (TALKS_INGEST_AGENT 1.3 step 1, 1.7, 1.7a).
+# Owned by the lead after this starter list; changed only by a commit. Each query runs as a YouTube search with the
+# "videos, uploaded this month" filter (sp=EgQIBBAB), first 50 results; discover.ts then applies the collection's window,
+# dedupe and filters. Phrase them as a talk title would be, with "talk" or "conference" to keep tutorials and shorts out.
+queries:
+  - agents in production conference talk
+  - building AI agents lessons learned talk
+  - LLM evals in production talk
+  - evaluating LLM applications conference
+  - RAG in production lessons learned talk
+  - LLM inference serving at scale talk
+  - vLLM conference talk
+  - post-training reinforcement learning LLM talk
+  - Model Context Protocol MCP conference talk
+  - agent memory architecture talk
+  - Kubernetes AI inference conference talk
+  - LangGraph agents talk
+  - AI coding agents engineering talk
+  - multi-agent systems in production talk
+  - LLM observability and guardrails talk
