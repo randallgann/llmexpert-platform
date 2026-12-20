@@ -202,6 +202,38 @@ which parks the run (§1.3 step 8). 1.8's first bullet is resolved by this.
   `youtube_id`.
 - `policy: all`: no judge; the one-column ids CSV OPENRIG R2 names; capped by the seeds row's `weekly_cap {videos, minutes}`.
 
+### 1.7d P4 runbook (planner, 2026-12-20; the lead's weekly loop, no rag-widget code)
+
+Week folder: `docs/talks/weeks/<YYYY-WW>/` in the platform repo, committed after the run with everything below except the key.
+Commands run from rag-widget `main` on the laptop; the key file never leaves `~/llmx-pilot/`.
+
+1. **Discover** (read-only): `npx ts-node scripts/talks/discover.ts --seeds ../docs/talks/seeds.yml --collection talks
+   --queries ../docs/talks/queries.yml --out ../docs/talks/weeks/<w>/candidates.csv`. Exit 0 = complete; non-zero with
+   `INCOMPLETE: N unconfirmed` = retry once, then park the row with the summary (1.7b). "queries found 0" parks (1.7a).
+2. **Judge** (rig subagents, the shorts pattern): copy `rubric.md` = §1.4 verbatim into the week folder with the model
+   name; split `candidates.csv` into `batches/b<NN>.csv` of 40 rows (title, channel, duration, published_at, views_per_day,
+   url, description if present); one subagent per batch, cap 8 at a time, prompt = rubric + "write `batches/b<NN>.json`:
+   `[{youtube_id, score, judge_reason}]`, one sentence each, hard zeros per the rubric"; merge back as two columns
+   `score`, `judge_reason` onto `candidates.csv` → `judged.csv` (1.7c). WORKFLOW_EVALS J01 runs first; a drifted judge
+   parks the row. Spot-read five.
+3. **Select**: `npx ts-node scripts/talks/select.ts --seeds … --collection talks --candidates ../docs/talks/weeks/<w>/judged.csv
+   --out …/selection.csv --digest …/digest.txt --month-used-gb <the owner's Webshare reading, asked once a week>`.
+   `selection-review.csv` holds the outcomes and the `new_slug` rows.
+4. **Propose**: `npx ts-node scripts/talks/ingest.ts --csv …/selection.csv --collection 4282d397-… ` (dry run) → append its
+   quote lines to `digest.txt` → Slack. Under D1 wait for the owner's "go"; new slugs always wait.
+5. **Ingest** on the go: `ingest.ts --apply`, then the pod's `talks-metadata.js --apply` over the selection CSV, append the
+   rows to `docs/talks/2026.csv`, commit (rows + week folder).
+6. **Verify** (R5.7): completed = selected; meta lists any new slug; one filtered search per new slug 200 with matched > 0.
+7. **Report**: the digest line to Slack; a §2 block here with: found / windowed / deduped / filtered / judged / selected /
+   charged / GB estimate / skipped by reason / new slugs / suggested channels (from the "no event named" grouping, 1.7c)
+   / wallet after / incomplete? / J01 result.
+8. **Candidates** (step 9 of §1.3): `mine/fetch.py` over the landed ids into the week folder, as SHORTS_CANDIDATES R2.
+9. **Lead's digest-driven commits**: new `EVENT_PATTERNS` entries keyed on `channel_id` (1.7c amendment), seeds rows for
+   suggested channels (owner approval per channel), query list edits.
+
+A `policy: all` collection (OpenRig, once D1-D3 land) runs steps 1, 3 (no judge; `--collection openrig`, its own key file
+and caps from the seeds row), 4, 5 (no metadata step), 6, 7 in the same folder under `openrig/`.
+
 ### 1.8 Not verified here
 - `ytsearchdate` result quality for the query set (yt-dlp was used on playlists today, not on searches).
 - Whether yt-dlp's flat listing returns `view_count` for every entry (it did for the two LangChain playlists; it is unreliable on some
