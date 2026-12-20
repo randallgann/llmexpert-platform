@@ -198,3 +198,8 @@ which parks the run (§1.3 step 8). 1.8's first bullet is resolved by this.
 - Verified live: public meta count 520 / 10 conferences; filtered `/v1/search/talks` 200; unknown slug answers 400
   with the data-driven list. The widget dropdown (OPENRIG §3) is live in the same rollout; the owner confirms it.
 - Local Docker cleaned after the deploy (tags removed, builder/image/volume prune).
+- **P2 merged** 19:16Z 2026-12-20: rag-widget `main` = `090a1f5` (scripts/talks/discover.ts + seeds.ts, js-yaml dependency,
+  no service code: no deploy). Reviewed clear under 1.7b (dedupe per collection; an unreadable source makes the run
+  incomplete, never DONE). Live counts-only run by the builder: 45 sources, 0 failed, 1,533 found, 311 candidates,
+  nothing ingested; query results are noisy (noted for P3's judge). Platform: seeds.yml v2 (collections map, `talks`
+  only until the owner's OPENRIG D1-D3) and the starter docs/talks/queries.yml (15 queries, lead-owned) at 09c4756.
