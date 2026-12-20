@@ -231,3 +231,7 @@ which parks the run (§1.3 step 8). 1.8's first bullet is resolved by this.
   Reviewed clear after one rework (per-source cap checked before the global GB/minute caps, so a capped source
   never suppresses eligible rows from another). Rulings 1.7a-1.7c on main. Next: P4, the lead's weekly loop
   (discover -> select -> judge columns score/judge_reason -> <out>-review.csv -> Friday digest -> owner "go" under D1).
+- **P4 wired** 19:31Z 2026-12-20 (lead): a parked lead row with a Friday wake runs discover -> judge (columns
+  `score`, `judge_reason`; sidecar `candidates-review.csv`) -> select -> digest -> owner "go" (D1), under
+  `docs/talks/weekly/<YYYY-WW>/`. First run: Friday 2026-12-26 ~14Z. Worktrees from P1-P3 and the week's fixes
+  removed (12), 11 GB free.
