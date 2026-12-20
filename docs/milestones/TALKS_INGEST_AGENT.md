@@ -164,16 +164,17 @@ which parks the run (§1.3 step 8). 1.8's first bullet is resolved by this.
 
 ### 1.7b Ruling: dedupe scope and transient metadata failures (planner, 2026-12-20 19:1xZ, reviewer's P2 finding)
 
-- **Dedupe is per collection.** Known ids = the target collection's `/v1` sources, plus the CSVs that belong to that
-  collection only: `docs/talks/*.csv` for `talks`, nothing for a collection with no CSV. A seeds row may name `csv:
-  [paths]` per collection; the default for `talks` is today's glob, for any other collection empty. Unioning the talks
+- **Dedupe is per collection.** Known ids = the target collection's `/v1` sources, plus `docs/talks/*.csv` only for
+  `policy: curated` (those CSVs are the talks collection's record); a `policy: all` collection dedupes against its own
+  `/v1` sources alone (builder's form, 19:11Z; same effect as a per-collection csv list while only talks has one). Unioning the talks
   CSVs into every collection's known set would silently hide an OpenRig upload that happened to be a conference talk
   (OPENRIG R2 says "against `/v1` sources of that collection"). Test: an id present in `docs/talks/2026.csv` is excluded
   for `talks` and kept for a `policy: all` collection.
 - **Transient failures mark the run incomplete, never a candidate unavailable.** The dated per-video confirmation (1.7a)
   distinguishes: a definitive answer from YouTube (private, removed, members-only, region-blocked) → `unavailable`, the
-  §6 Q5 filter; a network error, 429, timeout, or a yt-dlp extractor error → the candidate is kept with
-  `date_confirmed: no`, and the run summary ends `incomplete: N unconfirmed`, exit code 2. The loop (step 8) reports an
+  §6 Q5 filter; a network error, 429, timeout, bot check, or no JSON → a transient step failure: the row is still
+  written, with `date_confirmed: no` (so a retry confirms only the unconfirmed ones and the owner can see what was
+  reached), the count is printed, and the run ends `INCOMPLETE: N unconfirmed`, non-zero exit. The loop (step 8) reports an
   incomplete run in the digest and retries once before parking; `select.ts` (P3) refuses unconfirmed rows unless
   `--allow-unconfirmed`. The script never prints DONE for an incomplete run.
 
