@@ -190,6 +190,11 @@ which parks the run (§1.3 step 8). 1.8's first bullet is resolved by this.
   **grouped by uploader channel with a count**, so a channel that keeps producing such rows becomes a seeds suggestion
   (§1.7 digest's "suggested channels") instead of silent loss. Most query candidates will land here at first; that is the
   expected shape, not a defect.
+- Amendment (19:2xZ): the grouping needs the uploader, which P2's CSV lacks. `discover.ts` gains two columns, `channel`
+  and `channel_id`, from the dated per-video call (empty on an unconfirmed row); this small change to a merged P2 file
+  rides the P3 branch. `EVENT_PATTERNS` may key on `channel_id` as well as on title text: an uploader whose every upload
+  is one event's talks (the live run shows AI Engineer's "Title — Speaker, Company" rows under the query results) maps
+  to that slug directly, with the year from `published_at`. The lead adds such entries by commit once the digest shows them.
 - GB estimate at 0.45 MB/min (§1.2's Whisper-heavy figure), `--mb-per-min` to change it; charge estimate at $0.01/min.
 - `--month-used-gb` is required; the selection is capped so reading + estimate stays at or under 8 GB.
 - `date_confirmed: no` rows are skipped (`unconfirmed date`, in the digest) unless `--allow-unconfirmed` (1.7b).
