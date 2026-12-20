@@ -479,3 +479,35 @@ Reading: the 20:03Z failed job shows (jobs failed=1, videos_failed 32) and the r
 - Canary: wallet not configured (no key file; nothing spent)
 - **FLAGS:** scanner-like IPs: 45.93.136.2(376 4xx) ;vulnerability scan: 117 probe paths from 193.47.62.120(35) 45.148.10.16(13) 49.13.49.149(10) 
 - Lead read: the 19:10Z 12-18 tick was missed (the lead's seat was idle from ~03:15Z 12-18 to 15:49Z 12-19); this 24 h window covers the gap. Same x402 crawler (376 4xx on the query endpoint, nothing paid); probe scans from three new addresses, all 404 at the ingress; 400 requests from a connectivity-check bot. Real traffic: 61 /talks page loads from 6 browser-like IPs and 3 free anonymous talks queries. No transcription work, no errors, canary dormant.
+
+## Usage check 2026-12-20 16:54Z, last 24h
+- Gateway (/v1, /mcp): 2328 requests from 244 external IPs | status 200x937 400x514 202x335 404x261 402x126 401x91 405x56 406x4 415x2 304x2 | 429x0 | 5xxx0
+  - 375 req | 45.93.136.2 | mostly POST /v1/transcribe
+  - 188 req | 65.21.92.231 | mostly POST /mcp
+  - 93 req | 63.188.91.251 | mostly POST /mcp
+  - 89 req | 188.245.28.111 | mostly POST /mcp
+  - 84 req | 222.110.10.12 | mostly POST /mcp
+  - 79 req | 77.216.247.56 | mostly POST /v1/transcribe
+- Talks queries (collection_query_events): anon/v1/free=1 | distinct IPs 1 | web /talks page loads 56
+- Users: 8 total | logged in 0 | new 0 | login events 0 | sessions used 0 | chat sessions 1
+- Money/keys: x402 none | key audit none | collection tokens 0
+- Web (ingress-nginx, all hosts): 1827 requests from 274 IPs | status 200x664 404x402 400x325 202x173 402x66 308x56 401x55 301x39 405x32 302x9 406x4 415x2 | 404x402 | browser-like IPs 43 | auth 4xx 7
+  - 190 req | 45.93.136.2 | x402station/0.1
+  - 97 req | 34.96.40.5 | Mozilla/5.0
+  - 96 req | 65.21.92.231 | mcpbeat/0.1
+  - 60 req | 98.87.134.168 | MCP-Tower-Scanner/1
+  - 60 req | 34.96.40.75 | Mozilla/5.0
+  - 49 req | 40.160.65.14 | Glama/1.0
+- Probe paths: 79 from 45.148.10.16(22) 49.13.49.149(10) 104.28.219.137(5) 
+  - 16 /wp-admin/install.php
+  - 6 /.git/config
+  - 6 /.env
+  - 3 /wp-config.php.bak
+  - 2 /wp-content/plugins/translatepress-multilingual/readme.txt
+- api-service error lines: 0
+- api-service failure events (B2 warn lines): none
+- Transcription: jobs none (videos_failed 0) | videos completed 0, failed 0 | top causes none | uploads/content completed 0, failed 0 (top: none) | stuck 0
+- Transcriptor: 0 error lines | no named phrases | top: none
+- Canary: wallet not configured (no key file; nothing spent)
+- **FLAGS:** scanner-like IPs: 45.93.136.2(375 4xx) ;vulnerability scan: 79 probe paths from 45.148.10.16(22) 49.13.49.149(10) 104.28.219.137(5) 
+- Lead read: unchanged pattern. Same x402 crawler (375 4xx, nothing paid), small probe scans all 404 at the ingress, a new 'MCP-Tower-Scanner' user agent on /mcp (unauthenticated, 4xx). Real traffic: 56 /talks page loads, 1 free question, 43 browser-like IPs. No transcription work, no errors, canary dormant.
