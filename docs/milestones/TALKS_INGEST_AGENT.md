@@ -227,3 +227,7 @@ which parks the run (§1.3 step 8). 1.8's first bullet is resolved by this.
   incomplete, never DONE). Live counts-only run by the builder: 45 sources, 0 failed, 1,533 found, 311 candidates,
   nothing ingested; query results are noisy (noted for P3's judge). Platform: seeds.yml v2 (collections map, `talks`
   only until the owner's OPENRIG D1-D3) and the starter docs/talks/queries.yml (15 queries, lead-owned) at 09c4756.
+- **P3 merged** 19:29Z 2026-12-20: rag-widget `main` = `6f43c57` (scripts/talks/select.ts, scripts only: no deploy).
+  Reviewed clear after one rework (per-source cap checked before the global GB/minute caps, so a capped source
+  never suppresses eligible rows from another). Rulings 1.7a-1.7c on main. Next: P4, the lead's weekly loop
+  (discover -> select -> judge columns score/judge_reason -> <out>-review.csv -> Friday digest -> owner "go" under D1).
