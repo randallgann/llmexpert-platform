@@ -178,6 +178,25 @@ which parks the run (§1.3 step 8). 1.8's first bullet is resolved by this.
   incomplete run in the digest and retries once before parking; `select.ts` (P3) refuses unconfirmed rows unless
   `--allow-unconfirmed`. The script never prints DONE for an incomplete run.
 
+### 1.7c Ruling: select.ts conventions (planner, 2026-12-20 19:2xZ, builder's P3 proposal, accepted)
+
+- Judge columns are `score` and `judge_reason` (`reason` is the 2026.csv enum); P4's loop appends exactly those names.
+- The selection CSV is exactly the 13 `2026.csv` columns (`selected=true`, `reason` empty) so `parseTalksCsv` reads it and
+  it appends to `2026.csv` as is. `new_slug`, `score`, `judge_reason`, `source` and each row's outcome go in a sidecar
+  `<out>-review.csv`, plus the digest.
+- Slugs for channel and query candidates: a known conference label (live meta list or seeds rows) in the title gives that
+  slug; else an `EVENT_PATTERNS` table proposes one, flagged `new_slug` (under D1 it waits for the owner); a title naming
+  no event cannot be selected for `talks` (the parser needs a conference): skipped `no event named`, listed in the digest
+  **grouped by uploader channel with a count**, so a channel that keeps producing such rows becomes a seeds suggestion
+  (§1.7 digest's "suggested channels") instead of silent loss. Most query candidates will land here at first; that is the
+  expected shape, not a defect.
+- GB estimate at 0.45 MB/min (§1.2's Whisper-heavy figure), `--mb-per-min` to change it; charge estimate at $0.01/min.
+- `--month-used-gb` is required; the selection is capped so reading + estimate stays at or under 8 GB.
+- `date_confirmed: no` rows are skipped (`unconfirmed date`, in the digest) unless `--allow-unconfirmed` (1.7b).
+- Floor: up to 3 per conference first by score, then the rest by score; per-source cap 15; ties by `views_per_day` then
+  `youtube_id`.
+- `policy: all`: no judge; the one-column ids CSV OPENRIG R2 names; capped by the seeds row's `weekly_cap {videos, minutes}`.
+
 ### 1.8 Not verified here
 - `ytsearchdate` result quality for the query set (yt-dlp was used on playlists today, not on searches).
 - Whether yt-dlp's flat listing returns `view_count` for every entry (it did for the two LangChain playlists; it is unreliable on some
