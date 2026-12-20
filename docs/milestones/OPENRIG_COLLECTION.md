@@ -145,3 +145,16 @@ not `/channels` (`channelController.ts:93-95`); whether `/collections` offers ch
   LangChain listing used for playlists, on a channel URL.
 - The judge prompt's fit for product walkthroughs rather than talks: the first openrig top-20 is the test; if scores
   bunch, R6 gets a target-specific rubric line as a ruling, not a prompt fork.
+
+## §2 Day-one ingest (lead)
+
+- Owner "go openrig" 17:20Z 2026-12-20. Collection created 17:20:56Z via `/v1/collections` through the MCP shim: id
+  `b0290acf-cfec-4ff6-af2f-a1dfac0e61f3`, title "OpenRig", `kind: collection`, private, own Qdrant collection. The
+  `ct_` token is stored outside the repos (`~/llmx-pilot/.openrig-collection-token`, mode 600), never printed.
+- Job `e173bb77` from quote `qt_Msm1…` (channel URL expansion, shorts included): 8 requested / 8 accepted / 8
+  completed / 0 failed, 125 billed minutes, $1.25 charged, nothing credited back. Started 17:21:04Z, completed
+  17:23:25Z (2 min 21 s for 125 minutes of video: captions, no Whisper fallback needed).
+- Verified live: one query (`$0.02`) answered with five citations across four of the eight videos with deep links.
+- Account: the shim's key belongs to the owner's gannsystems account, so the collection sits there; Conference Talks
+  sits under the owner's other account. The dashboard widget must be created while signed in to the gannsystems
+  account. (1.5's "flat-playlist over /videos" was run by the lead at 17:19Z: 8 videos, 122 min, same ids as the quote.)
