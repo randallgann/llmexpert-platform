@@ -150,6 +150,18 @@ audio (captions path fails and Whisper cost rises). The judge writes one sentenc
 - **Owner-only, as hard stops, not decisions:** Webshare readings and plan changes, mcp-shim 0.3.1 and any registry update (§13.4.2),
   every deploy, and under D1 the first ingest of any new conference slug.
 
+### 1.7a Ruling: search discovery mechanism (planner, 2026-12-20 18:3xZ, builder's P2 finding)
+
+`ytsearchdate` no longer exists in yt-dlp (2026.10.26: "Unsupported url scheme"), and YouTube returns relevance order even
+with the date-sort parameter, mixed with playlists. The query step therefore uses YouTube's own results URL with the
+"videos, uploaded this month" filter, `https://www.youtube.com/results?search_query=<q>&sp=EgQIBBAB`, through
+`--flat-playlist`: videos only, up to 50 per query, a reach of about 30 days per query, which the weekly cadence covers
+(playlists keep `window_days` 60). Flat entries carry no upload date; `--extractor-args youtubetab:approximate_date`
+gives a coarse one, used only to drop entries clearly outside the window, and the rest are confirmed with one dated
+per-video call, counted separately in the run summary. The filter string `EgQIBBAB` is an undocumented YouTube
+parameter: the test fixture pins today's shape, and a change in it surfaces as "0 found from queries" in the digest,
+which parks the run (§1.3 step 8). 1.8's first bullet is resolved by this.
+
 ### 1.8 Not verified here
 - `ytsearchdate` result quality for the query set (yt-dlp was used on playlists today, not on searches).
 - Whether yt-dlp's flat listing returns `view_count` for every entry (it did for the two LangChain playlists; it is unreliable on some
