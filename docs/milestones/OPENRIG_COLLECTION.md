@@ -158,3 +158,9 @@ not `/channels` (`channelController.ts:93-95`); whether `/collections` offers ch
 - Account: the shim's key belongs to the owner's gannsystems account, so the collection sits there; Conference Talks
   sits under the owner's other account. The dashboard widget must be created while signed in to the gannsystems
   account. (1.5's "flat-playlist over /videos" was run by the lead at 17:19Z: 8 videos, 122 min, same ids as the quote.)
+
+## §3 R5 widget dropdown (lead)
+
+- Owner hit it live 17:34Z ("OpenRig is not in the list"). Builder row 17:35Z, reviewed clear 17:41Z at e215e13
+  (tsc 0, eslint 0/1099, jest 2949/0), merged to rag-widget `main` = `e215e13`. The dropdown now lists the user's API
+  collections under a "Collections" group. Ships with the pending TALKS_INGEST_AGENT P1 api-service deploy.
