@@ -167,3 +167,10 @@ not `/channels` (`channelController.ts:93-95`); whether `/collections` offers ch
 - §3 deployed 18:20Z 2026-12-20 with TALKS_INGEST_AGENT P1 (api-service `4807029`); owner to confirm OpenRig appears in the dropdown.
 - **Widget created** by the owner 01:25Z 2026-12-21 in the gannsystems account (Google sign-in), after the dropdown
   showed only the gmail account's three auto-named test collections at 01:17Z. R5 confirmed end to end.
+
+### 1.3a Owner decisions recorded (01:32Z 2026-12-21)
+
+- **D1** dashboard-only for now (no `/openrig` public page; R4 stays deferred until the channel passes ~20 videos).
+- **D2** first-comment link for OpenRig shorts: the OpenRig YouTube channel.
+- **D3** auto from week one: the weekly loop applies within the cap (10 videos / 120 min / week) with no per-week "go".
+  The owner's words: "All recommended, run it on its own from week one."
