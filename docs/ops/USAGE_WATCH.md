@@ -511,3 +511,35 @@ Reading: the 20:03Z failed job shows (jobs failed=1, videos_failed 32) and the r
 - Canary: wallet not configured (no key file; nothing spent)
 - **FLAGS:** scanner-like IPs: 45.93.136.2(375 4xx) ;vulnerability scan: 79 probe paths from 45.148.10.16(22) 49.13.49.149(10) 104.28.219.137(5) 
 - Lead read: unchanged pattern. Same x402 crawler (375 4xx, nothing paid), small probe scans all 404 at the ingress, a new 'MCP-Tower-Scanner' user agent on /mcp (unauthenticated, 4xx). Real traffic: 56 /talks page loads, 1 free question, 43 browser-like IPs. No transcription work, no errors, canary dormant.
+
+## Usage check 2026-12-21 01:13Z, last 8h
+- Gateway (/v1, /mcp): 792 requests from 91 external IPs | status 200x308 400x164 404x128 202x110 402x42 401x28 405x11 201x1 | 429x0 | 5xxx0
+  - 126 req | 45.93.136.2 | mostly POST /v1/collections/:id/query
+  - 61 req | 65.21.92.231 | mostly POST /mcp
+  - 42 req | 15.204.10.2 | mostly POST /mcp
+  - 31 req | 63.188.91.251 | mostly POST /mcp
+  - 28 req | 222.110.10.12 | mostly POST /mcp
+  - 26 req | 77.216.247.56 | mostly POST /v1/transcribe
+- Talks queries (collection_query_events): anon/v1/free=1 key/v1/free=1 | distinct IPs 2 | web /talks page loads 38
+- Users: 8 total | logged in 1 | new 0 | login events 1 | sessions used 1 | chat sessions 5
+- Money/keys: x402 none | key audit none | collection tokens 1
+- Web (ingress-nginx, all hosts): 1621 requests from 163 IPs | status 404x486 200x461 400x187 308x164 202x109 304x76 402x42 401x42 301x17 405x15 101x11 302x10 206x1 | 404x486 | browser-like IPs 28 | auth 4xx 8
+  - 280 req | 20.226.92.40 | -
+  - 192 req | 47.222.199.62 (this Mac) | Mozilla/5.0
+  - 170 req | 35.219.158.83 | Mozilla/5.0
+  - 126 req | 45.93.136.2 | x402station/0.1
+  - 61 req | 65.21.92.231 | mcpbeat/0.1
+  - 56 req | 35.217.93.240 | Mozilla/5.0
+- Probe paths: 319 from 20.226.92.40(280) 93.123.109.165(20) 35.219.158.83(3) 
+  - 10 /wp-admin/install.php
+  - 4 /zkk.php
+  - 4 /xwpg.php
+  - 4 /xox.php
+  - 4 /xfmiggbi.php
+- api-service error lines: 0
+- api-service failure events (B2 warn lines): none
+- Transcription: jobs completed=1 (videos_failed 0) | videos completed 8, failed 0 | top causes none | uploads/content completed 0, failed 0 (top: none) | stuck 0
+- Transcriptor: 0 error lines | no named phrases | top: none
+- Canary: wallet not configured (no key file; nothing spent)
+- **FLAGS:** scanner-like IPs: 45.93.136.2(126 4xx) ;vulnerability scan: 319 probe paths from 20.226.92.40(280) 93.123.109.165(20) 35.219.158.83(3) ;logins: 1;new collection tokens: 1
+- Lead read: the 1 login, 1 token, 1 job / 8 videos are the owner's OpenRig collection (17:20-17:34Z). 45.93.136.2 (x402station) is the recurring unpaid-query client seen 12-18/12-19 (402s, nothing served). Probe paths are WordPress scanning, all 404. No action; nothing proposed.
