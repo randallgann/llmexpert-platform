@@ -581,3 +581,36 @@ Deleted 15 auto-named 'Transcription <ts>' collections (gannsystems 12, gmail 3)
 - Canary: wallet not configured (no key file; nothing spent)
 - **FLAGS:** scanner-like IPs: 45.93.136.2(124 4xx) ;vulnerability scan: 764 probe paths from 35.195.199.35(360) 35.205.8.35(359) 45.138.12.40(3) ;auth 4xx: 12;logins: 6
 - Lead read: the 31 'error' lines are 01:22Z, between the owner's gmail (01:20:55) and gannsystems (01:23:46) Google sign-ins: two token exchanges for an auth0| password identity with no local user (the owner's password sign-up for the gmail address is a separate Auth0 identity), each cascading into 3x3 'User not found' dashboard reads; plus 3 logout 'Invalid URL' warns from an empty referer, handled by the default redirect. Scanner 45.93.136.2 unchanged (402s). Probe sweep 764 paths from two 35.x GCP hosts, all 404. No action; one line to the owner about the orphan password identity.
+
+## Usage check 2026-12-21 17:15Z, last 8h
+- Gateway (/v1, /mcp): 813 requests from 108 external IPs | status 200x351 400x162 202x133 404x79 402x44 405x22 401x21 406x1 | 429x0 | 5xxx0
+  - 126 req | 45.93.136.2 | mostly POST /v1/collections/:id/query
+  - 63 req | 15.204.10.2 | mostly POST /mcp
+  - 61 req | 65.21.92.231 | mostly POST /mcp
+  - 33 req | 188.245.28.111 | mostly POST /mcp
+  - 32 req | 63.188.91.251 | mostly POST /mcp
+  - 28 req | 222.110.10.12 | mostly POST /mcp
+- Talks queries (collection_query_events): none | distinct IPs 0 | web /talks page loads 12
+- Users: 8 total | logged in 0 | new 0 | login events 0 | sessions used 0 | chat sessions 0
+- Money/keys: x402 none | key audit none | collection tokens 0
+- Web (ingress-nginx, all hosts): 1166 requests from 186 IPs | status 200x459 400x210 404x204 202x133 402x44 304x33 308x25 405x22 401x10 301x10 101x9 499x3 206x2 406x1 302x1 | 404x204 | browser-like IPs 29 | auth 4xx 2
+  - 127 req | 45.93.136.2 | x402station/0.1
+  - 96 req | 47.222.199.62 (this Mac) | claude-code/2.1.353
+  - 63 req | 15.204.10.2 | SentinelOracle/0.1
+  - 61 req | 65.21.92.231 | mcpbeat/0.1
+  - 35 req | 49.13.49.149 | Mozilla/5.0
+  - 33 req | 188.245.28.111 | rokmcp-collector/0.2
+- Probe paths: 36 from 49.13.49.149(10) 167.71.202.93(10) 104.22.195.10(6) 
+  - 12 /wp-admin/install.php
+  - 1 /xmlrpc.php
+  - 1 /wp-config.php~
+  - 1 /wp-config.php.bak
+  - 1 /uploads.php
+- api-service error lines: 1
+  - 1 error: TypeError: Invalid URL
+- api-service failure events (B2 warn lines): none
+- Transcription: jobs none (videos_failed 0) | videos completed 0, failed 0 | top causes none | uploads/content completed 0, failed 0 (top: none) | stuck 0
+- Transcriptor: 0 error lines | no named phrases | top: none
+- Canary: wallet not configured (no key file; nothing spent)
+- **FLAGS:** scanner-like IPs: 45.93.136.2(126 4xx) ;vulnerability scan: 36 probe paths from 49.13.49.149(10) 167.71.202.93(10) 104.22.195.10(6) 
+- Lead read: quiet; no logins, no jobs, nothing spent. 45.93.136.2 unchanged (402s). One api-service error line (see above). No action.
