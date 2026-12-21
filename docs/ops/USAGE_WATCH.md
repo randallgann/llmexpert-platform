@@ -546,3 +546,38 @@ Reading: the 20:03Z failed job shows (jobs failed=1, videos_failed 32) and the r
 
 ## Cleanup 01:3xZ 2026-12-21: October test collections (owner's word 01:25Z)
 Deleted 15 auto-named 'Transcription <ts>' collections (gannsystems 12, gmail 3): each held 1 test video (one held 4; 'Me at the zoo', 'Big Buck Bunny', shorts), 18 videos, 15 ingest_jobs, 15 chat sessions in all, cascaded by FK. Qdrant: 18 vector collections removed (cc-<user>-<id>-default/-memory). Not touched: the x402.invalid account's 11-24 collection, OpenRig, Conference Talks 2026 and the 15 named gannsystems collections. Note: my 01:18Z message called them empty; they were one-video test jobs.
+
+## Usage check 2026-12-21 09:14Z, last 8h
+- Gateway (/v1, /mcp): 907 requests from 119 external IPs | status 200x385 400x171 202x144 404x88 401x46 402x43 405x26 406x2 304x2 | 429x0 | 5xxx0
+  - 124 req | 45.93.136.2 | mostly POST /v1/collections/:id/query
+  - 90 req | 15.204.10.2 | mostly POST /mcp
+  - 63 req | 65.21.92.231 | mostly POST /mcp
+  - 32 req | 63.188.91.251 | mostly POST /mcp
+  - 32 req | 188.245.28.111 | mostly POST /mcp
+  - 28 req | 222.110.10.12 | mostly POST /mcp
+- Talks queries (collection_query_events): anon/v1/free=1 | distinct IPs 1 | web /talks page loads 8
+- Users: 8 total | logged in 2 | new 0 | login events 6 | sessions used 6 | chat sessions 1
+- Money/keys: x402 none | key audit none | collection tokens 0
+- Web (ingress-nginx, all hosts): 3109 requests from 213 IPs | status 404x1148 200x772 503x388 400x229 304x174 202x144 401x48 402x43 308x38 405x26 301x26 101x25 302x17 206x17 403x8 499x3 406x2 201x1 | 404x1148 | browser-like IPs 44 | auth 4xx 12
+  - 682 req | 35.195.199.35 | Mozilla/5.0
+  - 681 req | 35.205.8.35 | Mozilla/5.0
+  - 613 req | 47.222.199.62 (this Mac) | Mozilla/5.0
+  - 124 req | 45.93.136.2 | x402station/0.1
+  - 90 req | 15.204.10.2 | SentinelOracle/0.1
+  - 63 req | 65.21.92.231 | mcpbeat/0.1
+- Probe paths: 764 from 35.195.199.35(360) 35.205.8.35(359) 45.138.12.40(3) 
+  - 10 /wp-admin/install.php
+  - 6 /.git/HEAD
+  - 4 /.git/config
+  - 2 /yii/.env
+  - 2 /xmlrpc.php
+- api-service error lines: 31
+  - 6 error: Get user widgets error: User not found
+  - 6 error: Get user channels error: User not found
+  - 6 error: Get dashboard stats error: User not found
+- api-service failure events (B2 warn lines): none
+- Transcription: jobs none (videos_failed 0) | videos completed 0, failed 0 | top causes none | uploads/content completed 0, failed 0 (top: none) | stuck 0
+- Transcriptor: 0 error lines | no named phrases | top: none
+- Canary: wallet not configured (no key file; nothing spent)
+- **FLAGS:** scanner-like IPs: 45.93.136.2(124 4xx) ;vulnerability scan: 764 probe paths from 35.195.199.35(360) 35.205.8.35(359) 45.138.12.40(3) ;auth 4xx: 12;logins: 6
+- Lead read: the 31 'error' lines are 01:22Z, between the owner's gmail (01:20:55) and gannsystems (01:23:46) Google sign-ins: two token exchanges for an auth0| password identity with no local user (the owner's password sign-up for the gmail address is a separate Auth0 identity), each cascading into 3x3 'User not found' dashboard reads; plus 3 logout 'Invalid URL' warns from an empty referer, handled by the default redirect. Scanner 45.93.136.2 unchanged (402s). Probe sweep 764 paths from two 35.x GCP hosts, all 404. No action; one line to the owner about the orphan password identity.
