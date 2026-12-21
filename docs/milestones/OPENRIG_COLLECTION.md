@@ -165,3 +165,5 @@ not `/channels` (`channelController.ts:93-95`); whether `/collections` offers ch
   (tsc 0, eslint 0/1099, jest 2949/0), merged to rag-widget `main` = `e215e13`. The dropdown now lists the user's API
   collections under a "Collections" group. Ships with the pending TALKS_INGEST_AGENT P1 api-service deploy.
 - §3 deployed 18:20Z 2026-12-20 with TALKS_INGEST_AGENT P1 (api-service `4807029`); owner to confirm OpenRig appears in the dropdown.
+- **Widget created** by the owner 01:25Z 2026-12-21 in the gannsystems account (Google sign-in), after the dropdown
+  showed only the gmail account's three auto-named test collections at 01:17Z. R5 confirmed end to end.
