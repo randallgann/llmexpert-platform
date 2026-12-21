@@ -177,4 +177,4 @@ not `/channels` (`channelController.ts:93-95`); whether `/collections` offers ch
 - **R6 reviewed clear** at pilot `mine/targets` d94758f (01:39Z 2026-12-21): `--target openrig`, E19, `mine/targets/openrig/top20.md`
   with 6 moments from 8 videos (two at score 7, none 8; the music video has a 3-word transcript). Pilot `main` took
   `mine/langchain-interrupt` (f62a02c) first; `mine/targets` conflicts in windows.py / rank.py / evals/RESULTS.md, so
-  the builder rebases it (row ec294fa3) for a short re-review. The list is with the owner for a "do openrig N" pick.
+  the builder rebased it (f79dd09, reviewed clear 01:41Z) and pilot `main` is at f79dd09 with both lists. The list is with the owner for a "do openrig N" pick.
