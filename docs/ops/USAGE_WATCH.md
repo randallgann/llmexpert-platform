@@ -543,3 +543,6 @@ Reading: the 20:03Z failed job shows (jobs failed=1, videos_failed 32) and the r
 - Canary: wallet not configured (no key file; nothing spent)
 - **FLAGS:** scanner-like IPs: 45.93.136.2(126 4xx) ;vulnerability scan: 319 probe paths from 20.226.92.40(280) 93.123.109.165(20) 35.219.158.83(3) ;logins: 1;new collection tokens: 1
 - Lead read: the 1 login, 1 token, 1 job / 8 videos are the owner's OpenRig collection (17:20-17:34Z). 45.93.136.2 (x402station) is the recurring unpaid-query client seen 12-18/12-19 (402s, nothing served). Probe paths are WordPress scanning, all 404. No action; nothing proposed.
+
+## Cleanup 01:3xZ 2026-12-21: October test collections (owner's word 01:25Z)
+Deleted 15 auto-named 'Transcription <ts>' collections (gannsystems 12, gmail 3): each held 1 test video (one held 4; 'Me at the zoo', 'Big Buck Bunny', shorts), 18 videos, 15 ingest_jobs, 15 chat sessions in all, cascaded by FK. Qdrant: 18 vector collections removed (cc-<user>-<id>-default/-memory). Not touched: the x402.invalid account's 11-24 collection, OpenRig, Conference Talks 2026 and the 15 named gannsystems collections. Note: my 01:18Z message called them empty; they were one-video test jobs.
