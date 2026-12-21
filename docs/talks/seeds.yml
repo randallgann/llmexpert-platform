@@ -282,3 +282,16 @@ collections:
         rating: A/B
         active: true
         note: "long workshops"
+  openrig:
+    # OPENRIG_COLLECTION R1-R3, owner D1-D3 (2026-12-21 01:32Z): every new upload of the OpenRig channel, no judge, no curate,
+    # auto-apply from week one within the cap. The collection is on the owner's gannsystems account (the shim key), so the
+    # loop passes its own key file (--key-file ~/llmx-pilot/.openrig-key, created by the lead; never in a repo).
+    id: b0290acf-cfec-4ff6-af2f-a1dfac0e61f3
+    policy: all
+    window_days: 30
+    weekly_cap: { videos: 10, minutes: 120 }
+    channels:
+      - channel_id: UCtVTmZdo7U1RzUWm4F0WWBQ
+        url: https://www.youtube.com/@openrig
+        label: OpenRig
+        active: true

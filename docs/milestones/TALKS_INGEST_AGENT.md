@@ -231,8 +231,15 @@ Commands run from rag-widget `main` on the laptop; the key file never leaves `~/
 9. **Lead's digest-driven commits**: new `EVENT_PATTERNS` entries keyed on `channel_id` (1.7c amendment), seeds rows for
    suggested channels (owner approval per channel), query list edits.
 
-A `policy: all` collection (OpenRig, once D1-D3 land) runs steps 1, 3 (no judge; `--collection openrig`, its own key file
-and caps from the seeds row), 4, 5 (no metadata step), 6, 7 in the same folder under `openrig/`.
+**OpenRig** (`policy: all`, D1-D3 landed 2026-12-21: auto from week one) runs in the same week folder under `openrig/`:
+step 1 `discover.ts --collection openrig --key-file ~/llmx-pilot/.openrig-key --out …/openrig/candidates.csv` (no queries);
+step 3 `select.ts --collection openrig --candidates …/openrig/candidates.csv --out …/openrig/selection.csv --digest
+…/openrig/digest.txt --month-used-gb <same reading>` (no judge; the seeds row's `weekly_cap` 10/120 applies); step 5
+`ingest.ts --csv …/openrig/selection.csv --collection b0290acf-… --key-file ~/llmx-pilot/.openrig-key --apply` with no
+owner "go" (D3) and NO metadata step; step 6 completed = selected; step 7 one digest line "openrig: N new videos, M min,
+$X". No step 4 wait, no step 8 here: shorts mining for OpenRig is the pilot's `--target openrig` row (OPENRIG R6), run
+on the owner's pick cadence, not weekly. The key file belongs to the gannsystems account and is created by the lead from
+the owner's dashboard; it never appears in a repo, a packet or a log.
 
 ### 1.8 Not verified here
 - `ytsearchdate` result quality for the query set (yt-dlp was used on playlists today, not on searches).
