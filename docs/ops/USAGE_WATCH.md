@@ -614,3 +614,36 @@ Deleted 15 auto-named 'Transcription <ts>' collections (gannsystems 12, gmail 3)
 - Canary: wallet not configured (no key file; nothing spent)
 - **FLAGS:** scanner-like IPs: 45.93.136.2(126 4xx) ;vulnerability scan: 36 probe paths from 49.13.49.149(10) 167.71.202.93(10) 104.22.195.10(6) 
 - Lead read: quiet; no logins, no jobs, nothing spent. 45.93.136.2 unchanged (402s). One api-service error line (see above). No action.
+
+## Usage check 2026-12-23 17:27Z, last 48h
+- Gateway (/v1, /mcp): 4229 requests from 341 external IPs | status 200x1722 400x844 202x643 404x443 401x244 402x219 405x102 406x8 304x4 | 429x0 | 5xxx0
+  - 660 req | 45.93.136.2 | mostly POST /v1/collections/:id/query
+  - 327 req | 65.21.92.231 | mostly POST /mcp
+  - 192 req | 15.204.10.2 | mostly POST /mcp
+  - 162 req | 63.188.91.251 | mostly POST /mcp
+  - 153 req | 188.245.28.111 | mostly POST /mcp
+  - 144 req | 222.110.10.12 | mostly POST /mcp
+- Talks queries (collection_query_events): anon/v1/free=4 anon/web/free=1 | distinct IPs 5 | web /talks page loads 240
+- Users: 8 total | logged in 0 | new 0 | login events 0 | sessions used 0 | chat sessions 5
+- Money/keys: x402 none | key audit none | collection tokens 0
+- Web (ingress-nginx, all hosts): 10342 requests from 864 IPs | status 404x3519 200x2993 400x1215 308x872 202x740 401x289 402x248 301x198 405x121 304x75 302x35 101x20 406x9 206x6 502x1 499x1 | 404x3521 | browser-like IPs 206 | auth 4xx 43
+  - 1167 req | 82.97.10.18 | Tendbble-Connectivity-Check/1.0
+  - 751 req | 45.93.136.2 | x402station/0.1
+  - 450 req | 20.9.83.200 | -
+  - 372 req | 65.21.92.231 | mcpbeat/0.1
+  - 277 req | 34.176.99.145 | Mozilla/5.0
+  - 259 req | 15.204.10.2 | SentinelOracle/0.1
+- Probe paths: 1621 from 20.9.83.200(450) 34.176.99.145(253) 20.22.186.66(198) 
+  - 60 /wp-admin/install.php
+  - 13 /.env
+  - 12 /wp-content/plugins/hellopress/wp_filemanager.php
+  - 12 /this_is_a_new_hello_world.php
+  - 12 /946448.php
+- api-service error lines: 1
+  - 1 [AUTH ERROR] Error in Auth0 callback AppError: Code verifier not found
+- api-service failure events (B2 warn lines): none
+- Transcription: jobs none (videos_failed 0) | videos completed 0, failed 0 | top causes none | uploads/content completed 0, failed 0 (top: none) | stuck 0
+- Transcriptor: 0 error lines | no named phrases | top: none
+- Canary: wallet not configured (no key file; nothing spent)
+- **FLAGS:** scanner-like IPs: 77.216.247.56(124 4xx) 45.93.136.2(660 4xx) ;vulnerability scan: 1621 probe paths from 20.9.83.200(450) 34.176.99.145(253) 20.22.186.66(198) ;auth 4xx: 43
+- Lead read (48h window: the lead was paused on a usage-limit prompt 12-21 23:16Z to 12-23 17:26Z and missed five 8h ticks). Quiet: no logins, no jobs, nothing spent, no 5xx. 45.93.136.2 (x402station) and 77.216.247.56 (unauthenticated /v1/transcribe posts) both only 401/402s. Probe sweeps from three cloud hosts, all 404. No action.
